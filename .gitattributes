@@ -1,0 +1,10 @@
+# The repo is edited on Windows and runs in Linux containers. Without this,
+# CRLF line endings get baked into the image and every shell script and
+# entrypoint fails with "bad interpreter: no such file or directory".
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.pdf binary

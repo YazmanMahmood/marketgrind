@@ -1,0 +1,91 @@
+# Everything MarketGrind needs, in three containers:
+#
+#   db      PostgreSQL
+#   app     the website and API
+#   worker  the scheduler that collects and analyses
+#
+# Start it all:   docker compose up
+# Run migrations: docker compose run --rm app alembic upgrade head
+
+name: marketgrind
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketgrind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-marketgrind}
+      TZ: ${TIMEZONE:-Asia/Karachi}
+    # Tuned down for a laptop that is also running two app containers, a
+    # browser and an editor. The default settings assume a dedicated server.
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c max_connections=50
+      -c work_mem=4MB
+      -c maintenance_work_mem=64MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Published to localhost only, so you can connect with a GUI client while
+    # developing without exposing the database to the network.
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      target: runtime
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    # --reload picks up code edits without a rebuild. The bind mount below is
+    # what makes that work. Both are development conveniences; the AWS guide
+    # in Phase 12 runs the image without either.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./app:/srv/marketgrind/app:ro
+      - ./alembic:/srv/marketgrind/alembic:ro
+    healthcheck:
+      # No curl in a slim image, so Python makes the request.
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      target: runtime
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "app.worker"]
+    volumes:
+      - ./app:/srv/marketgrind/app:ro
+    healthcheck:
+      # The worker writes a heartbeat file every minute. If the scheduler has
+      # stalled, the file goes stale even though the process is still alive --
+      # which a plain "is the process running" check would miss.
+      test: ["CMD", "python", "-c", "import os,time,sys; p='/tmp/marketgrind-worker-heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 180 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

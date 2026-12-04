@@ -1,0 +1,150 @@
+"""Every configurable value in MarketGrind, in one place.
+
+Settings are read from environment variables (which Docker Compose loads from
+.env). Nothing else in the codebase reads os.environ directly -- if you want to
+know what can be configured, this file is the complete answer.
+
+Secrets use pydantic's SecretStr. Printing or logging a SecretStr shows
+"**********" instead of the value, so a stray log line cannot leak a key.
+"""
+
+from __future__ import annotations
+
+import secrets
+from functools import lru_cache
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # -- Environment --------------------------------------------------------
+    environment: Literal["development", "production"] = "development"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_format: Literal["json", "text"] = "json"
+    timezone: str = "Asia/Karachi"
+
+    # -- Database -----------------------------------------------------------
+    database_url: str = "postgresql+psycopg://marketgrind:marketgrind@db:5432/marketgrind"
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+
+    # -- Security -----------------------------------------------------------
+    secret_key: SecretStr = SecretStr("")
+
+    # -- Groq ---------------------------------------------------------------
+    groq_api_key: SecretStr = SecretStr("")
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_timeout_seconds: float = Field(default=60.0, gt=0)
+    groq_max_retries: int = Field(default=1, ge=0, le=5)
+
+    # -- Email --------------------------------------------------------------
+    # "console" writes the message to the log instead of sending it. It is the
+    # default so that development can never email a real person by accident.
+    email_provider: Literal["console", "resend", "brevo"] = "console"
+    email_api_key: SecretStr = SecretStr("")
+    email_from: str = "alerts@marketgrind.pk"
+    email_from_name: str = "MarketGrind"
+    admin_alert_email: str = ""
+
+    # -- Collector manners --------------------------------------------------
+    user_agent: str = "MarketGrindBot/0.1 (+https://marketgrind.pk/bot)"
+    http_timeout_seconds: float = Field(default=30.0, gt=0)
+    per_domain_delay_seconds: float = Field(default=3.0, ge=0)
+    respect_robots_txt: bool = True
+
+    # -- Ports --------------------------------------------------------------
+    app_port: int = 8000
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone_must_exist(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:  # pragma: no cover - config error path
+            raise ValueError(
+                f"TIMEZONE={value!r} is not a known timezone. "
+                "Pakistan time is 'Asia/Karachi'."
+            ) from exc
+        return value
+
+    @field_validator("database_url")
+    @classmethod
+    def _database_url_uses_psycopg3(cls, value: str) -> str:
+        # SQLAlchemy defaults a bare "postgresql://" URL to psycopg2, which we
+        # do not install. Say psycopg (v3) explicitly so the failure is a clear
+        # config message now rather than an import error at connect time.
+        if value.startswith("postgresql://"):
+            return value.replace("postgresql://", "postgresql+psycopg://", 1)
+        return value
+
+    @model_validator(mode="after")
+    def _production_requires_real_secrets(self) -> "Settings":
+        if self.environment != "production":
+            return self
+
+        missing = [
+            name
+            for name, value in (
+                ("SECRET_KEY", self.secret_key.get_secret_value()),
+                ("GROQ_API_KEY", self.groq_api_key.get_secret_value()),
+                ("ADMIN_ALERT_EMAIL", self.admin_alert_email),
+            )
+            if not value.strip()
+        ]
+        if missing:
+            raise ValueError(
+                "ENVIRONMENT=production but these are empty in the environment: "
+                + ", ".join(missing)
+            )
+        if self.email_provider == "console":
+            raise ValueError(
+                "ENVIRONMENT=production with EMAIL_PROVIDER=console would mean "
+                "no alert is ever delivered. Set a real provider."
+            )
+        return self
+
+    @property
+    def tz(self) -> ZoneInfo:
+        """The one timezone the product thinks in: Pakistan."""
+        return ZoneInfo(self.timezone)
+
+    def secret_values(self) -> list[str]:
+        """The raw secrets, so the log formatter can redact them if they leak."""
+        return [
+            value
+            for value in (
+                self.secret_key.get_secret_value(),
+                self.groq_api_key.get_secret_value(),
+                self.email_api_key.get_secret_value(),
+            )
+            if len(value) >= 8
+        ]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Load settings once per process.
+
+    Cached because reading and validating the environment on every request
+    would be wasted work, and because every caller must see the same values.
+    """
+    settings = Settings()
+    if settings.environment == "development" and not settings.secret_key.get_secret_value():
+        # Development convenience only: a throwaway key so the app starts
+        # before you have filled in .env. Sessions do not survive a restart,
+        # which is the point -- it is obviously not a real key. Production
+        # refuses to start without one (see the validator above).
+        settings = settings.model_copy(
+            update={"secret_key": SecretStr(secrets.token_urlsafe(48))}
+        )
+    return settings
