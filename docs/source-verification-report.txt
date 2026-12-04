@@ -1,0 +1,232 @@
+==============================================================================
+SOURCE VERIFICATION REPORT
+Run at 2026-12-04T17:43:36+00:00 UTC
+==============================================================================
+
+  55 domains checked
+  15 have a working feed
+  25 reachable but no feed found (would need HTML scraping)
+  0 blocked by robots.txt
+  15 unreachable or unsupported
+
+------------------------------------------------------------------------------
+WORKING FEEDS -- these go into sources.yaml
+------------------------------------------------------------------------------
+  [tier 1 ] Board of Investment             10 items
+              https://invest.gov.pk/rss.xml
+              latest: Vehicles Auction Tender Notice
+  [tier 1 ] Pakistan Bureau of Statistics   10 items
+              https://www.pbs.gov.pk/feed/
+              latest: Weekly Sensitive Price Indicator (SPI) for the week ended on 03-12-2026
+  [tier 2 ] Business Recorder               30 items
+              https://brecorder.com/feeds/markets
+              latest: Petrol up Rs2, diesel sees Re1 decline per litre
+  [tier 2 ] Daily Times                     10 items
+              https://dailytimes.com.pk/feed/
+              latest: Charles Leclerc reveals Taylor Swift concert surprise for wife
+  [tier 2 ] Pakistan Observer               10 items
+              https://pakobserver.net/feed/
+              latest: New Petrol Price in Pakistan for Weekend after Fresh Hike
+  [tier 2 ] ProPakistani                    10 items
+              https://propakistani.pk/feed/
+              latest: Freelancers to Get Easy Access to Property Investments
+  [tier 2 ] The News International          30 items
+              https://thenews.com.pk/rss/1/8
+              latest: Jill Biden speaks out against White House doctor's negligence amid Joe's 'shocking' cancer journey
+  [tier 2 ] The Express Tribune             25 items
+              https://tribune.com.pk/feed/business
+              latest: Govt raises petrol price by Rs2, reduces diesel rate by Re1 for Dec5
+  [tier 3 ] ARY News                       145 items
+              https://arynews.tv/feed/
+              latest: 13-year-old’s AI-generated bear image sparks panic in Liaquatpur
+  [tier 3 ] Express News                    50 items
+              https://www.express.pk/feed
+              latest: حکومت کا اگلے 3 روز کیلئے پیٹرولیم مصنوعات کی نئی قیمتوں کا اعلان
+  [tier 3 ] Geo News                        20 items
+              https://geo.tv/rss/1/1
+              latest: Troop deployment in Saudi Arabia aimed at supporting kingdom's self-defence: FO
+  [tier 3 ] Hum News                        30 items
+              https://www.humnews.pk/feeds/home
+              latest: پاکستان کی ایران اور امریکا کو اسلام آباد میں دوبارہ مذاکرات کی دعوت
+  [tier 3b] BBC Urdu                        22 items
+              https://bbc.com/urdu/index.xml
+              latest: امریکہ کے ساتھ مذاکرات جاری رکھنے کو تیار ہیں، ایرانی صدر کا شہباز شریف کی دعوت پر ردِعمل
+  [tier 4 ] FPCCI                           10 items
+              https://fpcci.org.pk/feed/
+              latest: ایف پی سی سی آئی کو سیلز ٹیکس کے انتظامی اختیارات کو الگ کرنے پر تشویش، اس اقدام سے غیر دستاویزی معیشت میں اضا
+  [tier 5 ] TechJuice                       15 items
+              https://www.techjuice.pk/feed/
+              latest: MCB Live App Users Report Outage and Helpline Issues
+
+------------------------------------------------------------------------------
+NO FEED FOUND -- reachable, but would need HTML scraping
+------------------------------------------------------------------------------
+  [tier 1 ] Cabinet Division               cabinet.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 404
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 1 ] Federal Board of Revenue       fbr.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 404
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 1 ] Ministry of Finance            finance.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1 ] Karachi Port Trust             kpt.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 404
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1 ] National Disaster Management A ndma.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1 ] NEPRA                          nepra.org.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1 ] National Highways and Motorway nhmp.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1 ] Oil and Gas Regulatory Authori ogra.org.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 1 ] Port Qasim Authority           pqa.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 1 ] Pakistan Stock Exchange        psx.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1 ] Special Investment Facilitatio sifc.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 1b] Punjab e-procurement           eproc.punjab.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 404
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1b] EPADS e-procurement            eprocure.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 404
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 1b] Khyber Pakhtunkhwa PPRA        ppra.kp.gov.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 1b] PPRA (federal)                 ppra.org.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 2 ] Mettis Global                  mettisglobal.news
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 2 ] The Nation                     nation.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /rss -> not a feed
+  [tier 2 ] Pakistan Today                 pakistantoday.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /category/business/feed/ -> HTTP 404
+  [tier 2 ] Profit by Pakistan Today       profit.pakistantoday.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 2 ] The Friday Times               thefridaytimes.com
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /rss -> not a feed
+  [tier 3 ] Bol News                       bolnews.com
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 3 ] Dunya News                     dunyanews.tv
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 3b] Daily Jang                     jang.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> not a feed
+  [tier 4 ] Karachi Chamber of Commerce    kcci.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 200
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+  [tier 4 ] Lahore Chamber of Commerce     lcci.com.pk
+              tried / -> HTTP 200
+              tried /robots.txt -> HTTP 404
+              tried / -> HTTP 200
+              tried /feed/ -> HTTP 404
+
+------------------------------------------------------------------------------
+UNREACHABLE OR UNSUPPORTED
+------------------------------------------------------------------------------
+  [tier 1 ] Ministry of Commerce           homepage HTTP 403
+  [tier 1 ] Pakistan Customs               homepage HTTP None
+  [tier 1 ] National Highway Authority     homepage HTTP 403
+  [tier 1 ] Pakistan Meteorological Depart homepage HTTP 503
+  [tier 1 ] Prime Minister's Office        homepage HTTP None
+  [tier 1 ] Pakistan Telecommunication Aut homepage HTTP None
+  [tier 1 ] State Bank of Pakistan         homepage HTTP 403
+  [tier 1 ] Securities and Exchange Commis homepage HTTP 403
+  [tier 1b] Balochistan PPRA               homepage HTTP None
+  [tier 1b] Sindh PPRA                     homepage HTTP None
+  [tier 2 ] Dawn                           homepage HTTP 403
+  [tier 3 ] 92 News                        homepage HTTP None
+  [tier 3 ] Aaj News                       homepage HTTP None
+  [tier 3 ] Samaa TV                       homepage HTTP None
+  [tier 3b] Nawa-i-Waqt                    homepage HTTP 503
+
+------------------------------------------------------------------------------
+AWAITING A DOMAIN FROM YOU -- named in the brief without one
+------------------------------------------------------------------------------
+  These were not guessed. Give me the web address and I will verify it.
+  [tier 3b] Daily Pakistan
+  [tier 3b] Express Urdu
+  [tier 3b] Geo Urdu section
+  [tier 3b] ARY Urdu section
+  [tier 3b] Dunya Urdu section
+  [tier 4 ] Rawalpindi Chamber of Commerce
+  [tier 4 ] Sialkot Chamber of Commerce
+  [tier 4 ] Faisalabad Chamber of Commerce
+  [tier 4 ] APTMA (textile mills association)
+  [tier 4 ] PAMA (automotive manufacturers)
+  [tier 4 ] APCMA (cement manufacturers)
+  [tier 4 ] ABAD (builders and developers)
+  [tier 4 ] PAAPAM (auto parts manufacturers)
+  [tier 4 ] Rice Exporters Association (REAP)
+  [tier 4 ] PASHA (software houses)
+  [tier 4 ] Forex Association of Pakistan
+  [tier 5 ] PhoneWorld
+  [tier 5 ] WePakistan
+  [tier 5 ] Pakistan Economist
+  [tier 5 ] Herald

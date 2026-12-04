@@ -31,10 +31,62 @@ log = get_logger("worker")
 HEARTBEAT_FILE = Path(os.environ.get("HEARTBEAT_FILE", "/tmp/marketgrind-worker-heartbeat"))
 HEARTBEAT_INTERVAL_SECONDS = 60
 
+# How often a collection pass runs. Each individual source has its own interval
+# on top of this (a regulator every two hours, a newspaper every thirty
+# minutes), so this is just how often we check whether anything is due.
+COLLECT_INTERVAL_MINUTES = 15
+
 
 def heartbeat() -> None:
     HEARTBEAT_FILE.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
     log.debug("heartbeat")
+
+
+def collect() -> None:
+    """Fetch every source that is due, and record the run.
+
+    Wrapped so that a failure inside collection -- a database blip, a bug --
+    is logged and the scheduler carries on. An exception escaping a job would
+    leave the worker alive but silently no longer collecting.
+    """
+    from app.db import session_scope
+    from app.models.monitoring import JobRun
+
+    started = dt.datetime.now(dt.UTC)
+    try:
+        from app.sources.collector import run_collection, sync_sources
+
+        with session_scope() as db:
+            sync_sources(db)
+        with session_scope() as db:
+            stats = run_collection(db)
+        with session_scope() as db:
+            db.add(
+                JobRun(
+                    job_id="collect",
+                    started_at=started,
+                    finished_at=dt.datetime.now(dt.UTC),
+                    ok=True,
+                    items_processed=stats.items_new,
+                )
+            )
+    except Exception as exc:
+        log.error("collection job failed", extra={"detail": f"{type(exc).__name__}: {exc}"[:300]})
+        try:
+            with session_scope() as db:
+                db.add(
+                    JobRun(
+                        job_id="collect",
+                        started_at=started,
+                        finished_at=dt.datetime.now(dt.UTC),
+                        ok=False,
+                        error=f"{type(exc).__name__}: {exc}"[:1000],
+                    )
+                )
+        except Exception:
+            # The database is the thing that is broken. The stdout log above
+            # is the record; do not mask it with a second failure.
+            pass
 
 
 def build_scheduler() -> BlockingScheduler:
@@ -51,8 +103,22 @@ def build_scheduler() -> BlockingScheduler:
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz),
     )
-    # Phase 2 adds: collect_sources. Phase 3 adds: analyse_pending.
-    # Phase 6 adds: send_daily_digest. Phase 9 adds: detect_incidents.
+    scheduler.add_job(
+        collect,
+        trigger="interval",
+        minutes=COLLECT_INTERVAL_MINUTES,
+        id="collect",
+        name="Collect sources",
+        coalesce=True,
+        # Never two collection runs at once: they would fight over the same
+        # sources and double the load we put on publishers.
+        max_instances=1,
+        # Start one minute in, so a restart does not immediately hammer every
+        # source before the database connection has settled.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=1),
+    )
+    # Phase 3 adds: analyse_pending. Phase 6 adds: send_daily_digest.
+    # Phase 9 adds: detect_incidents.
     return scheduler
 
 

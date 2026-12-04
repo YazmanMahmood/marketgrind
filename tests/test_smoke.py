@@ -80,4 +80,5 @@ def test_entrypoints_import() -> None:
     from app.worker import build_scheduler
 
     assert app.title == "MarketGrind"
-    assert [job.id for job in build_scheduler().get_jobs()] == ["heartbeat"]
+    jobs = {job.id for job in build_scheduler().get_jobs()}
+    assert {"heartbeat", "collect"} <= jobs

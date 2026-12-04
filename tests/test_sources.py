@@ -1,0 +1,179 @@
+"""Tests for the source configuration and the feed-discovery logic.
+
+No network here. Discovery is tested against recorded bytes, which is the only
+way to assert on it reliably -- a test that fetched a real Pakistani newspaper
+would fail whenever that newspaper had a bad afternoon.
+"""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from app.models.enums import SourceMethod
+from app.sources.discovery import find_declared_feeds, parse_feed
+from app.sources.schema import SourceDef, SourceFile
+
+RSS_BYTES = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>Business Recorder - Markets</title>
+  <item>
+    <title>OGRA raises petrol price by Rs9.5 per litre</title>
+    <link>https://www.brecorder.com/news/40123456</link>
+    <pubDate>Thu, 04 Dec 2026 06:30:00 +0500</pubDate>
+  </item>
+  <item>
+    <title>SBP keeps policy rate unchanged at 11pc</title>
+    <link>https://www.brecorder.com/news/40123457</link>
+  </item>
+</channel></rss>"""
+
+#: An HTML error page served with a cheerful 200, which several sites do at
+#: /feed. feedparser will "parse" it quite happily, so the check has to be
+#: whether real entries came out -- not whether parsing threw.
+HTML_PRETENDING_TO_BE_A_FEED = b"""<!doctype html>
+<html><head><title>404 Not Found</title></head>
+<body><h1>Page not found</h1><p>The page you requested does not exist.</p></body></html>"""
+
+
+def test_a_real_feed_is_recognised() -> None:
+    candidate = parse_feed(RSS_BYTES, "https://www.brecorder.com/feeds/markets")
+    assert candidate is not None
+    assert candidate.entries == 2
+    assert "OGRA raises petrol price" in candidate.sample_titles[0]
+
+
+def test_an_html_page_is_not_mistaken_for_a_feed() -> None:
+    assert parse_feed(HTML_PRETENDING_TO_BE_A_FEED, "https://example.pk/feed") is None
+
+
+def test_entries_without_a_link_do_not_count() -> None:
+    headless = b"""<?xml version="1.0"?><rss version="2.0"><channel>
+      <title>Empty</title><item><title>No link here</title></item>
+    </channel></rss>"""
+    assert parse_feed(headless, "https://example.pk/feed") is None
+
+
+def test_garbage_does_not_raise() -> None:
+    assert parse_feed(b"\x00\x01\x02 not xml at all", "https://example.pk/feed") is None
+
+
+def test_declared_feeds_are_found_and_made_absolute() -> None:
+    html = """<html><head>
+      <link rel="alternate" type="application/rss+xml" title="RSS" href="/feeds/all">
+      <link rel="alternate" type="application/atom+xml" href="https://cdn.x.pk/atom.xml">
+      <link rel="alternate" type="application/json" href="/feed.json">
+      <link rel="stylesheet" href="/style.css">
+    </head><body></body></html>"""
+    found = find_declared_feeds(html, "https://x.pk/")
+    assert found == ["https://x.pk/feeds/all", "https://cdn.x.pk/atom.xml"]
+
+
+# -- sources.yaml validation ------------------------------------------------
+
+
+def _definition(**overrides) -> dict:
+    base = {
+        "slug": "brecorder-com",
+        "name": "Business Recorder",
+        "domain": "brecorder.com",
+        "tier": "2",
+        "method": "rss",
+        "feed_url": "https://www.brecorder.com/feeds/markets",
+        "enabled": True,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_a_valid_definition_loads() -> None:
+    source = SourceDef.model_validate(_definition())
+    assert source.method == SourceMethod.RSS
+    assert source.tier_rank == 20
+
+
+def test_tier_rank_sorts_1_before_1b_before_2() -> None:
+    ranks = [
+        SourceDef.model_validate(_definition(tier=t, slug=f"s-{t}")).tier_rank
+        for t in ("1", "1b", "2")
+    ]
+    assert ranks == sorted(ranks) and len(set(ranks)) == 3
+
+
+def test_a_domain_must_be_a_bare_hostname() -> None:
+    for bad in ("https://brecorder.com", "www.brecorder.com"):
+        with pytest.raises(ValidationError):
+            SourceDef.model_validate(_definition(domain=bad))
+
+
+def test_an_enabled_rss_source_must_have_a_feed_url() -> None:
+    """The check that stops a half-finished entry collecting nothing while
+    looking perfectly healthy on the admin page."""
+    with pytest.raises(ValidationError, match="no feed_url"):
+        SourceFile.model_validate(
+            {"version": 1, "sources": [_definition(feed_url=None)]}
+        )
+
+
+def test_an_enabled_html_source_must_have_a_page_url() -> None:
+    with pytest.raises(ValidationError, match="no page_url"):
+        SourceFile.model_validate(
+            {
+                "version": 1,
+                "sources": [_definition(method="html", feed_url=None, page_url=None)],
+            }
+        )
+
+
+def test_a_disabled_source_may_be_incomplete() -> None:
+    """Sources with no feed stay in the file, switched off, with a note about
+    what was tried -- so nobody repeats the investigation."""
+    loaded = SourceFile.model_validate(
+        {
+            "version": 1,
+            "sources": [
+                _definition(enabled=False, feed_url=None, notes="No feed found. Tried /feed, /rss.")
+            ],
+        }
+    )
+    assert loaded.sources[0].enabled is False
+
+
+def test_duplicate_slugs_are_rejected() -> None:
+    with pytest.raises(ValidationError, match="duplicate slug"):
+        SourceFile.model_validate(
+            {"version": 1, "sources": [_definition(), _definition(name="Copy")]}
+        )
+
+
+def test_unknown_fields_are_rejected() -> None:
+    """A typo in sources.yaml should be an error, not a setting that silently
+    does nothing."""
+    with pytest.raises(ValidationError):
+        SourceDef.model_validate(_definition(feedurl="https://typo.example"))
+
+
+# -- the generated file itself ----------------------------------------------
+
+
+def test_the_real_sources_file_is_valid() -> None:
+    """config/sources.yaml is generated, but it is also hand-editable, so it
+    gets validated like any other input."""
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "config" / "sources.yaml"
+    if not path.exists():
+        pytest.skip("sources.yaml not generated yet (run: python -m app.cli verify-sources)")
+
+    from app.sources.collector import load_source_file
+
+    loaded = load_source_file(path)
+    assert loaded.sources, "expected at least one source"
+
+    # Every enabled source must be collectable, and every feed_url must look
+    # like a URL someone actually fetched rather than a placeholder.
+    for source in loaded.sources:
+        if source.enabled:
+            assert source.feed_url or source.page_url, source.slug
+        if source.feed_url:
+            assert source.feed_url.startswith("http"), source.slug
