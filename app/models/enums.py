@@ -1,0 +1,242 @@
+"""Every fixed vocabulary in MarketGrind.
+
+These are the lists the language model is constrained to, the lists the user
+interface colours by, and the lists the impact formulas switch on. They are in
+one file so that adding a topic is a single, visible change rather than a hunt
+through the codebase.
+
+Values are lowercase snake_case strings and are stored in the database exactly
+as written here. Changing an existing value means writing a migration that
+updates the stored rows -- so add, prefer not to rename.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class Topic(StrEnum):
+    """What an article is about. Fixed list -- Groq must choose one of these.
+
+    IMPACT_QUANTIFIABLE below records which of these the Phase 8 estimator can
+    put numbers against. Everything else gets a qualitative impact only, which
+    is honest rather than a guess dressed up as arithmetic.
+    """
+
+    FUEL = "fuel"
+    EXCHANGE_RATE = "exchange_rate"
+    INTEREST_RATE_SBP = "interest_rate_sbp"
+    TAX_FBR = "tax_fbr"
+    IMPORT_DUTY_CUSTOMS = "import_duty_customs"
+    SANCTIONS = "sanctions"
+    SUPPLY_DISRUPTION = "supply_disruption"
+    ROAD_CLOSURE_PROTEST = "road_closure_protest"
+    COMMODITY_PRICES = "commodity_prices"
+    REGULATION_SECP = "regulation_secp"
+    STOCK_MARKET_PSX = "stock_market_psx"
+    ENERGY_TARIFFS = "energy_tariffs"
+    TENDERS = "tenders"
+    OTHER = "other"
+
+
+#: The topics Phase 8 computes a money range for. The rest are qualitative.
+IMPACT_QUANTIFIABLE: frozenset[Topic] = frozenset(
+    {
+        Topic.FUEL,
+        Topic.EXCHANGE_RATE,
+        Topic.IMPORT_DUTY_CUSTOMS,
+        Topic.TAX_FBR,
+        Topic.INTEREST_RATE_SBP,
+        Topic.COMMODITY_PRICES,
+    }
+)
+
+
+class Category(StrEnum):
+    """Which part of the economy a story sits in."""
+
+    ECONOMY = "economy"
+    ENERGY = "energy"
+    TAX = "tax"
+    TRADE = "trade"
+    CONSTRUCTION = "construction"
+    AUTO = "auto"
+    TEXTILE = "textile"
+    FMCG = "fmcg"
+    BANKING = "banking"
+    TECH = "tech"
+    LOGISTICS = "logistics"
+    OTHER = "other"
+
+
+class EventType(StrEnum):
+    """What kind of thing happened. Drives wording and the impact formulas."""
+
+    PRICE_CHANGE = "price_change"
+    RATE_DECISION = "rate_decision"
+    POLICY_CHANGE = "policy_change"
+    REGULATION = "regulation"
+    DUTY_CHANGE = "duty_change"
+    SANCTION = "sanction"
+    SUPPLY_DISRUPTION = "supply_disruption"
+    PROTEST_CLOSURE = "protest_closure"
+    TENDER_NOTICE = "tender_notice"
+    COMPANY_NEWS = "company_news"
+    DATA_RELEASE = "data_release"
+    OTHER = "other"
+
+
+class Urgency(StrEnum):
+    """HIGH triggers an immediate email. The rest wait for the daily digest."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class Sentiment(StrEnum):
+    POSITIVE = "positive"
+    NEUTRAL = "neutral"
+    NEGATIVE = "negative"
+
+
+class Direction(StrEnum):
+    """Which way a number moved. Part of the facts Groq extracts."""
+
+    UP = "up"
+    DOWN = "down"
+    UNCHANGED = "unchanged"
+
+
+class SourceMethod(StrEnum):
+    """How a source is collected."""
+
+    RSS = "rss"
+    HTML = "html"
+    PDF = "pdf"
+
+
+class SourceStatus(StrEnum):
+    """The health of a source, as shown on the admin source monitor."""
+
+    UNKNOWN = "unknown"          # never fetched yet
+    OK = "ok"
+    SLOW = "slow"                # responds, but well over its usual time
+    BLOCKED = "blocked"          # 403 / robots.txt disallows us
+    FAILING = "failing"          # repeated errors
+    UNSUPPORTED = "unsupported"  # verified: no usable feed or page
+
+
+class AnalysisStatus(StrEnum):
+    """Where an article is in the pipeline."""
+
+    PENDING = "pending"            # collected, waiting for Groq
+    SKIPPED = "skipped"            # keyword pre-filter dropped it; no LLM call
+    DONE = "done"
+    FAILED = "failed"              # Groq returned nothing usable; retryable
+
+
+class TranslationStatus(StrEnum):
+    NOT_NEEDED = "not_needed"      # already English
+    PENDING = "pending"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class Language(StrEnum):
+    ENGLISH = "en"
+    URDU = "ur"
+    UNKNOWN = "unknown"
+
+
+class MatchReason(StrEnum):
+    """Why an article was shown to a user. Explains the alert in the UI."""
+
+    TOPIC = "topic"
+    COMPANY = "company"
+    CITY = "city"
+    SAVED_SEARCH = "saved_search"
+
+
+class NotificationChannel(StrEnum):
+    """Delivery routes. WhatsApp is listed so the interface is shaped for it;
+    it is not implemented and is rejected at send time until it is."""
+
+    EMAIL = "email"
+    WHATSAPP = "whatsapp"
+
+
+class NotificationKind(StrEnum):
+    IMMEDIATE = "immediate"   # one high-urgency article, sent at once
+    DIGEST = "digest"         # the daily roundup
+    WEEKLY = "weekly"
+
+
+class DeliveryStatus(StrEnum):
+    QUEUED = "queued"
+    SENT = "sent"
+    FAILED = "failed"
+    SUPPRESSED = "suppressed"  # deliberately not sent (unsubscribed, duplicate)
+
+
+class Confidence(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class BusinessSize(StrEnum):
+    MICRO = "micro"            # under 10 people
+    SMALL = "small"            # 10-49
+    MEDIUM = "medium"          # 50-249
+    LARGE = "large"            # 250+
+
+
+class RevenueRange(StrEnum):
+    """Monthly revenue in Pakistani rupees. Ranges, because people will not
+    type an exact figure and the estimator only needs an order of magnitude."""
+
+    UNDER_1M = "under_1m"
+    R1M_5M = "1m_5m"
+    R5M_25M = "5m_25m"
+    R25M_100M = "25m_100m"
+    OVER_100M = "over_100m"
+    UNDISCLOSED = "undisclosed"
+
+
+class IncidentKind(StrEnum):
+    """What broke. Each one has a detector in Phase 9."""
+
+    SOURCE_DOWN = "source_down"
+    GROQ_FAILING = "groq_failing"
+    QUEUE_BACKLOG = "queue_backlog"
+    WORKER_SILENT = "worker_silent"
+    EMAIL_FAILING = "email_failing"
+    DATABASE_ERROR = "database_error"
+
+
+class Severity(StrEnum):
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class PipelineStage(StrEnum):
+    """The stages counted on the admin pipeline monitor."""
+
+    COLLECTED = "collected"
+    DEDUPED = "deduped"
+    PREFILTERED_OUT = "prefiltered_out"
+    ANALYSED = "analysed"
+    ANALYSIS_FAILED = "analysis_failed"
+    RELEVANT = "relevant"
+    MATCHED = "matched"
+    ALERTED = "alerted"
+
+
+class LlmPurpose(StrEnum):
+    """Why we called Groq. Lets the admin portal split cost by use."""
+
+    ANALYSIS = "analysis"
+    TRANSLATION = "translation"
+    HEALTH_CHECK = "health_check"   # the 'Test Groq now' button

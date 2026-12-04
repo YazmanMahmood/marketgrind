@@ -1,0 +1,257 @@
+"""Users, what they want to hear about, and the business profile the impact
+estimator works from.
+
+The business profile deliberately uses separate numeric columns for the cost
+mix rather than one JSON blob. The Phase 8 formulas read these directly, and a
+typo in a JSON key should not be able to silently produce a wrong rupee figure.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin, vocab
+from app.models.enums import BusinessSize, RevenueRange, Topic
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False, index=True)
+    # Argon2 or bcrypt hash. The plain password is never stored, never logged
+    # and never leaves the request that set it.
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    company_name: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(40))
+
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    email_verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # -- delivery preferences ----------------------------------------------
+    # Hour of the day, Pakistan time, when the digest is sent.
+    digest_hour: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=8)
+    digest_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # High-urgency items are emailed the moment they are analysed. A user who
+    # finds that too noisy can turn it off without losing the digest.
+    immediate_alerts_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    # Dark or light. Null means follow the browser's system preference.
+    theme: Mapped[str | None] = mapped_column(String(10))
+
+    profile: Mapped["BusinessProfile | None"] = relationship(
+        back_populates="user", cascade="all, delete-orphan", uselist=False
+    )
+    topics: Mapped[list["UserTopic"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    companies: Mapped[list["TrackedCompany"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    cities: Mapped[list["UserCity"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint("digest_hour >= 0 AND digest_hour <= 23", name="digest_hour_valid"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<User {self.id} {self.email}>"
+
+
+class BusinessProfile(TimestampMixin, Base):
+    """What the impact estimator needs to know about a business.
+
+    The cost mix percentages should add up to roughly 100, but the database
+    does not force it -- a user who types 95 should get a slightly conservative
+    estimate, not a validation error that stops them finishing onboarding. The
+    formulas note the shortfall in their assumptions instead.
+    """
+
+    __tablename__ = "business_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+
+    industry: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    size: Mapped[BusinessSize] = mapped_column(
+        vocab(BusinessSize, "business_size"), nullable=False, default=BusinessSize.SMALL
+    )
+    revenue_range: Mapped[RevenueRange] = mapped_column(
+        vocab(RevenueRange, "revenue_range"), nullable=False, default=RevenueRange.UNDISCLOSED
+    )
+    # Optional, and more precise than the range when the user will give it.
+    # The estimator prefers this and falls back to the midpoint of the range.
+    monthly_revenue_pkr: Mapped[float | None] = mapped_column(Numeric(18, 2))
+
+    # -- cost mix, as percentages of total monthly cost --------------------
+    pct_raw_materials: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    pct_fuel_transport: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    pct_energy: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    pct_labour: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    pct_other: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+
+    # -- exposure ----------------------------------------------------------
+    # What share of raw materials is imported, and what share of total cost is
+    # settled in dollars. These two drive the exchange-rate formula.
+    pct_imported_materials: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    pct_usd_exposure: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
+    has_foreign_debt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    main_products: Mapped[str | None] = mapped_column(Text)
+    main_materials: Mapped[str | None] = mapped_column(Text)
+    onboarding_completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(back_populates="profile")
+
+    __table_args__ = tuple(
+        CheckConstraint(f"{column} >= 0 AND {column} <= 100", name=f"{column}_is_a_percentage")
+        for column in (
+            "pct_raw_materials",
+            "pct_fuel_transport",
+            "pct_energy",
+            "pct_labour",
+            "pct_other",
+            "pct_imported_materials",
+            "pct_usd_exposure",
+        )
+    )
+
+    @property
+    def cost_mix_total(self) -> float:
+        """Should be near 100. The estimator reports it among its assumptions."""
+        return float(
+            self.pct_raw_materials
+            + self.pct_fuel_transport
+            + self.pct_energy
+            + self.pct_labour
+            + self.pct_other
+        )
+
+
+class UserTopic(Base):
+    """A topic this user wants alerts about."""
+
+    __tablename__ = "user_topics"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    topic: Mapped[Topic] = mapped_column(vocab(Topic, "user_topic"), nullable=False, index=True)
+
+    user: Mapped[User] = relationship(back_populates="topics")
+
+    __table_args__ = (UniqueConstraint("user_id", "topic"),)
+
+
+class UserCity(Base):
+    """A city this user operates in, for local disruption alerts."""
+
+    __tablename__ = "user_cities"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    city: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+
+    user: Mapped[User] = relationship(back_populates="cities")
+
+    __table_args__ = (UniqueConstraint("user_id", "city"),)
+
+
+class TrackedCompany(TimestampMixin, Base):
+    """A competitor, customer or supplier this user watches."""
+
+    __tablename__ = "tracked_companies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Matched against ArticleCompany.normalized_name, so punctuation and
+    # "Ltd" versus "Limited" do not decide whether an alert fires.
+    normalized_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    psx_symbol: Mapped[str | None] = mapped_column(String(20))
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # How many articles mentioned it, kept as a counter so watchlist pages do
+    # not have to count rows on every render.
+    mention_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_mentioned_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(back_populates="companies")
+    aliases: Mapped[list["CompanyAlias"]] = relationship(
+        back_populates="company", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (UniqueConstraint("user_id", "normalized_name"),)
+
+
+class CompanyAlias(Base):
+    """Another name for a tracked company.
+
+    "Lucky Cement", "Lucky Cement Limited" and "LUCK" are one company. Without
+    aliases the match rate on Pakistani company names is poor, because outlets
+    are inconsistent about suffixes and abbreviations.
+    """
+
+    __tablename__ = "company_aliases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tracked_company_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_companies.id", ondelete="CASCADE"), nullable=False
+    )
+    alias: Mapped[str] = mapped_column(String(200), nullable=False)
+    normalized_alias: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+
+    company: Mapped[TrackedCompany] = relationship(back_populates="aliases")
+
+    __table_args__ = (UniqueConstraint("tracked_company_id", "normalized_alias"),)
+
+
+class Session(Base):
+    """A signed-in browser session.
+
+    Sessions live in the database rather than only in a cookie so that signing
+    out, or an admin deactivating an account, takes effect immediately instead
+    of whenever the cookie happens to expire.
+    """
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    last_seen_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    user_agent: Mapped[str | None] = mapped_column(String(300))
+
+    user: Mapped[User] = relationship()

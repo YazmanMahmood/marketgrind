@@ -1,13 +1,87 @@
 """Database models.
 
-Phase 1 adds the real tables here (articles, sources, users, and the
-monitoring tables the admin portal reads: source_fetch_log, llm_call_log,
-pipeline_event, translation_log, incident).
-
-Every model must be imported in this file, because Alembic's autogenerate only
-sees tables that have been imported by the time it inspects Base.metadata.
+Every model must be imported here. Alembic's autogenerate only sees tables
+that have been registered on Base.metadata by the time it looks, so a model
+that is not imported in this file will be silently missing from migrations --
+a failure that shows up much later, as a missing table in production.
 """
 
 from app.db import Base
+from app.models.content import (
+    Article,
+    ArticleCity,
+    ArticleCompany,
+    ArticleContent,
+    ArticleIndustry,
+    ExtractedFact,
+    Story,
+    Tender,
+)
+from app.models.impact import ImpactCoefficient, ImpactEstimate
+from app.models.matching import (
+    Match,
+    Notification,
+    NotificationItem,
+    SavedSearch,
+)
+from app.models.monitoring import (
+    AuditLog,
+    Incident,
+    JobRun,
+    LlmCallLog,
+    LogEntry,
+    PipelineEvent,
+    TopicSeed,
+    TranslationLog,
+)
+from app.models.source import Source, SourceFetchLog
+from app.models.user import (
+    BusinessProfile,
+    CompanyAlias,
+    Session,
+    TrackedCompany,
+    User,
+    UserCity,
+    UserTopic,
+)
 
-__all__ = ["Base"]
+__all__ = [
+    "Base",
+    # content
+    "Article",
+    "ArticleCity",
+    "ArticleCompany",
+    "ArticleContent",
+    "ArticleIndustry",
+    "ExtractedFact",
+    "Story",
+    "Tender",
+    # sources
+    "Source",
+    "SourceFetchLog",
+    # users
+    "BusinessProfile",
+    "CompanyAlias",
+    "Session",
+    "TrackedCompany",
+    "User",
+    "UserCity",
+    "UserTopic",
+    # matching and delivery
+    "Match",
+    "Notification",
+    "NotificationItem",
+    "SavedSearch",
+    # impact
+    "ImpactCoefficient",
+    "ImpactEstimate",
+    # monitoring
+    "AuditLog",
+    "Incident",
+    "JobRun",
+    "LlmCallLog",
+    "LogEntry",
+    "PipelineEvent",
+    "TopicSeed",
+    "TranslationLog",
+]
