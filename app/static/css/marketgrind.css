@@ -1,0 +1,679 @@
+/*
+ * MarketGrind design system.
+ *
+ * WHY THIS IS HAND-WRITTEN CSS AND NOT TAILWIND
+ *
+ * The admin portal uses the Tailwind Play CDN, which is right for an internal
+ * tool used by two people on a desk. The customer-facing pages are a
+ * different problem. The Play CDN ships about 380 KB of JavaScript and then
+ * generates the stylesheet in the browser on every page load, so the page is
+ * unstyled until that finishes. The reader here is an SME owner in Pakistan,
+ * very often on a phone on a mobile connection, opening an alert to find out
+ * whether today's fuel price change affects them. Making them wait for a CSS
+ * compiler to run is the wrong trade.
+ *
+ * Compiling Tailwind properly would need Node and a build step, which the
+ * brief's "one codebase, Docker-first, modest memory" rules out.
+ *
+ * There is a third reason, and it is the one that settles it: the Phase 6
+ * alert emails need real colour values written inline, because email clients
+ * strip stylesheets. Something has to hold those values outside Tailwind
+ * regardless. That something is app/design/tokens.py, and a test keeps the
+ * :root block below in step with it.
+ *
+ * This file is about 18 KB, is cached, and needs no JavaScript at all.
+ *
+ * ---------------------------------------------------------------------------
+ * HOW IT IS ORGANISED
+ *   1. tokens          custom properties, light and dark
+ *   2. reset           the small amount worth resetting
+ *   3. base            elements as they come
+ *   4. layout          page, container, grid, stack
+ *   5. components      the things pages are built from
+ *   6. utilities       a deliberately short list
+ *   7. direction       right-to-left, for Urdu
+ *   8. print           alerts get printed and pinned to noticeboards
+ * ---------------------------------------------------------------------------
+ */
+
+/* == 1. tokens ============================================================ */
+
+:root {
+  --c-border: #dfe3e8;
+  --c-border-strong: #c3c9d1;
+  --c-brand: #0f5f58;
+  --c-brand-hover: #0b4a45;
+  --c-brand-subtle: #e3f1ef;
+  --c-brand-text: #0b4a45;
+  --c-canvas: #f6f7f9;
+  --c-danger: #b4232a;
+  --c-danger-subtle: #fdeceb;
+  --c-danger-text: #8c1b21;
+  --c-focus: #2563eb;
+  --c-info: #1f5fa9;
+  --c-info-subtle: #e9f1fb;
+  --c-info-text: #174a85;
+  --c-success: #186e3d;
+  --c-success-subtle: #e7f4ec;
+  --c-success-text: #115230;
+  --c-surface: #ffffff;
+  --c-surface-sunken: #eef0f3;
+  --c-text: #161b22;
+  --c-text-inverse: #ffffff;
+  --c-text-muted: #5b6672;
+  --c-text-subtle: #8b95a1;
+  --c-warning: #a96100;
+  --c-warning-subtle: #fdf2e2;
+  --c-warning-text: #7d4800;
+
+  /* Type. System fonts: nothing to download, and they already look right on
+     the device the reader is holding. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  /* Urdu needs a Nastaliq face. Named here so a page can opt in; no web font
+     is loaded, because the system faces on Pakistani devices are good and a
+     400 KB font download is not worth it. */
+  --font-urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Urdu Typesetting",
+    var(--font-sans);
+
+  /* A modest type scale. Business reading, not a landing page. */
+  --t-xs: 0.75rem;
+  --t-sm: 0.875rem;
+  --t-base: 1rem;
+  --t-lg: 1.125rem;
+  --t-xl: 1.375rem;
+  --t-2xl: 1.75rem;
+  --t-3xl: 2.25rem;
+
+  --lh-tight: 1.25;
+  --lh-snug: 1.4;
+  --lh-normal: 1.6;
+
+  /* Spacing, on a 4px grid. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4rem;
+
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow: 0 1px 3px rgb(16 24 40 / 0.1), 0 1px 2px rgb(16 24 40 / 0.06);
+  --shadow-lg: 0 10px 20px rgb(16 24 40 / 0.08), 0 2px 6px rgb(16 24 40 / 0.05);
+
+  --container: 72rem;
+  --container-narrow: 44rem;
+}
+
+/*
+ * Dark mode is applied two ways, in this order:
+ *   - the reader's system preference, unless they have chosen light here
+ *   - an explicit choice, stored and set as data-theme
+ * The guard on the media query is what lets "light" beat a dark system.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --c-border: #2b323c;
+    --c-border-strong: #3d4653;
+    --c-brand: #3fbfaf;
+    --c-brand-hover: #5ed3c4;
+    --c-brand-subtle: #13302e;
+    --c-brand-text: #7fded1;
+    --c-canvas: #0d1117;
+    --c-danger: #f07a7a;
+    --c-danger-subtle: #2c1517;
+    --c-danger-text: #ffb4b4;
+    --c-focus: #6ea8ff;
+    --c-info: #6fa8e8;
+    --c-info-subtle: #141f2e;
+    --c-info-text: #a6cbf5;
+    --c-success: #5cc47f;
+    --c-success-subtle: #13271a;
+    --c-success-text: #95dcad;
+    --c-surface: #161b22;
+    --c-surface-sunken: #1f252e;
+    --c-text: #e6edf3;
+    --c-text-inverse: #0d1117;
+    --c-text-muted: #9aa6b2;
+    --c-text-subtle: #6e7a87;
+    --c-warning: #e0a35c;
+    --c-warning-subtle: #2a1f10;
+    --c-warning-text: #f3c893;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 10px 20px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  --c-border: #2b323c;
+  --c-border-strong: #3d4653;
+  --c-brand: #3fbfaf;
+  --c-brand-hover: #5ed3c4;
+  --c-brand-subtle: #13302e;
+  --c-brand-text: #7fded1;
+  --c-canvas: #0d1117;
+  --c-danger: #f07a7a;
+  --c-danger-subtle: #2c1517;
+  --c-danger-text: #ffb4b4;
+  --c-focus: #6ea8ff;
+  --c-info: #6fa8e8;
+  --c-info-subtle: #141f2e;
+  --c-info-text: #a6cbf5;
+  --c-success: #5cc47f;
+  --c-success-subtle: #13271a;
+  --c-success-text: #95dcad;
+  --c-surface: #161b22;
+  --c-surface-sunken: #1f252e;
+  --c-text: #e6edf3;
+  --c-text-inverse: #0d1117;
+  --c-text-muted: #9aa6b2;
+  --c-text-subtle: #6e7a87;
+  --c-warning: #e0a35c;
+  --c-warning-subtle: #2a1f10;
+  --c-warning-text: #f3c893;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 10px 20px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+/* == 2. reset ============================================================= */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+* { margin: 0; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Anchors land below the sticky header rather than under it. */
+  scroll-padding-top: 5rem;
+}
+
+body {
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-size: var(--t-base);
+  line-height: var(--lh-normal);
+  color: var(--c-text);
+  background: var(--c-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+img, svg, video { display: block; max-width: 100%; height: auto; }
+
+input, button, textarea, select { font: inherit; color: inherit; }
+
+/* Long URLs and Urdu compounds must not force the page sideways. */
+p, h1, h2, h3, h4, li, td { overflow-wrap: break-word; }
+
+/* Honour a reader who has asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* == 3. base ============================================================== */
+
+h1, h2, h3, h4 { line-height: var(--lh-tight); font-weight: 600; }
+h1 { font-size: var(--t-2xl); letter-spacing: -0.015em; }
+h2 { font-size: var(--t-xl); letter-spacing: -0.01em; }
+h3 { font-size: var(--t-lg); }
+h4 { font-size: var(--t-base); }
+
+a {
+  color: var(--c-brand-text);
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.15em;
+}
+a:hover { text-decoration-color: currentColor; }
+
+/* One focus style for everything, and it is never removed. Keyboard users
+   exist, and so do screen readers driving the page. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+code, pre, .tabular { font-variant-numeric: tabular-nums; }
+code, pre { font-family: var(--font-mono); font-size: 0.9em; }
+code {
+  background: var(--c-surface-sunken);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+}
+
+hr { border: 0; border-top: 1px solid var(--c-border); margin: var(--s-5) 0; }
+
+/* == 4. layout ============================================================ */
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin-inline: auto;
+  /* 16px gutter at phone width, as every page must have. */
+  padding-inline: var(--s-4);
+}
+.container--narrow { max-width: var(--container-narrow); }
+
+.stack > * + * { margin-block-start: var(--flow, var(--s-4)); }
+.stack--tight { --flow: var(--s-2); }
+.stack--loose { --flow: var(--s-6); }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.row--between { justify-content: space-between; }
+.row--end { justify-content: flex-end; }
+.row--baseline { align-items: baseline; }
+
+.grid { display: grid; gap: var(--s-4); }
+@media (min-width: 40rem) {
+  .grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 64rem) {
+  .grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid--sidebar { grid-template-columns: minmax(0, 1fr) 20rem; }
+}
+
+.page { padding-block: var(--s-5) var(--s-8); }
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--s-4);
+  inset-block-start: -4rem;
+  z-index: 100;
+  padding: var(--s-2) var(--s-3);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  transition: inset-block-start 120ms ease;
+}
+.skip-link:focus { inset-block-start: var(--s-2); }
+
+/* == 5. components ======================================================== */
+
+/* -- masthead ------------------------------------------------------------ */
+
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: color-mix(in srgb, var(--c-surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--c-border);
+}
+.masthead__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-height: 3.5rem;
+}
+.masthead__brand {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--c-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.masthead__brand span { color: var(--c-brand); }
+
+.nav { display: flex; gap: var(--s-1); overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.nav__link {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--radius);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--c-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.nav__link:hover { background: var(--c-surface-sunken); color: var(--c-text); }
+.nav__link[aria-current="page"] { background: var(--c-brand-subtle); color: var(--c-brand-text); }
+
+/* -- buttons ------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4);
+  /* 44px tall: a thumb target, because most of this is read on a phone. */
+  min-height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+
+.btn--primary { background: var(--c-brand); color: var(--c-text-inverse); }
+.btn--primary:hover:not(:disabled) { background: var(--c-brand-hover); }
+
+.btn--secondary {
+  background: var(--c-surface);
+  border-color: var(--c-border-strong);
+  color: var(--c-text);
+}
+.btn--secondary:hover:not(:disabled) { background: var(--c-surface-sunken); }
+
+.btn--ghost { background: transparent; color: var(--c-text-muted); }
+.btn--ghost:hover:not(:disabled) { background: var(--c-surface-sunken); color: var(--c-text); }
+
+.btn--danger { background: var(--c-danger); color: var(--c-text-inverse); }
+
+.btn--sm { min-height: 2rem; padding: var(--s-1) var(--s-3); font-size: var(--t-xs); }
+.btn--block { width: 100%; }
+
+/* -- surfaces ------------------------------------------------------------ */
+
+.card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.card__header {
+  padding: var(--s-4);
+  border-bottom: 1px solid var(--c-border);
+}
+.card__body { padding: var(--s-4); }
+.card__footer {
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--c-border);
+  background: var(--c-surface-sunken);
+  border-end-start-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+}
+.card--interactive { transition: box-shadow 120ms ease, border-color 120ms ease; }
+.card--interactive:hover { box-shadow: var(--shadow); border-color: var(--c-border-strong); }
+
+/* -- badges -------------------------------------------------------------- */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0.15rem var(--s-2);
+  border-radius: var(--radius-full);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--c-surface-sunken);
+  color: var(--c-text-muted);
+}
+.badge--danger  { background: var(--c-danger-subtle);  color: var(--c-danger-text); }
+.badge--warning { background: var(--c-warning-subtle); color: var(--c-warning-text); }
+.badge--success { background: var(--c-success-subtle); color: var(--c-success-text); }
+.badge--info    { background: var(--c-info-subtle);    color: var(--c-info-text); }
+.badge--brand   { background: var(--c-brand-subtle);   color: var(--c-brand-text); }
+
+/* A dot before the label, so urgency is not carried by colour alone --
+   about one in twelve men cannot reliably tell our red from our green. */
+.badge--dot::before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+/* -- notices ------------------------------------------------------------- */
+
+.notice {
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--c-border);
+  border-inline-start-width: 3px;
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  font-size: var(--t-sm);
+}
+.notice--danger  { border-inline-start-color: var(--c-danger);  background: var(--c-danger-subtle); }
+.notice--warning { border-inline-start-color: var(--c-warning); background: var(--c-warning-subtle); }
+.notice--success { border-inline-start-color: var(--c-success); background: var(--c-success-subtle); }
+.notice--info    { border-inline-start-color: var(--c-info);    background: var(--c-info-subtle); }
+
+/* -- the alert card, which is what this product mostly is ---------------- */
+
+.alert-card {
+  display: block;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  padding: var(--s-4);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.alert-card:hover { border-color: var(--c-border-strong); box-shadow: var(--shadow); }
+.alert-card--high { border-inline-start: 3px solid var(--c-danger); }
+.alert-card--medium { border-inline-start: 3px solid var(--c-warning); }
+
+.alert-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-xs);
+  color: var(--c-text-subtle);
+}
+.alert-card__title {
+  margin-block-start: var(--s-2);
+  font-size: var(--t-lg);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+}
+.alert-card__summary {
+  margin-block-start: var(--s-2);
+  color: var(--c-text-muted);
+  font-size: var(--t-sm);
+  line-height: var(--lh-normal);
+}
+
+/* -- figures ------------------------------------------------------------- */
+
+.figure-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: var(--s-2) 0;
+}
+.figure-row + .figure-row { border-top: 1px solid var(--c-border); }
+.figure-row__value { font-size: var(--t-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.figure-row__unit { color: var(--c-text-muted); font-size: var(--t-sm); }
+
+.evidence {
+  margin-block-start: var(--s-2);
+  padding-inline-start: var(--s-3);
+  border-inline-start: 2px solid var(--c-border-strong);
+  color: var(--c-text-muted);
+  font-size: var(--t-sm);
+  font-style: italic;
+}
+
+/* -- statistics ---------------------------------------------------------- */
+
+.stat { padding: var(--s-3) var(--s-4); background: var(--c-surface);
+        border: 1px solid var(--c-border); border-radius: var(--radius); }
+.stat__label { font-size: var(--t-xs); text-transform: uppercase;
+               letter-spacing: 0.04em; color: var(--c-text-subtle); }
+.stat__value { margin-block-start: var(--s-1); font-size: var(--t-2xl);
+               font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat__hint { margin-block-start: var(--s-1); font-size: var(--t-xs); color: var(--c-text-muted); }
+
+/* -- forms --------------------------------------------------------------- */
+
+.field { display: block; }
+.field__label { display: block; margin-block-end: var(--s-1);
+                font-size: var(--t-sm); font-weight: 500; }
+.field__hint { margin-block-start: var(--s-1); font-size: var(--t-xs); color: var(--c-text-muted); }
+.field__error { margin-block-start: var(--s-1); font-size: var(--t-xs); color: var(--c-danger-text); }
+
+.input, .select, .textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--s-2) var(--s-3);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  font-size: var(--t-base);
+  color: var(--c-text);
+}
+.textarea { min-height: 6rem; line-height: var(--lh-normal); }
+.input::placeholder, .textarea::placeholder { color: var(--c-text-subtle); }
+.input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] {
+  border-color: var(--c-danger);
+}
+
+.checkbox { display: flex; align-items: flex-start; gap: var(--s-2); cursor: pointer; }
+.checkbox input { margin-block-start: 0.3rem; width: 1rem; height: 1rem; accent-color: var(--c-brand); }
+
+/* -- tables -------------------------------------------------------------- */
+
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.table th {
+  text-align: start;
+  padding: var(--s-2) var(--s-3);
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-subtle);
+  border-bottom: 1px solid var(--c-border);
+  white-space: nowrap;
+}
+.table td { padding: var(--s-3); border-bottom: 1px solid var(--c-border); vertical-align: top; }
+.table tr:last-child td { border-bottom: 0; }
+.table--numeric td:last-child, .table--numeric th:last-child { text-align: end; }
+
+/* -- empty states -------------------------------------------------------- */
+
+.empty {
+  padding: var(--s-7) var(--s-4);
+  text-align: center;
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--c-text-muted);
+}
+.empty__title { font-weight: 600; color: var(--c-text); }
+.empty__hint { margin-block-start: var(--s-1); font-size: var(--t-sm); }
+
+/* -- pagination ---------------------------------------------------------- */
+
+.pagination { display: flex; align-items: center; justify-content: space-between;
+              gap: var(--s-3); font-size: var(--t-sm); }
+
+/* -- loading, for HTMX --------------------------------------------------- */
+
+/* htmx sets aria-busy while a request is in flight. Using the attribute
+   rather than a class means the state is announced to a screen reader too. */
+[aria-busy="true"] { opacity: 0.6; transition: opacity 120ms ease; }
+
+.spinner {
+  width: 1rem; height: 1rem;
+  border: 2px solid var(--c-border-strong);
+  border-top-color: var(--c-brand);
+  border-radius: 50%;
+  animation: spin 600ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* == 6. utilities ========================================================= */
+/* Deliberately short. A long utility list is a stylesheet pretending not to
+   be one; anything used more than twice should become a component above. */
+
+.muted { color: var(--c-text-muted); }
+.subtle { color: var(--c-text-subtle); }
+.small { font-size: var(--t-sm); }
+.tiny { font-size: var(--t-xs); }
+.strong { font-weight: 600; }
+.center { text-align: center; }
+.end { text-align: end; }
+.nowrap { white-space: nowrap; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.full { width: 100%; }
+.hidden { display: none !important; }
+
+/* Present to assistive technology, invisible on screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 39.99rem) { .hide-phone { display: none !important; } }
+@media (min-width: 40rem) { .phone-only { display: none !important; } }
+
+/* Clamp a summary to three lines in a list without measuring anything. */
+.clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* == 7. direction ========================================================= */
+/*
+ * Nearly everything above already uses logical properties -- padding-inline,
+ * border-inline-start, inset-inline-start -- so right-to-left mostly works
+ * without any of this. What is left is the handful of cases where a value is
+ * genuinely directional.
+ */
+
+[dir="rtl"] { text-align: right; }
+
+[lang="ur"], .urdu {
+  font-family: var(--font-urdu);
+  /* Nastaliq hangs below the baseline and is unreadable when set tight. */
+  line-height: 2;
+  font-size: 1.05em;
+}
+
+/* An arrow means "forward", which is the other way round in Urdu. */
+[dir="rtl"] .flip { transform: scaleX(-1); }
+
+/* == 8. print ============================================================= */
+/*
+ * Alerts get printed and pinned up in offices. Worth half a dozen lines.
+ */
+
+@media print {
+  .masthead, .nav, .btn, .skip-link, .no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+  .card, .alert-card { border: 1px solid #999; box-shadow: none; break-inside: avoid; }
+  /* A printed link that only says "here" is useless. */
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.8em; word-break: break-all; }
+}

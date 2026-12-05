@@ -10,16 +10,42 @@ they will misread.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from pathlib import Path
 from typing import Any
 
 from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
+from app.design.tokens import (
+    tone_for_direction,
+    tone_for_sentiment,
+    tone_for_urgency,
+)
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "templates"
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
+
+
+def _asset_version() -> str:
+    """A short hash of the stylesheet, appended to its URL.
+
+    The file is served with a long cache lifetime, so without this a reader
+    who has the old stylesheet keeps it after a deploy. Computed once at
+    import: the file cannot change while the process is running.
+    """
+    css = STATIC_DIR / "css" / "marketgrind.css"
+    try:
+        return hashlib.sha256(css.read_bytes()).hexdigest()[:10]
+    except OSError:
+        # Missing stylesheet is a packaging problem, not a reason to refuse
+        # to render. The page will be unstyled and obviously wrong.
+        return "dev"
+
+
+ASSET_VERSION = _asset_version()
 
 
 def _aware(value: dt.datetime) -> dt.datetime:
@@ -122,4 +148,15 @@ templates.env.filters.update(
         "shorten": shorten,
     }
 )
-templates.env.globals.update({"pct": pct, "now": lambda: dt.datetime.now(get_settings().tz)})
+templates.env.globals.update(
+    {
+        "pct": pct,
+        "now": lambda: dt.datetime.now(get_settings().tz),
+        "asset_version": ASSET_VERSION,
+        # Tone lookups, so that no template decides for itself what colour a
+        # price rise is. See app/design/tokens.py.
+        "tone_for_urgency": tone_for_urgency,
+        "tone_for_direction": tone_for_direction,
+        "tone_for_sentiment": tone_for_sentiment,
+    }
+)

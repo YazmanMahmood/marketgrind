@@ -1,0 +1,160 @@
+{#
+  The component macros every customer-facing page is built from.
+
+  A page names a *tone* — danger, warning, success, info, brand, plain — and
+  never a colour. What tone an urgency or a price direction gets is decided
+  once, in app/design/tokens.py, and reaches templates through the `tone_for_*`
+  globals. That is why a price rise is red here and green on a stock chart:
+  the reader is watching their costs, not their portfolio.
+#}
+
+{% macro badge(text, tone='plain', dot=false) -%}
+  <span class="badge{% if tone != 'plain' %} badge--{{ tone }}{% endif %}{% if dot %} badge--dot{% endif %}">{{ text }}</span>
+{%- endmacro %}
+
+
+{% macro urgency_badge(urgency) -%}
+  {#- Urgency is carried by a dot as well as a colour, because roughly one man
+      in twelve cannot reliably tell our red from our green. -#}
+  {% if urgency %}
+    {{ badge(urgency, tone_for_urgency(urgency), dot=true) }}
+  {% endif %}
+{%- endmacro %}
+
+
+{% macro stat(label, value, hint=None) -%}
+  <div class="stat">
+    <div class="stat__label">{{ label }}</div>
+    <div class="stat__value">{{ value }}</div>
+    {% if hint %}<div class="stat__hint">{{ hint }}</div>{% endif %}
+  </div>
+{%- endmacro %}
+
+
+{% macro notice(message, tone='info', title=None) -%}
+  <div class="notice notice--{{ tone }}" role="{{ 'alert' if tone == 'danger' else 'status' }}">
+    <div>
+      {% if title %}<strong>{{ title }}</strong><br>{% endif %}
+      {{ message }}
+    </div>
+  </div>
+{%- endmacro %}
+
+
+{% macro empty(title, hint=None) -%}
+  <div class="empty">
+    <p class="empty__title">{{ title }}</p>
+    {% if hint %}<p class="empty__hint">{{ hint }}</p>{% endif %}
+    {% if caller is defined %}{{ caller() }}{% endif %}
+  </div>
+{%- endmacro %}
+
+
+{% macro card(title=None, subtitle=None) -%}
+  <section class="card">
+    {% if title %}
+      <header class="card__header">
+        <h2>{{ title }}</h2>
+        {% if subtitle %}<p class="small muted">{{ subtitle }}</p>{% endif %}
+      </header>
+    {% endif %}
+    <div class="card__body">{{ caller() }}</div>
+  </section>
+{%- endmacro %}
+
+
+{% macro field(name, label, type='text', value='', hint=None, error=None, required=false, placeholder='', autocomplete=None) -%}
+  <div class="field">
+    <label class="field__label" for="{{ name }}">
+      {{ label }}{% if required %} <span class="subtle" aria-hidden="true">*</span>{% endif %}
+    </label>
+    <input class="input" id="{{ name }}" name="{{ name }}" type="{{ type }}"
+           value="{{ value }}"
+           {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+           {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+           {% if required %}required{% endif %}
+           {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+    {% if error %}
+      <p class="field__error" id="{{ name }}-error">{{ error }}</p>
+    {% elif hint %}
+      <p class="field__hint" id="{{ name }}-hint">{{ hint }}</p>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+
+{% macro alert_card(article, href=None) -%}
+  {#
+    One article as a reader sees it: headline, source, our summary, and
+    nothing else. The publisher's text is never here — the headline, the
+    source name, the date, the link and our own summary are the whole of
+    what we are entitled to show.
+  #}
+  {% set urgency = article.effective_urgency.value if article.effective_urgency else None %}
+  <a class="alert-card{% if urgency in ('high', 'medium') %} alert-card--{{ urgency }}{% endif %}"
+     href="{{ href or ('/alerts/' ~ article.id) }}">
+    <div class="alert-card__meta">
+      {{ urgency_badge(urgency) }}
+      {% if article.effective_topic %}
+        {{ badge(article.effective_topic.value.replace('_', ' '), 'brand') }}
+      {% endif %}
+      <span>{{ article.source.name if article.source else '' }}</span>
+      <span aria-hidden="true">·</span>
+      <time datetime="{{ (article.published_at or article.fetched_at).isoformat() }}">
+        {{ (article.published_at or article.fetched_at) | ago }}</time>
+    </div>
+
+    <h3 class="alert-card__title"
+        {% if article.original_language.value == 'ur' and not article.title_translated %}lang="ur" dir="rtl"{% endif %}>
+      {{ article.display_title }}
+    </h3>
+
+    {% if article.effective_summary %}
+      <p class="alert-card__summary clamp-3">{{ article.effective_summary }}</p>
+    {% endif %}
+  </a>
+{%- endmacro %}
+
+
+{% macro figure(fact) -%}
+  {#
+    One extracted figure. The evidence sentence is shown with it, always:
+    it is the reader's proof that we read the number rather than produced it.
+  #}
+  {% set tone = tone_for_direction(fact.direction.value if fact.direction else None) %}
+  <div class="figure-row">
+    <strong>{{ (fact.commodity or 'figure').replace('_', ' ') }}</strong>
+    {% if fact.direction %}{{ badge(fact.direction.value, tone, dot=true) }}{% endif %}
+    {% if fact.magnitude is not none %}
+      <span class="figure-row__value">{{ fact.magnitude }}</span>
+      <span class="figure-row__unit">{{ (fact.unit or '').replace('_', ' ') }}</span>
+    {% endif %}
+    {% if fact.previous_value is not none and fact.new_value is not none %}
+      <span class="small muted tabular">{{ fact.previous_value }} → {{ fact.new_value }}</span>
+    {% endif %}
+    {% if fact.effective_date %}
+      <span class="tiny subtle">from {{ fact.effective_date }}</span>
+    {% endif %}
+  </div>
+  {% if fact.evidence %}
+    <p class="evidence">“{{ fact.evidence }}”</p>
+  {% endif %}
+{%- endmacro %}
+
+
+{% macro pagination(offset, page_size, total, base_url) -%}
+  <nav class="pagination" aria-label="Pagination">
+    {% if offset > 0 %}
+      <a class="btn btn--secondary btn--sm" href="{{ base_url }}offset={{ [offset - page_size, 0] | max }}">
+        <span class="flip" aria-hidden="true">←</span> Newer</a>
+    {% else %}<span></span>{% endif %}
+
+    <span class="small muted">
+      {{ offset + 1 }}–{{ [offset + page_size, total] | min }} of {{ total }}</span>
+
+    {% if offset + page_size < total %}
+      <a class="btn btn--secondary btn--sm" href="{{ base_url }}offset={{ offset + page_size }}">
+        Older <span class="flip" aria-hidden="true">→</span></a>
+    {% else %}<span></span>{% endif %}
+  </nav>
+{%- endmacro %}

@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import badge, urgency_badge, stat, notice, empty, card, field, alert_card, figure, pagination %}
+
+{% block title %}Style guide · MarketGrind{% endblock %}
+
+{% block content %}
+
+<div class="stack stack--loose">
+
+  <header>
+    <h1>Design system</h1>
+    <p class="muted" style="max-width: 60ch; margin-block-start: var(--s-2);">
+      Every component the customer-facing pages are built from. Use the theme button in the
+      header to check light, dark and follow-the-device — everything on this page uses the same
+      custom properties, so it all switches together.
+    </p>
+    <p class="small subtle" style="margin-block-start: var(--s-2);">
+      Development only. This page is not served in production.
+    </p>
+  </header>
+
+  <!-- ================================================== colour -->
+  <section class="stack">
+    <h2>Colour</h2>
+    <p class="small muted">
+      Brand colour carries no meaning: it is for the masthead, links and the primary button,
+      and nowhere else. Everything that tells a reader something comes from the semantic
+      scale. These values live in <code>app/design/tokens.py</code>, and a test keeps the
+      stylesheet in step with them.
+    </p>
+
+    <div class="grid grid--2">
+      {% for heading, palette in [('Light', light_colours), ('Dark', dark_colours)] %}
+        {% call card(heading) %}
+          <div class="stack stack--tight">
+            {% for name, value in palette %}
+              <div class="row" style="gap: var(--s-3);">
+                <span style="width: 2rem; height: 2rem; flex: none; border-radius: var(--radius-sm);
+                             border: 1px solid var(--c-border); background: {{ value }};"></span>
+                <code class="small">--c-{{ name }}</code>
+                <span class="tiny subtle tabular" style="margin-inline-start: auto;">{{ value }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endcall %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- ================================================== type -->
+  <section class="stack">
+    <h2>Type</h2>
+    {% call card() %}
+      <div class="stack">
+        <h1>Heading one — what happened today</h1>
+        <h2>Heading two — fuel and energy</h2>
+        <h3>Heading three — petrol up Rs2 per litre</h3>
+        <h4>Heading four</h4>
+        <p>
+          Body text. The reader is a business owner in Pakistan, usually on a phone, usually in
+          a hurry. Sentences are short and the point comes first.
+        </p>
+        <p class="small muted">Small, muted — for metadata and secondary detail.</p>
+        <p class="tiny subtle">Tiny, subtle — for timestamps and footnotes.</p>
+        <p class="tabular">Tabular numerals: 253.50 · 1,234 · 11% · Rs45,000</p>
+        <p lang="ur" dir="rtl">
+          اردو متن: حکومت نے پیٹرول کی قیمت میں 2 روپے فی لیٹر اضافہ کر دیا ہے۔
+        </p>
+        <p class="tiny subtle">
+          Urdu is set in a Nastaliq face with loose line height — the script hangs below the
+          baseline and is unreadable set tight. No web font is downloaded.
+        </p>
+      </div>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== buttons -->
+  <section class="stack">
+    <h2>Buttons</h2>
+    {% call card() %}
+      <div class="stack">
+        <div class="row">
+          <button class="btn btn--primary">Primary</button>
+          <button class="btn btn--secondary">Secondary</button>
+          <button class="btn btn--ghost">Ghost</button>
+          <button class="btn btn--danger">Danger</button>
+          <button class="btn btn--primary" disabled>Disabled</button>
+        </div>
+        <div class="row">
+          <button class="btn btn--primary btn--sm">Small primary</button>
+          <button class="btn btn--secondary btn--sm">Small secondary</button>
+        </div>
+        <button class="btn btn--primary btn--block">Full width — what a form submit looks like on a phone</button>
+        <p class="tiny subtle">
+          Buttons are 44px tall. That is a thumb, not a mouse pointer.
+        </p>
+      </div>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== badges -->
+  <section class="stack">
+    <h2>Badges</h2>
+    {% call card() %}
+      <div class="stack">
+        <div class="row">
+          {{ badge('plain') }}
+          {{ badge('brand', 'brand') }}
+          {{ badge('info', 'info') }}
+          {{ badge('success', 'success') }}
+          {{ badge('warning', 'warning') }}
+          {{ badge('danger', 'danger') }}
+        </div>
+
+        <h4>Urgency</h4>
+        <div class="row">
+          {% for urgency in urgencies %}{{ urgency_badge(urgency.value) }}{% endfor %}
+        </div>
+        <p class="tiny subtle">
+          Urgency carries a dot as well as a colour. Roughly one man in twelve cannot reliably
+          tell our red from our green, and urgency is the one thing on the page that must never
+          be missed.
+        </p>
+
+        <h4>Direction</h4>
+        <div class="row">
+          {% for direction in directions %}
+            {{ badge(direction.value, tone_for_direction(direction.value), dot=true) }}
+          {% endfor %}
+        </div>
+        <p class="tiny subtle">
+          Up is red and down is green — the opposite of a stock chart. The reader is watching
+          their costs, not their portfolio, and a price going up is bad news. Decided once, in
+          <code>app/design/tokens.py</code>.
+        </p>
+      </div>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== notices -->
+  <section class="stack">
+    <h2>Notices</h2>
+    <div class="stack stack--tight">
+      {{ notice('Your daily digest is set for 8:00 am.', 'info') }}
+      {{ notice('Your profile is saved.', 'success') }}
+      {{ notice('We could not reach two of your sources this morning.', 'warning') }}
+      {{ notice('We cannot estimate the impact of this one: the article gives no figure.',
+                'danger', title='No estimate available') }}
+    </div>
+  </section>
+
+  <!-- ================================================== statistics -->
+  <section class="stack">
+    <h2>Statistics</h2>
+    <div class="grid grid--4">
+      {{ stat('Alerts today', '7', '3 high urgency') }}
+      {{ stat('Petrol', 'Rs253.50', 'up Rs2 since 5 Dec') }}
+      {{ stat('USD / PKR', '310.50', 'interbank close') }}
+      {{ stat('Companies tracked', '4') }}
+    </div>
+  </section>
+
+  <!-- ================================================== alert cards -->
+  <section class="stack">
+    <h2>Alert cards</h2>
+    <p class="small muted">
+      The headline, the source, the date, the link and our own summary. The publisher's text
+      never appears — not on this page, not anywhere.
+    </p>
+    <div class="stack stack--tight">
+      {% for article in articles %}
+        {{ alert_card(article, href='#') }}
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- ================================================== figures -->
+  <section class="stack">
+    <h2>Figures</h2>
+    {% call card('What changed', 'Each figure with the sentence it was read from.') %}
+      {% for fact in facts %}{{ figure(fact) }}{% endfor %}
+      <p class="tiny subtle" style="margin-block-start: var(--s-3);">
+        The quoted sentence is shown with every figure, always. It is the reader's proof that we
+        read the number out of the article rather than produced it.
+      </p>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== forms -->
+  <section class="stack">
+    <h2>Forms</h2>
+    {% call card('Sign in') %}
+      <div class="stack">
+        {{ field('email', 'Email', type='email', placeholder='you@company.pk',
+                 required=true, autocomplete='username') }}
+        {{ field('password', 'Password', type='password', required=true,
+                 autocomplete='current-password', hint='At least 12 characters.') }}
+        {{ field('company', 'Company name', value='Hussain Traders',
+                 error='We already have an account for this company.') }}
+
+        <label class="checkbox">
+          <input type="checkbox" checked>
+          <span>Email me immediately when something is high urgency</span>
+        </label>
+
+        <div>
+          <label class="field__label" for="industry">Industry</label>
+          <select class="select" id="industry">
+            <option>Construction</option>
+            <option>Manufacturing</option>
+            <option>Import and distribution</option>
+            <option>Trading</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="field__label" for="notes">Anything else</label>
+          <textarea class="textarea" id="notes"
+                    placeholder="What do you buy, and where from?"></textarea>
+        </div>
+
+        <button class="btn btn--primary btn--block">Create the account</button>
+      </div>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== tables -->
+  <section class="stack">
+    <h2>Tables</h2>
+    {% call card() %}
+      <div class="table-wrap">
+        <table class="table table--numeric">
+          <thead>
+            <tr><th>Commodity</th><th>Direction</th><th>Effective</th><th>New price</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Petrol</td>
+              <td>{{ badge('up', 'danger', dot=true) }}</td>
+              <td class="nowrap">5 Dec 2026</td>
+              <td class="tabular">253.50</td>
+            </tr>
+            <tr>
+              <td>High speed diesel</td>
+              <td>{{ badge('down', 'success', dot=true) }}</td>
+              <td class="nowrap">5 Dec 2026</td>
+              <td class="tabular">256.75</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tiny subtle" style="margin-block-start: var(--s-3);">
+        Tables scroll sideways inside their own box rather than making the page scroll.
+      </p>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== empty and paging -->
+  <section class="stack">
+    <h2>Empty states</h2>
+    {{ empty('Nothing today.',
+             'No alerts matched your topics in the last 24 hours. That is usually good news.') }}
+
+    <h2>Pagination</h2>
+    {{ pagination(50, 25, 212, '/alerts?') }}
+  </section>
+
+  <!-- ================================================== loading -->
+  <section class="stack">
+    <h2>Loading</h2>
+    {% call card() %}
+      <div class="row">
+        <span class="spinner" role="status" aria-label="Loading"></span>
+        <span class="small muted">A request is in flight.</span>
+      </div>
+      <p class="tiny subtle" style="margin-block-start: var(--s-3);">
+        HTMX sets <code>aria-busy</code> on the element it is updating, which both dims it and
+        announces the state to a screen reader. There is no separate loading class.
+      </p>
+    {% endcall %}
+  </section>
+
+</div>
+
+{% endblock %}

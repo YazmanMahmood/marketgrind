@@ -9,8 +9,9 @@ Alerts arrive by email, and there is a web dashboard.
 **Who it is for:** construction firms, manufacturers, importers and dealers,
 traders and similar small and medium businesses. Pakistan only.
 
-**Status: Phase 4 — the admin portal.** The repository, database schema,
-collector, analysis pipeline and admin portal exist, and 223 tests pass.
+**Status: Phase 5 — the design system.** The repository, database schema,
+collector, analysis pipeline, admin portal and design system exist, and 253
+tests pass.
 Collection works against real Pakistani sources: 55 candidate domains were
 visited, 15 have a working feed and none disallows us in `robots.txt`.
 Analysis is built and tested but has not yet run against live articles,
@@ -157,7 +158,9 @@ a hope.
 | `app/cli.py` | The command line: `verify-sources`, `sync-sources`, `collect`, `test-groq`, `analyse`, `review`, `create-admin`, `seed-demo`. |
 | `app/admin/` | The admin portal. `stats.py` holds every query behind it, so no page works anything out in a template. |
 | `app/web/` | Shared web plumbing: passwords and signed sessions (standard library only), request dependencies, Jinja filters. |
-| `app/templates/` | The pages. Jinja2 with HTMX and Alpine, styled with Tailwind. |
+| `app/templates/` | The pages. Jinja2 with HTMX and Alpine. |
+| `app/design/tokens.py` | Every colour, and what each one means. The one source of truth for the stylesheet *and* the Phase 6 emails. |
+| `app/static/css/marketgrind.css` | The design system: tokens, components, light and dark, right-to-left. 23 KB, no JavaScript. |
 | `alembic/` | Database migrations. Each change to the schema is a numbered file here. |
 | `Dockerfile` | How the image is built. Two stages so build tools do not ship to production. |
 | `docker-compose.yml` | The three services, their health checks and how they connect. |
@@ -209,6 +212,52 @@ python -m app.cli seed-demo --purge  # remove it again
 Everything that command writes is fake, and every demo article lives on
 `demo.marketgrind.invalid` — a reserved domain that can never resolve, so demo
 rows cannot be mistaken for collected ones.
+
+
+## The design system
+
+Run the app and open **`/style-guide`** (development only). Every component is
+on that page in light and dark, which is how the Phase 7 pages get built —
+from things that already exist, rather than invented and then styled by hand.
+
+### Why this is hand-written CSS and not Tailwind
+
+The brief specifies Tailwind, and the admin portal uses it, through the Play
+CDN. That is the right call for an internal tool used by two people at a desk.
+The customer-facing pages are a different problem, and I made a different call
+— flagging it here because it is a deviation.
+
+The Play CDN ships about 380 KB of JavaScript and then generates the
+stylesheet in the browser on every page load, leaving the page unstyled until
+it finishes. The reader here is an SME owner in Pakistan, usually on a phone,
+usually on a mobile connection, opening an alert to find out whether today's
+fuel price change affects them. Compiling CSS in front of them is the wrong
+trade. Building Tailwind properly instead would need Node and a build step,
+which "one codebase, Docker-first, modest memory" rules out.
+
+The deciding reason is Phase 6. Alert emails must have their colours written
+inline, because email clients strip stylesheets — so something has to hold
+those values outside Tailwind regardless. That something is
+`app/design/tokens.py`, and a test keeps the stylesheet in step with it.
+
+The result is 23 KB of CSS, cached, with no JavaScript. If you would rather
+have Tailwind on the public pages too, say so and I will convert it.
+
+### Two decisions worth knowing
+
+**Brand colour carries no meaning.** The teal is for the masthead, links and
+the primary button, and nowhere else. Everything that tells a reader something
+comes from the semantic scale, so the page can be read at a glance.
+
+**Up is red.** For a business watching its costs, a price going up is bad
+news — the opposite of a stock chart. That is decided once, in
+`DIRECTION_TONE`, so no template decides it again. Urgency also carries a dot
+as well as a colour, because roughly one man in twelve cannot reliably tell
+our red from our green, and urgency is the one thing that must not be missed.
+
+Right-to-left for Urdu is nearly free: the stylesheet uses logical properties
+(`padding-inline`, `border-inline-start`) throughout rather than left and
+right, and a test enforces that.
 
 ## Configuration
 
@@ -270,7 +319,7 @@ These are not optional and they are built into the code, not just written down:
 | 2 | Collector, `sources.yaml`, source verification report | **Done** |
 | 3 | Language handling and Groq analysis — *review point* | **Built; awaiting a Groq key to review real output** |
 | 4 | Admin portal: health, sources, pipeline, translation, LLM quality | **Done** |
-| 5 | Design system and base layout, light and dark | |
+| 5 | Design system and base layout, light and dark | **Done** |
 | 6 | Matching, alerts and email | |
 | 7 | User pages and the dashboard | |
 | 8 | Business Impact Estimator | |

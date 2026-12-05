@@ -10,12 +10,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.admin.routes import router as admin_router
 from app.config import get_settings
 from app.db import check_connection
 from app.logging import configure_logging, get_logger
 from app.web.deps import NotLoggedIn
+from app.web.templates import STATIC_DIR
 
 settings = get_settings()
 log = get_logger("app")
@@ -67,7 +69,17 @@ async def not_logged_in(request: Request, exc: NotLoggedIn):
     return RedirectResponse(target, status_code=303)
 
 
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
 app.include_router(admin_router)
+
+if settings.environment != "production":
+    # The style guide is a development tool: it shows every component in the
+    # design system so a page can be built without inventing new markup. It
+    # is not served in production, where it would only be a surface.
+    from app.web.styleguide import router as styleguide_router
+
+    app.include_router(styleguide_router)
 
 
 @app.get("/", include_in_schema=False)
