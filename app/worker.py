@@ -36,6 +36,17 @@ HEARTBEAT_INTERVAL_SECONDS = 60
 # minutes), so this is just how often we check whether anything is due.
 COLLECT_INTERVAL_MINUTES = 15
 
+# How often pending articles are sent to Groq. More often than collection, and
+# in small batches, so that a burst of two hundred articles is worked through
+# steadily instead of hitting Groq's rate limit in one go and failing most of
+# the batch.
+ANALYSE_INTERVAL_MINUTES = 5
+
+# Articles per pass. Deliberately small: it caps how much of Groq's rate limit
+# a single pass can consume, and the pass runs often enough that this is not a
+# limit on throughput.
+ANALYSE_BATCH_SIZE = 20
+
 
 def heartbeat() -> None:
     HEARTBEAT_FILE.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
@@ -89,6 +100,55 @@ def collect() -> None:
             pass
 
 
+def analyse() -> None:
+    """Send the next batch of pending articles to Groq.
+
+    Wrapped exactly as collection is: an exception escaping here would leave
+    the worker alive and apparently healthy while quietly analysing nothing.
+
+    A missing API key is not treated as a job failure. It is a deployment that
+    has not been finished, it will not fix itself by the next run, and logging
+    it as an error every five minutes would bury real failures.
+    """
+    from app.analysis.groq_client import GroqNotConfigured
+    from app.db import session_scope
+    from app.models.monitoring import JobRun
+
+    started = dt.datetime.now(dt.UTC)
+    try:
+        from app.analysis.pipeline import run_analysis
+
+        with session_scope() as db:
+            stats = run_analysis(db, limit=ANALYSE_BATCH_SIZE)
+        with session_scope() as db:
+            db.add(
+                JobRun(
+                    job_id="analyse",
+                    started_at=started,
+                    finished_at=dt.datetime.now(dt.UTC),
+                    ok=True,
+                    items_processed=stats.analysed,
+                )
+            )
+    except GroqNotConfigured as exc:
+        log.warning("analysis skipped", extra={"detail": str(exc)[:200]})
+    except Exception as exc:
+        log.error("analysis job failed", extra={"detail": f"{type(exc).__name__}: {exc}"[:300]})
+        try:
+            with session_scope() as db:
+                db.add(
+                    JobRun(
+                        job_id="analyse",
+                        started_at=started,
+                        finished_at=dt.datetime.now(dt.UTC),
+                        ok=False,
+                        error=f"{type(exc).__name__}: {exc}"[:1000],
+                    )
+                )
+        except Exception:
+            pass
+
+
 def build_scheduler() -> BlockingScheduler:
     scheduler = BlockingScheduler(timezone=settings.tz)
     scheduler.add_job(
@@ -117,8 +177,20 @@ def build_scheduler() -> BlockingScheduler:
         # source before the database connection has settled.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=1),
     )
-    # Phase 3 adds: analyse_pending. Phase 6 adds: send_daily_digest.
-    # Phase 9 adds: detect_incidents.
+    scheduler.add_job(
+        analyse,
+        trigger="interval",
+        minutes=ANALYSE_INTERVAL_MINUTES,
+        id="analyse",
+        name="Analyse pending articles",
+        coalesce=True,
+        # Two passes at once would send the same articles to Groq twice and
+        # pay for both.
+        max_instances=1,
+        # After the first collection, so there is something to analyse.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=3),
+    )
+    # Phase 6 adds: send_daily_digest. Phase 9 adds: detect_incidents.
     return scheduler
 
 

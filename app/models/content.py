@@ -109,6 +109,11 @@ class Article(TimestampMixin, Base):
     )
     # Our own summary, written by Groq. Never the publisher's words.
     summary: Mapped[str | None] = mapped_column(Text)
+    # The English headline, when the original was not English. Kept beside the
+    # original rather than replacing it: the original is what the publisher
+    # wrote and what the link leads to, and an admin judging translation
+    # quality needs to see both.
+    title_translated: Mapped[str | None] = mapped_column(Text)
 
     # -- language ----------------------------------------------------------
     original_language: Mapped[Language] = mapped_column(
@@ -183,6 +188,15 @@ class Article(TimestampMixin, Base):
         # The worker's queue query: what still needs analysing, oldest first.
         Index("ix_articles_analysis_queue", "analysis_status", "fetched_at"),
     )
+
+    @property
+    def display_title(self) -> str:
+        """The headline a user sees: English where we have it.
+
+        A reader in Karachi who asked for English alerts should not be sent an
+        Urdu headline because the story happened to break in an Urdu paper.
+        """
+        return self.title_translated or self.title
 
     @property
     def effective_topic(self) -> Topic | None:
