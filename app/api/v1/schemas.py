@@ -258,6 +258,21 @@ class CompetitorOut(Camel):
     notes: str | None = None
     #: Why it was proposed, when it was. Shown beside the question.
     suggestion_note: str | None = None
+    #: How it competes: direct, indirect, emerging, substitute, unknown.
+    competitor_type: str = "unknown"
+    #: `observed` means an article we hold named this company and
+    #: `evidence_article_id` points at it. `unverified` means the model
+    #: produced the name and we have no record of our own. The client must
+    #: show the difference: it is the brief's rule that Groq is the analysis
+    #: engine rather than the source of truth, made visible.
+    evidence_level: str = "unverified"
+    evidence_article_id: int | None = None
+    evidence_url: str | None = None
+    evidence_snippet: str | None = None
+    #: 0-1, how well the model judged the overlap. A match score, never a
+    #: probability that the company exists.
+    confidence: float | None = None
+    location: str | None = None
     mentions: int = 0
     development_count: int = 0
     latest: DevelopmentOut | None = None
@@ -299,3 +314,44 @@ class AskOut(Camel):
 class OkOut(Camel):
     ok: bool = True
     message: str = ""
+
+
+# -- onboarding --------------------------------------------------------------
+
+
+class OnboardingIn(Camel):
+    """What the progressive onboarding form sends.
+
+    Everything but the industry is optional. The brief asks for skippable
+    fields, and the product's own position is that a form refusing to save
+    until it is perfect is a form people abandon halfway.
+
+    Validated here as well as in the browser. A Zod schema is a courtesy to
+    the person typing; it is not a control, because nothing stops a client
+    sending whatever it likes.
+    """
+
+    full_name: str | None = Field(default=None, max_length=160)
+    phone: str | None = Field(default=None, max_length=40)
+
+    company_name: str | None = Field(default=None, max_length=200)
+    website: str | None = Field(default=None, max_length=300)
+    industry: str = Field(min_length=1, max_length=80)
+    sub_industry: str | None = Field(default=None, max_length=120)
+    business_type: str | None = None
+    primary_city: str | None = Field(default=None, max_length=120)
+    operating_regions: str | None = Field(default=None, max_length=500)
+    size: str | None = None
+
+    description: str | None = Field(default=None, max_length=2000)
+    products: str | None = Field(default=None, max_length=2000)
+    target_customers: str | None = Field(default=None, max_length=500)
+    sales_model: str | None = None
+    target_markets: str | None = Field(default=None, max_length=500)
+    known_competitors: str | None = Field(default=None, max_length=1000)
+    supply_dependencies: str | None = Field(default=None, max_length=1000)
+    commodities: str | None = Field(default=None, max_length=1000)
+    challenges: str | None = Field(default=None, max_length=1000)
+
+    priorities: list[str] = Field(default_factory=list)
+    keywords: str | None = Field(default=None, max_length=1000)

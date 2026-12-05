@@ -32,6 +32,8 @@ from app.models.enums import (
     BusinessSize,
     BusinessType,
     CompanyRelationship,
+    CompetitorType,
+    EvidenceLevel,
     DevelopmentKind,
     RevenueRange,
     Topic,
@@ -305,6 +307,35 @@ class TrackedCompany(TimestampMixin, Base):
     sector: Mapped[str | None] = mapped_column(String(120))
     head_office: Mapped[str | None] = mapped_column(String(120))
     notes: Mapped[str | None] = mapped_column(Text)
+
+    # -- how it competes, and what stands behind the claim that it does -----
+    competitor_type: Mapped[CompetitorType] = mapped_column(
+        vocab(CompetitorType, "competitor_type"),
+        nullable=False,
+        default=CompetitorType.UNKNOWN,
+    )
+    # OBSERVED means we have an article naming this company and can show it.
+    # UNVERIFIED means the model proposed the name and we hold no record of
+    # it. The interface sorts and labels on this, because "Groq is the
+    # analysis engine, not the source of truth" has to be visible to the
+    # person deciding.
+    evidence_level: Mapped[EvidenceLevel] = mapped_column(
+        vocab(EvidenceLevel, "competitor_evidence"),
+        nullable=False,
+        default=EvidenceLevel.UNVERIFIED,
+        index=True,
+    )
+    # The article that named them, where there is one. A link the reader can
+    # open, not a citation they have to take on trust.
+    evidence_article_id: Mapped[int | None] = mapped_column(
+        ForeignKey("articles.id", ondelete="SET NULL")
+    )
+    evidence_url: Mapped[str | None] = mapped_column(Text)
+    evidence_snippet: Mapped[str | None] = mapped_column(Text)
+    # 0-1. How well this candidate matches the business, from the overlap the
+    # model assessed. Never presented as a probability of anything.
+    confidence: Mapped[float | None] = mapped_column(Numeric(4, 3))
+    location: Mapped[str | None] = mapped_column(String(160))
     # A cache that nothing ever filled. It was added as an optimisation for
     # watchlist pages and no code path ever incremented it, so every row read
     # zero however often a company appeared -- which on a page reads as "never

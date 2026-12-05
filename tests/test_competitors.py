@@ -30,6 +30,8 @@ from app.models.enums import (
     AnalysisStatus,
     BusinessType,
     CompanyRelationship,
+    CompetitorType,
+    EvidenceLevel,
     DevelopmentKind,
     ExtractionStatus,
     Language,
@@ -388,3 +390,142 @@ def test_mentions_are_counted_rather_than_read_from_a_stale_cache() -> None:
     assert len(rows) == 1
     assert rows[0].mentions == 4, "the counted figure, not the stale 99"
     assert rows[0].mentions != company.mention_count
+
+
+# -- evidence: Groq classifies what we have seen, it does not invent ---------
+
+
+class FakeCandidate:
+    """A company our own articles named, as candidates.from_corpus returns it."""
+
+    def __init__(self, name: str, article_id: int = 42):
+        self.name = name
+        self.normalized_name = name.lower()
+        self.mentions = 3
+        self.industries = {"cement", "construction"}
+        self.article_id = article_id
+        self.article_title = "Cement makers raise prices across Punjab"
+        self.article_url = "https://example.invalid/a"
+        self.source_name = "Business Recorder"
+
+
+def test_a_classified_candidate_carries_the_article_that_named_it() -> None:
+    """The brief's rule made structural: Groq is the analysis engine, not the
+    source of truth. On this path it is handed companies our own pipeline
+    extracted and asked only to judge them."""
+    pool = [FakeCandidate("Lucky Cement"), FakeCandidate("Maple Leaf Cement", 43)]
+    payload = {
+        "matches": [
+            {"index": 1, "type": "direct", "relationship": "competitor",
+             "confidence": 0.82, "reason": "Cement producer in the same market."},
+        ]
+    }
+    out = discovery.parse_matches(payload, pool)
+
+    assert len(out) == 1
+    assert out[0].name == "Lucky Cement"
+    assert out[0].is_evidenced
+    assert out[0].evidence_level == EvidenceLevel.OBSERVED
+    assert out[0].article_id == 42
+    assert out[0].competitor_type == CompetitorType.DIRECT
+    assert out[0].confidence == 0.82
+
+
+def test_an_index_outside_the_list_is_dropped() -> None:
+    """The guarantee of the classify path. The model answers with numbers, so
+    a company it invented has no number and cannot reach a user — a stronger
+    protection than instructing it not to invent one."""
+    pool = [FakeCandidate("Lucky Cement")]
+    payload = {"matches": [
+        {"index": 9, "type": "direct"},
+        {"index": 0, "type": "direct"},
+        {"index": -1, "type": "direct"},
+        {"index": "two", "type": "direct"},
+        {"index": None},
+    ]}
+    assert discovery.parse_matches(payload, pool) == []
+
+
+def test_the_same_candidate_twice_is_counted_once() -> None:
+    pool = [FakeCandidate("Lucky Cement")]
+    payload = {"matches": [{"index": 1, "type": "direct"}, {"index": 1, "type": "indirect"}]}
+    assert len(discovery.parse_matches(payload, pool)) == 1
+
+
+def test_confidence_is_clamped_to_a_fraction() -> None:
+    """It is a match score. A model returning 95 means 0.95 or means nothing;
+    either way it must not reach the database as 95."""
+    pool = [FakeCandidate("Lucky Cement")]
+    for raw, expected in ((1.4, 1.0), (-2, 0.0), ("high", None), (0.5, 0.5)):
+        out = discovery.parse_matches(
+            {"matches": [{"index": 1, "confidence": raw}]}, pool
+        )
+        assert out[0].confidence == expected, raw
+
+
+def test_a_name_from_the_models_memory_is_marked_unverified() -> None:
+    """The fallback path, used only when our register has nothing. It is
+    allowed, and it is labelled."""
+    out = discovery.parse(
+        {"suggestions": [{"name": "Pak Precast Ltd", "sector": "cement",
+                          "type": "direct", "reason": "Precast producer."}]}
+    )
+    assert len(out) == 1
+    assert not out[0].is_evidenced
+    assert out[0].evidence_level == EvidenceLevel.UNVERIFIED
+    assert out[0].article_id is None
+    assert out[0].competitor_type == CompetitorType.DIRECT
+
+
+def test_evidenced_suggestions_sort_above_unverified_ones() -> None:
+    """A reader working down the list should meet what we can show a source
+    for before what we cannot."""
+    evidenced = discovery.Suggestion(
+        name="Lucky Cement", evidence_level=EvidenceLevel.OBSERVED, confidence=0.3
+    )
+    guessed = discovery.Suggestion(
+        name="Pak Precast", evidence_level=EvidenceLevel.UNVERIFIED, confidence=0.9
+    )
+    ordered = sorted(
+        [guessed, evidenced],
+        key=lambda item: (not item.is_evidenced, -(item.confidence or 0)),
+    )
+    assert ordered[0].name == "Lucky Cement", "a cited name outranks a confident guess"
+
+
+def test_an_unknown_competitor_type_falls_back_rather_than_raising() -> None:
+    pool = [FakeCandidate("Lucky Cement")]
+    out = discovery.parse_matches({"matches": [{"index": 1, "type": "frenemy"}]}, pool)
+    assert out[0].competitor_type == CompetitorType.UNKNOWN
+
+
+def test_a_malformed_classification_reply_is_empty_rather_than_an_error() -> None:
+    pool = [FakeCandidate("Lucky Cement")]
+    for payload in (None, {}, {"matches": None}, {"matches": ["x"]}, {"wrong": []}):
+        assert discovery.parse_matches(payload, pool) == []
+
+
+def test_a_weakly_matched_candidate_is_not_offered() -> None:
+    """Industry labels are per-article, so a PSX round-up naming cement and
+    banking firms together offered Meezan Bank to a precast concrete maker.
+    The model rated it 0.5 against 0.9 for a cement producer; trusting that
+    rating keeps the weakness off the page.
+    """
+    assert discovery.MIN_CONFIDENCE > 0.5, (
+        "the threshold has to exclude the 0.5 the model gave an unrelated bank"
+    )
+
+    strong = discovery.Suggestion(name="Fauji Cement", confidence=0.9,
+                                  evidence_level=EvidenceLevel.OBSERVED)
+    weak = discovery.Suggestion(name="Meezan Bank", confidence=0.5,
+                                evidence_level=EvidenceLevel.OBSERVED)
+    unrated = discovery.Suggestion(name="Shell Pakistan", confidence=None,
+                                   evidence_level=EvidenceLevel.UNVERIFIED)
+
+    kept = [
+        item for item in (strong, weak, unrated)
+        if item.confidence is None or item.confidence >= discovery.MIN_CONFIDENCE
+    ]
+    assert [item.name for item in kept] == ["Fauji Cement", "Shell Pakistan"], (
+        "unrated candidates are kept — there is nothing to judge them by"
+    )

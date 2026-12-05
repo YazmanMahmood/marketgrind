@@ -162,6 +162,10 @@ export const api = {
 
   suggestCompetitors: () => post<Ok>("/api/v1/competitors/suggest"),
 
+  /** Save the progressive onboarding form. Validated again server-side. */
+  saveOnboarding: (payload: Record<string, unknown>) =>
+    post<Ok>("/api/v1/onboarding", payload),
+
   ask: (question: string) => post<Answer>("/api/v1/ask", { question }),
 
   askSuggestions: () => request<string[]>("/api/v1/ask/suggestions"),

@@ -181,6 +181,24 @@ export interface Competitor {
   headOffice: string | null;
   notes: string | null;
   suggestionNote: string | null;
+  /** direct | indirect | emerging | substitute | unknown */
+  competitorType: string;
+  /**
+   * `observed` means an article we hold named this company and
+   * `evidenceArticleId` points at it. `unverified` means the model produced
+   * the name and we have no record of our own.
+   *
+   * The interface must show the difference. It is the brief's rule — Groq is
+   * the analysis engine, not the source of truth — made visible to the person
+   * deciding whether to watch a company.
+   */
+  evidenceLevel: "observed" | "unverified" | string;
+  evidenceArticleId: number | null;
+  evidenceUrl: string | null;
+  evidenceSnippet: string | null;
+  /** 0–1 overlap score. Never a probability that the company exists. */
+  confidence: number | null;
+  location: string | null;
   mentions: number;
   developmentCount: number;
   latest: Development | null;

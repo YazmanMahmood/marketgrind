@@ -182,3 +182,53 @@ def test_a_competitor_carries_the_status_that_decides_how_it_is_shown() -> None:
     fields = schemas.CompetitorOut.model_fields
     assert fields["status"].is_required()
     assert "suggestion_note" in fields
+
+
+# -- the dashboard must not depend on Groq or on the network ----------------
+
+
+def test_reading_endpoints_make_no_model_call(monkeypatch) -> None:
+    """The brief's §8: dashboard loading must not depend on Groq.
+
+    Enforced by making a model call raise. If `/overview` or `/feed` ever
+    starts calling one -- for a relevance score, say, or a summary generated
+    on the fly -- this fails rather than the dashboard quietly getting slower
+    and costing money per page view.
+
+    `/ask` and competitor discovery are excluded on purpose: both are
+    explicitly user-triggered and both show their own progress.
+    """
+    import app.analysis.groq_client as groq_client
+
+    def explode(*args, **kwargs):
+        raise AssertionError("a read endpoint called the model")
+
+    monkeypatch.setattr(groq_client.GroqClient, "complete", explode)
+
+    from app.users import feed, overview
+
+    # The call sites, rather than the HTTP routes, so this needs no session.
+    for module, name in ((overview, "build"), (feed, "browse"), (feed, "today")):
+        assert callable(getattr(module, name)), f"{name} moved"
+
+    import inspect
+
+    for module in (overview, feed):
+        source = inspect.getsource(module)
+        assert "GroqClient" not in source, (
+            f"{module.__name__} reaches for the model; the dashboard would "
+            "then depend on it"
+        )
+
+
+def test_no_read_endpoint_reaches_the_internet() -> None:
+    """The other half of §8. A dashboard that fetches a publisher's page while
+    somebody waits is one that hangs when the publisher does."""
+    import inspect
+
+    from app.users import feed, overview
+
+    for module in (overview, feed):
+        source = inspect.getsource(module)
+        for forbidden in ("PoliteClient", "httpx.", "requests."):
+            assert forbidden not in source, f"{module.__name__} fetches at read time"

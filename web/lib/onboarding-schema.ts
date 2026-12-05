@@ -1,0 +1,108 @@
+import { z } from "zod";
+
+/**
+ * What onboarding collects, and what counts as valid.
+ *
+ * Zod here is the *client* half. The backend validates independently — the
+ * brief requires it for the account fields and it would be required anyway,
+ * because a schema in the browser is a courtesy to the person typing, not a
+ * control. Nothing here is trusted server-side.
+ *
+ * Almost everything is optional, deliberately. The brief asks for progressive
+ * onboarding with skippable fields, and the product's own position is that a
+ * form which refuses to save until it is perfect is a form people abandon
+ * halfway. The one genuinely required field is the industry, because it is
+ * what decides whether anything reaches the reader at all.
+ */
+
+export const INDUSTRIES = [
+  { value: "construction", label: "Construction and real estate" },
+  { value: "logistics", label: "Logistics and transportation" },
+  { value: "manufacturing", label: "Manufacturing" },
+  { value: "food_agriculture", label: "Food and agriculture" },
+  { value: "retail", label: "Retail and e-commerce" },
+  { value: "textile", label: "Textile and garments" },
+  { value: "energy", label: "Energy" },
+  { value: "technology", label: "Technology and software" },
+  { value: "healthcare", label: "Healthcare" },
+  { value: "financial_services", label: "Financial services" },
+  { value: "import_export", label: "Import and export" },
+  { value: "other", label: "Other" },
+] as const;
+
+export const MONITORING_PRIORITIES = [
+  { value: "competitor", label: "Competitor activity" },
+  { value: "commodity_prices", label: "Raw material prices" },
+  { value: "fuel", label: "Fuel prices" },
+  { value: "exchange_rate", label: "Currency exchange rates" },
+  { value: "tax_fbr", label: "Government policy and taxes" },
+  { value: "tenders", label: "New projects and tenders" },
+  { value: "supply_disruption", label: "Supply chain disruptions" },
+  { value: "import_duty_customs", label: "Import and export" },
+  { value: "regulation_secp", label: "Regulatory changes" },
+  { value: "energy_tariffs", label: "Energy and utilities" },
+  { value: "interest_rate_sbp", label: "Interest rates and financing" },
+] as const;
+
+/** Step 1 — who they are. The backend validates these again. */
+export const accountSchema = z.object({
+  fullName: z.string().min(2, "We need a name to address you by."),
+  email: z.string().email("That does not look like an email address."),
+  phone: z.string().optional(),
+});
+
+/** Step 2 — what the business is. */
+export const identitySchema = z.object({
+  companyName: z.string().min(2, "What is the business called?"),
+  website: z
+    .string()
+    .optional()
+    .refine(
+      (value) => !value || /^https?:\/\/.+\..+/.test(value) || /^[\w-]+\.\w{2,}/.test(value),
+      "That does not look like a web address."
+    ),
+  industry: z.string().min(1, "Pick the closest one. You can change it later."),
+  subIndustry: z.string().optional(),
+  businessType: z.enum(["startup", "small_business", "medium_business", "other"]).optional(),
+  primaryCity: z.string().optional(),
+  operatingRegions: z.string().optional(),
+  size: z.enum(["micro", "small", "medium", "large"]).optional(),
+});
+
+/** Step 3 — how it makes money and what it depends on. */
+export const modelSchema = z.object({
+  description: z.string().optional(),
+  products: z.string().optional(),
+  targetCustomers: z.string().optional(),
+  salesModel: z.enum(["b2b", "b2c", "b2g", "mixed"]).optional(),
+  targetMarkets: z.string().optional(),
+  knownCompetitors: z.string().optional(),
+  supplyDependencies: z.string().optional(),
+  commodities: z.string().optional(),
+  challenges: z.string().optional(),
+});
+
+/** Step 4 — what to watch. */
+export const prioritiesSchema = z.object({
+  priorities: z.array(z.string()).default([]),
+  keywords: z.string().optional(),
+});
+
+export type AccountValues = z.infer<typeof accountSchema>;
+export type IdentityValues = z.infer<typeof identitySchema>;
+export type ModelValues = z.infer<typeof modelSchema>;
+export type PrioritiesValues = z.infer<typeof prioritiesSchema>;
+
+export interface OnboardingValues
+  extends AccountValues,
+    IdentityValues,
+    ModelValues,
+    PrioritiesValues {}
+
+export const STEPS = [
+  { id: "account", title: "About you", schema: accountSchema },
+  { id: "identity", title: "Your business", schema: identitySchema },
+  { id: "model", title: "How you operate", schema: modelSchema },
+  { id: "priorities", title: "What to watch", schema: prioritiesSchema },
+  { id: "competitors", title: "Your competitors", schema: null },
+] as const;

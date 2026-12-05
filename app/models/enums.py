@@ -263,6 +263,37 @@ class CompanyRelationship(StrEnum):
     OTHER = "other"
 
 
+class CompetitorType(StrEnum):
+    """How a company competes with this business.
+
+    The brief asks for the four to be distinguished, and they call for
+    different reactions: a direct competitor winning a contract is a loss, a
+    substitute gaining ground is a market shifting under you, and an emerging
+    entrant is a thing to watch rather than answer.
+    """
+
+    DIRECT = "direct"            # same product, same market, same customer
+    INDIRECT = "indirect"        # adjacent product, overlapping customer
+    EMERGING = "emerging"        # new entrant, not yet at scale
+    SUBSTITUTE = "substitute"    # a different answer to the same need
+    UNKNOWN = "unknown"
+
+
+class EvidenceLevel(StrEnum):
+    """What stands behind a proposed competitor.
+
+    The distinction the brief insists on: *Groq is the analysis engine, not
+    the source of truth.* OBSERVED means we have seen this company named in an
+    article we collected, and we can show the reader that article. UNVERIFIED
+    means the model proposed the name from its own knowledge and we have no
+    record of it -- which is allowed, and is labelled, and is sorted below
+    everything we can evidence.
+    """
+
+    OBSERVED = "observed"        # named in an article we hold; we can cite it
+    UNVERIFIED = "unverified"    # proposed by the model; no record of our own
+
+
 class WatchStatus(StrEnum):
     """Whether this company is actually being watched, and who put it there.
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1 import schemas, serialise
@@ -256,6 +257,148 @@ def suggest_competitors(
             else "Nothing new to suggest."
         ),
     )
+
+
+# -- onboarding --------------------------------------------------------------
+
+
+@router.post(
+    "/onboarding", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
+)
+def save_onboarding(
+    body: schemas.OnboardingIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Save the profile the progressive form collected.
+
+    Validated here as well as in the browser, because a Zod schema is a
+    courtesy to the person typing rather than a control -- nothing stops a
+    client sending whatever it likes.
+
+    Competitor discovery is deliberately *not* run from this request. It makes
+    a model call that takes seconds, and the brief is explicit that dashboard
+    loading must not depend on Groq. The client calls
+    `POST /competitors/suggest` afterwards and can show its own progress.
+    """
+    import datetime as dt
+
+    from app.business.industries import industry_by_slug
+    from app.models.enums import BusinessSize, BusinessType, Topic
+    from app.models.user import BusinessProfile, UserCity, UserTopic
+
+    profile = user.profile or BusinessProfile(user_id=user.id, industry=body.industry)
+
+    if body.full_name:
+        user.full_name = body.full_name[:160]
+    if body.company_name:
+        user.company_name = body.company_name[:200]
+    if body.phone:
+        user.phone = body.phone[:40]
+
+    profile.industry = body.industry[:80]
+    profile.description = body.description or None
+    profile.website = body.website or None
+    profile.primary_city = body.primary_city or None
+    profile.main_products = body.products or None
+    # Commodities and supply dependencies both describe what a business buys,
+    # which is the field matching reads. Merged rather than kept apart, so a
+    # user who answered either one gets the benefit.
+    bought = ", ".join(part for part in (body.commodities, body.supply_dependencies) if part)
+    profile.main_materials = bought[:2000] or None
+    profile.monitoring_keywords = body.keywords or None
+
+    operations = {
+        key: value
+        for key, value in {
+            "sub_industry": body.sub_industry,
+            "target_customers": body.target_customers,
+            "sales_model": body.sales_model,
+            "target_markets": body.target_markets,
+            "known_competitors": body.known_competitors,
+            "operating_regions": body.operating_regions,
+            "challenges": body.challenges,
+        }.items()
+        if value
+    }
+    profile.operations = operations or None
+
+    if body.business_type:
+        try:
+            profile.business_type = BusinessType(body.business_type)
+        except ValueError:
+            pass
+    if body.size:
+        try:
+            profile.size = BusinessSize(body.size)
+        except ValueError:
+            pass
+
+    profile.onboarding_completed_at = dt.datetime.now(dt.UTC)
+    if profile.id is None:
+        db.add(profile)
+    db.flush()
+
+    # Nothing ticked means the industry's own topics stand in. Answering a
+    # form and receiving an empty dashboard is the worst first week this
+    # product could offer.
+    wanted = {value for value in body.priorities if value}
+    if not wanted:
+        wanted = {topic.value for topic in industry_by_slug(body.industry).topics}
+
+    existing = {
+        row.topic.value: row
+        for row in db.scalars(select(UserTopic).where(UserTopic.user_id == user.id))
+    }
+    for value in wanted:
+        if value in existing:
+            continue
+        try:
+            db.add(UserTopic(user_id=user.id, topic=Topic(value)))
+        except ValueError:
+            continue
+
+    cities = [
+        part.strip()
+        for part in f"{body.primary_city or ''},{body.operating_regions or ''}".split(",")
+        if part.strip()
+    ]
+    have = {
+        row.city.lower()
+        for row in db.scalars(select(UserCity).where(UserCity.user_id == user.id))
+    }
+    for city in cities:
+        if city.lower() not in have:
+            have.add(city.lower())
+            db.add(UserCity(user_id=user.id, city=city[:120]))
+
+    # Competitors the user already named are theirs, so they are confirmed
+    # rather than suggested. Nobody needs to be asked to agree with himself.
+    if body.known_competitors:
+        from app.models.enums import WatchStatus
+        from app.models.user import TrackedCompany
+        from app.sources.normalize import normalize_company
+
+        known = {
+            row.normalized_name
+            for row in db.scalars(
+                select(TrackedCompany).where(TrackedCompany.user_id == user.id)
+            )
+        }
+        for name in (part.strip() for part in body.known_competitors.split(",")):
+            key = normalize_company(name)
+            if not key or key in known:
+                continue
+            known.add(key)
+            db.add(
+                TrackedCompany(
+                    user_id=user.id, name=name[:200], normalized_name=key[:200],
+                    status=WatchStatus.CONFIRMED,
+                )
+            )
+
+    db.commit()
+    return schemas.OkOut(ok=True, message="Saved.")
 
 
 # -- the assistant -----------------------------------------------------------

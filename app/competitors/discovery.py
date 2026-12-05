@@ -38,8 +38,15 @@ from sqlalchemy.orm import Session
 from app.analysis.charter import system_prompt
 from app.analysis.groq_client import GroqClient, GroqNotConfigured
 from app.business.industries import industry_by_slug
+from app.competitors import candidates
 from app.logging import get_logger
-from app.models.enums import CompanyRelationship, LlmPurpose, WatchStatus
+from app.models.enums import (
+    CompanyRelationship,
+    CompetitorType,
+    EvidenceLevel,
+    LlmPurpose,
+    WatchStatus,
+)
 from app.models.user import TrackedCompany, User
 from app.sources.normalize import normalize_company
 
@@ -49,37 +56,87 @@ log = get_logger("competitors")
 #: will actually read them all before deciding.
 WANTED = 6
 
+#: Below this assessed overlap a candidate is not offered at all.
+#:
+#: Industry labels are stored per *article*, not per company, so a market wrap
+#: naming eight firms tags all eight with every sector the piece touches. A
+#: PSX round-up mentioning cement and banking in one breath put Meezan Bank
+#: and UBL in front of a precast concrete maker. The model saw through it --
+#: it rated them 0.5 and called them indirect, against 0.9 for Fauji Cement --
+#: so the fix is to trust that rating rather than to show everything it was
+#: handed.
+#:
+#: This does not repair the underlying labelling, which needs company-level
+#: sector data we do not hold. It keeps the weakness off the page.
+MIN_CONFIDENCE = 0.6
+
 #: A suggestion carries no evidence, so the token budget is small. A reasoning
 #: model still needs room to think before it answers -- see the health check.
 MAX_TOKENS = 1200
 
-TASK = """Your task: propose companies operating in Pakistan that the business \
-described below may want to watch.
+#: The task when we have candidates of our own. This is the normal path: the
+#: model classifies and ranks companies our articles have actually named,
+#: which is analysis rather than recall.
+CLASSIFY_TASK = """Your task: judge which of the listed companies the business below should watch, and how each competes with it.
+
+The list is companies our own collected articles have named. It is evidence; your knowledge of these companies is not.
 
 Rules for this task specifically:
-- Propose only companies you are confident actually exist and operate in \
-Pakistan. A plausible-sounding name is worse than a short list.
-- Say nothing about their size, revenue, market share, pricing, customers or \
-recent activity. You have no evidence for any of it and must not guess.
-- "reason" is one short sentence on why this business might watch them, \
-resting only on sector and location. Not a claim about what they have done.
-- Prefer companies in the same sector and the same cities as the business.
-- If you cannot think of real companies for this sector, return an empty list. \
-An empty list is a correct answer.
+- Choose only from the numbered list. Do not add names.
+- "index" is the number from the list. Return nothing you cannot number.
+- "type" is how they compete: direct (same product, same market), indirect (adjacent product, overlapping customer), emerging (new entrant, not yet at scale) or substitute (a different answer to the same need).
+- "relationship" is what they are to this business: competitor, customer or supplier. A company can be a supplier and still be worth watching.
+- "confidence" is 0 to 1: how well they overlap on sector, product, geography and customer. It is not a probability that the company exists.
+- "reason" is one short sentence resting on the sector and the headline shown. Never a claim about their size, revenue, market share or recent activity.
+- Leave out anything plainly irrelevant. A short list is a correct answer.
 
 Return JSON exactly:
-{"suggestions": [{"name": "...", "sector": "...", "relationship": \
-"competitor|customer|supplier", "reason": "..."}]}"""
+{"matches": [{"index": 1, "type": "direct|indirect|emerging|substitute", "relationship": "competitor|customer|supplier", "confidence": 0.0, "reason": "..."}]}"""
+
+#: The fallback, used only when the register holds nothing for this sector.
+#: What comes back is stored UNVERIFIED and labelled as such on the page,
+#: because we have no record of our own that these companies exist.
+PROPOSE_TASK = """Your task: name companies operating in Pakistan that the business below may want to watch.
+
+We have no collected articles for this sector yet, so there is no evidence to work from and you are being asked for recall. Treat that as a reason for caution rather than licence.
+
+Rules for this task specifically:
+- Name only companies you are confident actually exist and operate in Pakistan. A plausible-sounding name is worse than a short list.
+- Say nothing about their size, revenue, market share, pricing, customers or recent activity. You have no evidence for any of it and must not guess.
+- "reason" is one short sentence resting only on sector and location.
+- If you cannot name real companies for this sector, return an empty list. An empty list is correct, and better than a guess.
+
+Return JSON exactly:
+{"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "relationship": "competitor|customer|supplier", "reason": "..."}]}"""
 
 
 @dataclass
 class Suggestion:
-    """One proposed name, before anybody has agreed to it."""
+    """One proposed company, before anybody has agreed to it.
+
+    `evidence_level` is the field that matters. OBSERVED means this company
+    was named in an article we collected and `article_id` points at it, so a
+    reader can open the source and judge for themselves. UNVERIFIED means the
+    model produced the name from its own knowledge and we hold no record of
+    it -- permitted, labelled, and sorted last.
+    """
 
     name: str
     sector: str = ""
     relationship: CompanyRelationship = CompanyRelationship.COMPETITOR
+    competitor_type: CompetitorType = CompetitorType.UNKNOWN
     reason: str = ""
+    confidence: float | None = None
+    evidence_level: EvidenceLevel = EvidenceLevel.UNVERIFIED
+    article_id: int | None = None
+    article_title: str = ""
+    article_url: str = ""
+    source_name: str = ""
+    location: str = ""
+
+    @property
+    def is_evidenced(self) -> bool:
+        return self.evidence_level == EvidenceLevel.OBSERVED
 
 
 def _profile_brief(user: User) -> str:
@@ -154,42 +211,181 @@ def parse(payload: dict | None) -> list[Suggestion]:
         except ValueError:
             relationship = CompanyRelationship.COMPETITOR
 
+        try:
+            competitor_type = CompetitorType(
+                str(raw.get("type") or "unknown").strip().lower()
+            )
+        except ValueError:
+            competitor_type = CompetitorType.UNKNOWN
+
         out.append(
             Suggestion(
                 name=name,
                 sector=str(raw.get("sector") or "").strip()[:120],
                 relationship=relationship,
+                competitor_type=competitor_type,
                 reason=str(raw.get("reason") or "").strip()[:300],
+                # Nothing of ours stands behind this name. Said plainly here
+                # so the interface can say it plainly to the reader.
+                evidence_level=EvidenceLevel.UNVERIFIED,
             )
         )
     return out
 
 
-def suggest(db: Session, user: User, client: GroqClient | None = None) -> list[Suggestion]:
-    """Ask the model for names. Returns them; stores nothing."""
+def parse_matches(payload: dict | None, pool: list) -> list[Suggestion]:
+    """Validate the classifier's reply against the list it was given.
+
+    An index outside the list is dropped. That is the guarantee this path
+    rests on: the model answers with numbers, so a company it invented has no
+    number and cannot reach a user. Nothing here trusts a name the model
+    typed, because it was never asked to type one.
+    """
+    if not isinstance(payload, dict):
+        return []
+
+    out: list[Suggestion] = []
+    seen: set[int] = set()
+
+    for raw in payload.get("matches") or []:
+        if not isinstance(raw, dict):
+            continue
+        try:
+            index = int(raw.get("index"))
+        except (TypeError, ValueError):
+            continue
+        if index < 1 or index > len(pool) or index in seen:
+            continue
+        seen.add(index)
+        candidate = pool[index - 1]
+
+        try:
+            competitor_type = CompetitorType(str(raw.get("type") or "unknown").strip().lower())
+        except ValueError:
+            competitor_type = CompetitorType.UNKNOWN
+        try:
+            relationship = CompanyRelationship(
+                str(raw.get("relationship") or "competitor").strip().lower()
+            )
+        except ValueError:
+            relationship = CompanyRelationship.COMPETITOR
+
+        try:
+            confidence = float(raw.get("confidence"))
+        except (TypeError, ValueError):
+            confidence = None
+        if confidence is not None:
+            confidence = max(0.0, min(1.0, confidence))
+
+        out.append(
+            Suggestion(
+                name=candidate.name,
+                sector=", ".join(sorted(candidate.industries)[:2]),
+                relationship=relationship,
+                competitor_type=competitor_type,
+                reason=str(raw.get("reason") or "").strip()[:300],
+                confidence=confidence,
+                # The company came from our own articles, so we can cite one.
+                evidence_level=EvidenceLevel.OBSERVED,
+                article_id=candidate.article_id,
+                article_title=candidate.article_title,
+                article_url=candidate.article_url,
+                source_name=candidate.source_name,
+            )
+        )
+    return out
+
+
+def classify(
+    db: Session, user: User, pool: list, client: GroqClient | None = None
+) -> list[Suggestion]:
+    """Ask which of the companies we have seen are worth watching, and how.
+
+    The model chooses from a numbered list and returns indices. A name it
+    invents has no index and is therefore impossible to return, which is a
+    stronger guarantee than asking it not to invent one.
+    """
     client = client or GroqClient()
     result = client.complete(
-        system=system_prompt(TASK),
-        user=f"The business:\n\n{_profile_brief(user)}\n\nPropose up to {WANTED} companies.",
+        system=system_prompt(CLASSIFY_TASK),
+        user=(
+            f"The business:\n\n{_profile_brief(user)}\n\n"
+            f"Companies our articles have named:\n{candidates.describe(pool)}\n\n"
+            f"Choose at most {WANTED}."
+        ),
         purpose=LlmPurpose.ANALYSIS,
         max_tokens=MAX_TOKENS,
     )
     db.add(result.to_log())
-
     if not result.ok:
         log.warning(
-            "competitor suggestions failed",
+            "competitor classification failed",
+            extra={"user_id": user.id, "detail": (result.error or "")[:200]},
+        )
+        return []
+    return parse_matches(result.data, pool)
+
+
+def propose(db: Session, user: User, client: GroqClient | None = None) -> list[Suggestion]:
+    """Ask for names from the model's own knowledge. The fallback only.
+
+    Used when the register holds nothing for this sector. Everything returned
+    is UNVERIFIED, because we have no record of our own that these companies
+    exist, and the interface says so.
+    """
+    client = client or GroqClient()
+    result = client.complete(
+        system=system_prompt(PROPOSE_TASK),
+        user=f"The business:\n\n{_profile_brief(user)}\n\nName up to {WANTED} companies.",
+        purpose=LlmPurpose.ANALYSIS,
+        max_tokens=MAX_TOKENS,
+    )
+    db.add(result.to_log())
+    if not result.ok:
+        log.warning(
+            "competitor proposal failed",
             extra={"user_id": user.id, "detail": (result.error or "")[:200]},
         )
         return []
 
     known = _known_names(db, user)
-    fresh = [
-        suggestion
-        for suggestion in parse(result.data)
-        if normalize_company(suggestion.name) not in known
+    return [
+        item for item in parse(result.data)
+        if normalize_company(item.name) not in known
+    ][:WANTED]
+
+
+def suggest(db: Session, user: User, client: GroqClient | None = None) -> list[Suggestion]:
+    """Candidates for this business, best-evidenced first.
+
+    Our own register is tried first and is the normal path. The model is asked
+    to recall names only when the register offers nothing for this sector.
+    """
+    client = client or GroqClient()
+    pool = candidates.from_corpus(db, user)
+
+    found: list[Suggestion] = []
+    if pool:
+        found = classify(db, user, pool, client)
+    if not found:
+        found = propose(db, user, client)
+
+    # A candidate the model rated poorly is one it was handed by a weak
+    # industry label rather than one it found. Dropping those is the
+    # difference between a suggestion list and a list of companies that were
+    # in the newspaper. Unrated candidates -- the fallback path returns none
+    # -- are kept, because there is nothing to judge them by.
+    found = [
+        item
+        for item in found
+        if item.confidence is None or item.confidence >= MIN_CONFIDENCE
     ]
-    return fresh[:WANTED]
+
+    # Evidenced first, then by assessed overlap. A reader working down the
+    # list meets the ones we can show a source for before the ones we cannot.
+    found.sort(key=lambda item: (not item.is_evidenced, -(item.confidence or 0)))
+    return found[:WANTED]
+
 
 
 def store(db: Session, user: User, suggestions: list[Suggestion]) -> int:
@@ -213,8 +409,18 @@ def store(db: Session, user: User, suggestions: list[Suggestion]) -> int:
                 normalized_name=key[:200],
                 sector=suggestion.sector or None,
                 relationship_type=suggestion.relationship,
+                competitor_type=suggestion.competitor_type,
                 status=WatchStatus.SUGGESTED,
                 suggestion_note=suggestion.reason or None,
+                # What stands behind the suggestion. An OBSERVED one carries
+                # the article that named the company, so the reader can open
+                # it; an UNVERIFIED one carries nothing and says so.
+                evidence_level=suggestion.evidence_level,
+                evidence_article_id=suggestion.article_id,
+                evidence_url=suggestion.article_url or None,
+                evidence_snippet=suggestion.article_title or None,
+                confidence=suggestion.confidence,
+                location=suggestion.location or None,
                 enabled=True,
             )
         )

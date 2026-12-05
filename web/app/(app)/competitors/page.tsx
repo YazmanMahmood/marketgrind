@@ -123,11 +123,45 @@ export default function CompetitorsPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{company.name}</span>
-                    {company.sector && <Chip>{company.sector}</Chip>}
+                    {company.competitorType !== "unknown" && (
+                      <Chip>{titleCase(company.competitorType)}</Chip>
+                    )}
+                    {/*
+                      The distinction the whole feature rests on. A cited name
+                      can be checked by opening the article; an unverified one
+                      is the model's recall and says so, in the same place a
+                      reader is deciding whether to trust it.
+                    */}
+                    {company.evidenceLevel === "observed" ? (
+                      <Chip tone="saving">seen in our sources</Chip>
+                    ) : (
+                      <Chip tone="caution">unverified</Chip>
+                    )}
+                    {company.confidence !== null && (
+                      <span className="tabular text-2xs text-ink-subtle">
+                        {Math.round(company.confidence * 100)}% overlap
+                      </span>
+                    )}
                   </div>
                   {company.suggestionNote && (
                     <p className="mt-0.5 text-xs text-ink-muted">
                       {company.suggestionNote}
+                    </p>
+                  )}
+                  {company.evidenceLevel === "observed" && company.evidenceArticleId ? (
+                    <p className="mt-1 text-2xs text-ink-subtle">
+                      Named in{" "}
+                      <Link
+                        href={`/feed/${company.evidenceArticleId}`}
+                        className="underline hover:text-ink"
+                      >
+                        {company.evidenceSnippet ?? "an article we collected"}
+                      </Link>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-2xs text-ink-subtle">
+                      We have no article of our own naming this company. Check it
+                      before watching it.
                     </p>
                   )}
                 </div>
@@ -150,10 +184,12 @@ export default function CompetitorsPage() {
               </div>
             ))}
             <p className="text-2xs leading-relaxed text-ink-subtle">
-              These are names our analysis proposed from your industry and location.
-              We have made no claim about any of them: not their size, their
-              customers, nor what they have been doing. Everything shown after you
-              confirm one comes from a published article.
+              Candidates marked <em>seen in our sources</em> were named in articles we
+              collected, and the link shows which. Ones marked{" "}
+              <em>unverified</em> came from the model&rsquo;s own knowledge because we
+              had no article for your sector — they may well be real, but nothing of
+              ours stands behind them. We have made no claim about any of them: not
+              their size, their customers, nor what they have been doing.
             </p>
           </CardBody>
         </Card>
