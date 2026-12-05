@@ -795,6 +795,8 @@ class BodyCoverage:
     """
 
     counts: dict[str, int] = field(default_factory=dict)
+    #: (name, attempted, succeeded). Attempted, not collected -- see
+    #: `body_coverage` for why that distinction cost me a wrong conclusion.
     worst_sources: list[tuple[str, int, int]] = field(default_factory=list)
 
     @property
@@ -817,10 +819,18 @@ class BodyCoverage:
 def body_coverage(db: Session, days: int = 7) -> BodyCoverage:
     """Body extraction, counted, with the sources doing worst at it.
 
-    `worst_sources` is (name, articles, with a body). A publisher at zero is
-    one whose pages we cannot read at all -- a paywall, or a site that renders
-    its text in JavaScript -- and that is a decision for a person, not
-    something to keep retrying.
+    `worst_sources` is (name, attempted, succeeded), and *attempted* is the
+    word that matters. The first version of this counted every collected
+    article as a denominator, so a publisher whose feed is mostly sport
+    appeared as a publisher we could not read: The News International showed
+    7/30 and I concluded its pages were paywalled. Twenty-three of those
+    thirty were never fetched at all -- our own headline filter had skipped
+    them, correctly, as cricket and showbiz.
+
+    A number that mixes "we chose not to ask" with "we asked and failed"
+    cannot answer the question an operator has, which is whether a source is
+    broken. Skipped and pending articles are excluded from both halves here,
+    so a low score now means what it looks like it means.
     """
     from app.models.content import Article
 
@@ -836,6 +846,9 @@ def body_coverage(db: Session, days: int = 7) -> BodyCoverage:
         str(getattr(status, "value", status)): count for status, count in rows
     }
 
+    # Only statuses that mean we actually went and asked. SKIPPED and PENDING
+    # are our own decisions, not the publisher's.
+    attempted = ("DONE", "EMPTY", "FAILED", "DISALLOWED")
     per_source = db.execute(
         select(
             Source.name,
@@ -843,12 +856,12 @@ def body_coverage(db: Session, days: int = 7) -> BodyCoverage:
             func.count(Article.id).filter(Article.body_status == "DONE"),
         )
         .join(Article, Article.source_id == Source.id)
-        .where(Article.fetched_at >= since)
+        .where(Article.fetched_at >= since, Article.body_status.in_(attempted))
         .group_by(Source.name)
         .order_by(func.count(Article.id).desc())
     ).all()
     coverage.worst_sources = sorted(
-        ((name, total, done) for name, total, done in per_source),
-        key=lambda row: (row[2] / row[1] if row[1] else 0, -row[1]),
+        ((name, tried, done) for name, tried, done in per_source if tried),
+        key=lambda row: (row[2] / row[1], -row[1]),
     )[:8]
     return coverage

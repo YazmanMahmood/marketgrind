@@ -144,11 +144,16 @@ def extract_one(
     stats.considered += 1
     source = article.source
 
-    # Nothing is fetched for an article the keyword filter would drop on its
-    # headline alone. That decision is made again, identically, in the
-    # analysis pipeline -- this is the same function with the same inputs, so
-    # the two cannot disagree -- but making it here is what keeps a cricket
-    # report from costing a publisher a page view.
+    # The same judgement analysis will make later, on the headline alone.
+    #
+    # I briefly weakened this to "drop only sport and showbiz", on the
+    # reasoning that the body is what rescues a bland headline and we cannot
+    # rescue what we never fetch. The data said otherwise: The News
+    # International's feed is domestic politics, and the weaker test fetched
+    # twenty-three articles about election deadlocks that could never produce
+    # a business figure. The headline test was right; its vocabulary was the
+    # problem, and `SIGNALS_EN` now covers the commodities the industry table
+    # depends on.
     verdict = prefilter(article.title, None, source.tier if source else None)
     if not verdict.keep:
         stats.skipped += 1

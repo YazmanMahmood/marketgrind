@@ -39,16 +39,19 @@
   </div>
 
   {% if coverage.worst_sources %}
-    <p class="text-xs uppercase tracking-wide text-slate-500 mb-1">By source, worst first</p>
+    <p class="text-xs uppercase tracking-wide text-slate-500 mb-1">
+      Of the pages we actually requested, how many we could read
+    </p>
     {% for name, total, done in coverage.worst_sources %}
       {{ bar(name ~ '  (' ~ done ~ '/' ~ total ~ ')', done, total,
              'emerald' if done == total else ('amber' if done else 'rose')) }}
     {% endfor %}
     <p class="mt-3 text-xs text-slate-500">
-      A publisher sitting at zero is one whose pages we cannot read at all — a paywall, or a
-      site that renders its text in JavaScript. That is a decision for a person, not something
-      worth retrying: the articles are still analysed, on their headlines, and simply never
-      produce a cost estimate.
+      These counts exclude articles we chose not to fetch — the headline filter skips sport
+      and showbiz before any request is made, so a feed full of cricket does not show up here
+      as a publisher we cannot read. A source sitting at zero is one whose pages we genuinely
+      could not read: a paywall, or text rendered in JavaScript. That is a decision for a
+      person, not something worth retrying.
     </p>
   {% endif %}
 {% endcall %}

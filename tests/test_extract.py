@@ -340,3 +340,46 @@ def test_analysis_waits_only_while_the_body_is_still_coming(
     article the extractor has given up on must not be stuck for ever -- it is
     analysed on its headline, which is what the product did before."""
     assert make_article(body_status=status).body_settled is settled
+
+
+# -- the filter's vocabulary must cover what businesses depend on ------------
+
+
+def test_every_commodity_a_business_depends_on_survives_the_filter() -> None:
+    """A word missing from the pre-filter's vocabulary drops the article
+    before anybody sees it, however central that input is to somebody's trade.
+
+    Three real Business Recorder stories -- copper, gold and world food prices
+    -- were lost exactly that way: the industry table said manufacturers
+    depend on copper, and the filter had never heard of it. The two lists have
+    to agree, and this is what makes them.
+    """
+    from app.analysis.prefilter import prefilter
+    from app.business.industries import INDUSTRIES
+
+    missed: list[str] = []
+    for industry in INDUSTRIES:
+        for commodity in industry.commodities:
+            # The shape a Pakistani price story actually takes.
+            headline = f"{commodity.capitalize()} prices rise in local market"
+            if not prefilter(headline, None, "2"):
+                missed.append(f"{industry.slug}:{commodity}")
+
+    assert not missed, (
+        "these are dependencies in app/business/industries.py that the "
+        f"pre-filter would drop on the headline: {sorted(set(missed))}"
+    )
+
+
+def test_the_filter_still_refuses_what_it_should() -> None:
+    """Widening a keyword list is how a filter stops filtering. The News
+    International's feed is domestic politics, and none of it belongs here."""
+    from app.analysis.prefilter import prefilter
+
+    for headline in (
+        "PML-N hopeful of winning polls as it begins electioneering",
+        "Former interior minister dies at 70",
+        "Pakistan win the T20 series after last-ball six",
+        "Actress announces wedding date",
+    ):
+        assert not prefilter(headline, None, "2"), headline

@@ -128,10 +128,33 @@ SIGNALS_EN: dict[str, tuple[str, ...]] = {
         "highway", "blockade", "sit-in", "rally", "traffic diversion",
         "m-1", "m-2", "m-5", "m-9", "n-5", "gt road", "indus highway",
     ),
+    # Kept in step with the commodities in app/business/industries.py: a word
+    # missing here drops the article before anybody sees it, however central
+    # that input is to somebody's trade. Three real Business Recorder stories
+    # -- copper, gold, world food prices -- were lost that way before a test
+    # tied the two lists together.
     "commodity_prices": (
         "cement", "steel", "rebar", "sugar", "wheat", "flour", "cotton",
         "yarn", "fertiliser", "fertilizer", "urea", "commodity", "price hike",
         "price increase", "price cut", "scrap", "coal", "palm oil",
+        # metals
+        "copper", "aluminium", "aluminum", "gold", "silver", "zinc",
+        # food and agriculture
+        "rice", "maize", "food price*", "cooking oil", "ghee", "soyoil",
+        "soybean", "milk", "poultry", "pulses", "tea",
+        # building and industrial inputs
+        "sand", "gravel", "bricks", "concrete", "bitumen", "asphalt", "timber",
+        "glass", "paint", "tyre*", "lubricant*",
+        # process inputs
+        "polymer", "resin", "plastic", "chemical*", "dye*", "paper",
+        "packaging", "pharmaceutical*", "polyester", "fabric", "pesticide*",
+        "dap", "medicine*", "medical equipment", "oxygen",
+        # what retail and technology actually buy
+        "electronics", "appliance*", "fmcg", "hardware", "server*",
+        "bandwidth", "freight",
+        # how a price story is usually written
+        "per tola", "per bag", "per kg", "per maund", "per litre", "per liter",
+        "wholesale price", "retail price", "spot price", "futures",
     ),
     "regulation_secp": (
         "secp", "regulat*", "compliance", "circular", "notification",
@@ -143,6 +166,7 @@ SIGNALS_EN: dict[str, tuple[str, ...]] = {
     ),
     "energy_tariffs": (
         "nepra", "electricity", "power tariff", "gas tariff", "ogdcl",
+        "gas", "lng", "solar",
         "sui gas", "load shedding", "loadshedding", "grid", "ipps",
         "circular debt", "wapda", "k-electric", "sngpl", "ssgc",
     ),

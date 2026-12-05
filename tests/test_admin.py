@@ -660,7 +660,7 @@ def test_a_source_we_cannot_read_at_all_is_called_out(admin: User) -> None:
         runs=[], quality=AnalysisQuality(), topics=[], hours=24,
     )
     assert "paywall" in html.lower()
-    assert "produce a cost estimate" in html
+    assert "could not read" in html
 
 
 def test_body_coverage_survives_an_empty_week(admin: User) -> None:
@@ -674,3 +674,25 @@ def test_body_coverage_survives_an_empty_week(admin: User) -> None:
         coverage=BodyCoverage(), runs=[], quality=AnalysisQuality(), topics=[], hours=24,
     )
     assert "With body text" in html
+
+
+def test_coverage_does_not_count_articles_we_chose_not_to_fetch(admin: User) -> None:
+    """The flaw that produced a wrong conclusion.
+
+    The first version counted every collected article as the denominator, so
+    The News International -- whose feed is largely sport -- showed 7/30 and
+    read as a publisher whose pages we could not open. Twenty-three of those
+    thirty were never requested: our own headline filter had skipped them,
+    correctly.
+
+    A number that mixes "we chose not to ask" with "we asked and failed"
+    cannot answer whether a source is broken, which is the only question the
+    panel exists for.
+    """
+    import inspect
+
+    from app.admin.stats import body_coverage
+
+    source = inspect.getsource(body_coverage)
+    assert '"SKIPPED"' not in source, "skipped articles must not reach the denominator"
+    assert 'attempted = ("DONE", "EMPTY", "FAILED", "DISALLOWED")' in source

@@ -29,6 +29,7 @@ user's own materials and commodities, and those win.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from app.models.enums import Topic
@@ -225,7 +226,10 @@ INDUSTRIES: tuple[Industry, ...] = (
     Industry(
         slug="healthcare",
         label="Healthcare",
-        commodities=("pharmaceuticals", "medicines", "api", "medical equipment", "oxygen"),
+        commodities=(
+            "pharmaceuticals", "medicines", "active pharmaceutical ingredient",
+            "medical equipment", "oxygen",
+        ),
         topics=(
             Topic.IMPORT_DUTY_CUSTOMS, Topic.EXCHANGE_RATE, Topic.REGULATION_SECP,
             Topic.COMMODITY_PRICES, Topic.ENERGY_TARIFFS, Topic.TAX_FBR,
@@ -335,19 +339,33 @@ class Dependencies:
     labels: frozenset[str] = field(default_factory=frozenset)
     keywords: frozenset[str] = field(default_factory=frozenset)
 
+    #: Below this length a term is matched on word boundaries rather than as a
+    #: bare substring. "api" as a dependency matched a story about *capital*
+    #: gains tax, which is the kind of false positive that makes a reader stop
+    #: trusting the whole feed. Longer terms keep the loose match, because
+    #: that is what lets "diesel" find "high speed diesel".
+    SHORT_TERM = 5
+
     def mentions_commodity(self, name: str | None) -> str | None:
         """The dependency this commodity matches, or None.
 
-        Substring either way round, because the model writes "high speed
-        diesel" where a user writes "diesel", and "palm oil" where a profile
-        says "cooking oil".
+        Substring either way round for anything long enough to be unambiguous,
+        because the model writes "high speed diesel" where a user writes
+        "diesel", and "palm oil" where a profile says "cooking oil". Short
+        terms are matched as whole words instead -- see SHORT_TERM.
         """
         if not name:
             return None
         needle = name.strip().lower().replace("_", " ")
         if not needle:
             return None
+
+        words = set(re.findall(r"[a-z0-9]+", needle))
         for known in self.commodities:
+            if len(known) < self.SHORT_TERM:
+                if known in words:
+                    return known
+                continue
             if known in needle or needle in known:
                 return known
         return None

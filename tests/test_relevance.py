@@ -346,3 +346,31 @@ def test_one_commodity_gets_one_chart() -> None:
     assert canonical_commodity("usd_pkr") == "usd/pkr"
     assert canonical_commodity("cement") == "cement", "unknown names pass through"
     assert canonical_commodity(None) == ""
+
+
+def test_a_short_dependency_does_not_match_inside_a_longer_word() -> None:
+    """Healthcare listed "api" as a dependency, and a three-letter substring
+    match made a story about *capital* gains tax look like news about active
+    pharmaceutical ingredients. That is the kind of false positive that makes
+    a reader stop trusting the whole feed.
+    """
+    from app.business.industries import Dependencies, industry_by_slug
+
+    dependencies = Dependencies(
+        industry=industry_by_slug("healthcare"),
+        commodities=frozenset({"api", "gas", "cement"}),
+        labels=frozenset(),
+    )
+
+    assert dependencies.mentions_commodity("capital gains tax") is None
+    assert dependencies.mentions_commodity("rapid testing kits") is None
+    assert dependencies.mentions_commodity("api prices rise") == "api"
+    assert dependencies.mentions_commodity("gas tariff raised") == "gas"
+    # Longer terms keep the loose match that makes the feature work at all.
+    assert dependencies.mentions_commodity("high speed diesel") is None
+    assert dependencies.mentions_commodity("cement bags") == "cement"
+
+
+def test_healthcare_no_longer_depends_on_an_ambiguous_abbreviation() -> None:
+    assert "api" not in industry_by_slug("healthcare").commodities
+    assert "active pharmaceutical ingredient" in industry_by_slug("healthcare").commodities

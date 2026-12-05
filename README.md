@@ -394,11 +394,20 @@ site — a decision for a person, not something worth retrying for ever.
 python -m app.cli extract            # one pass, with the coverage breakdown
 ```
 
-On the first real run against fifteen Pakistani publishers: 53 fetched, 48
-stored, 5 empty, 0 failed, 0 disallowed, and body coverage went from 19% to
-42% of the week's articles — the rest being headlines the filter never asked
-for. A Business Recorder fuel revision then yielded two verified facts and a
-cost range.
+Of 114 collected articles, **109 have a readable body** — Business Recorder
+30/30, The News 29/29, The Express Tribune 25/25, Daily Times 10/10. The five
+that do not are Board of Investment and PBS landing pages that link to a PDF,
+where the text is in the document rather than the page.
+
+**A correction worth recording**, because the monitoring caused it. An earlier
+version of the coverage panel counted every collected article as the
+denominator, so The News International showed 7/30 and I reported that its
+pages were paywalled or JavaScript-rendered. They are neither. Twenty-three of
+those thirty were never requested — our own headline filter had skipped them,
+correctly, as domestic politics. A number that mixes *"we chose not to ask"*
+with *"we asked and failed"* cannot answer the only question that panel exists
+for, and it produced a confident wrong answer about four publishers. It now
+counts attempts.
 
 ## Competitor intelligence
 
