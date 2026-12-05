@@ -927,3 +927,67 @@ def test_a_share_of_cost_is_available_even_for_a_business_we_know_nothing_about(
     assert outcome.estimated
     assert outcome.money is None
     assert outcome.pct_of_cost.low > 0
+
+
+# -- the headline shape Pakistani papers actually use ------------------------
+
+
+def test_the_base_price_is_derived_when_only_the_new_one_is_stated() -> None:
+    """"Petrol up Rs2 to Rs313" is how a fuel revision is written almost every
+    time, and Rs 311 appears nowhere in that sentence -- so the model cannot
+    report it and verify.py would discard it if it tried. Both numbers we do
+    have were read from the article; the subtraction between them is ours.
+
+    Found by running the real pipeline over a real Business Recorder story,
+    where the estimator refused the commonest headline it will ever see.
+    """
+    change = change_of(
+        fact(commodity="petrol", direction="up", magnitude=2.0,
+             unit="pkr_per_litre", new_value=313.0)
+    )
+    assert change.relative == pytest.approx(2.0 / 311.0)
+    assert change.points == pytest.approx(2.0)
+
+
+def test_a_derived_base_prices_a_real_fuel_revision() -> None:
+    outcome = fuel(
+        [fact(commodity="petrol", direction="up", magnitude=2.0,
+              unit="pkr_per_litre", new_value=313.0)],
+        exposure_for(),
+        coefficients_for(Topic.FUEL, "construction"),
+    )
+    assert outcome.estimated, outcome.unestimable_reason
+    assert outcome.money.low > 0
+
+
+def test_a_cut_derives_its_base_upwards() -> None:
+    """Diesel "down Re1 to Rs341" came from Rs 342, not Rs 340."""
+    change = change_of(
+        fact(commodity="diesel", direction="down", magnitude=1.0,
+             unit="pkr_per_litre", new_value=341.0)
+    )
+    assert change.points == pytest.approx(-1.0)
+    assert change.relative == pytest.approx(-1.0 / 342.0)
+
+
+def test_a_percentage_magnitude_never_derives_a_base_by_subtraction() -> None:
+    """"Petrol rose 5% to Rs313" and "the rate rose 5 points to 21%" arrive as
+    the same three fields and mean different arithmetic. Subtracting 5 from
+    313 would be a guess, so the percent case is left alone and the formula
+    refuses instead."""
+    change = change_of(
+        fact(commodity="petrol", direction="up", magnitude=5.0,
+             unit="percent", new_value=313.0)
+    )
+    assert change.relative == pytest.approx(0.05), "read as a relative move"
+    assert change.points != pytest.approx(313.0 - 5.0)
+
+
+def test_percentage_points_are_safe_to_subtract() -> None:
+    """A point is an absolute step on a scale that happens to be percent, so
+    a rate "raised one point to 21%" did come from 20%."""
+    change = change_of(
+        fact(commodity="policy rate", direction="up", magnitude=1.0,
+             unit="percentage_points", new_value=21.0)
+    )
+    assert change.points == pytest.approx(1.0)

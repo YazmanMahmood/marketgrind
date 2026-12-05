@@ -175,3 +175,16 @@ def test_no_query_orders_by_nulls_last_before_a_direction(db, user) -> None:
         assert "NULLS LAST DESC" not in sql.upper(), sql
         assert "NULLS FIRST DESC" not in sql.upper(), sql
         assert "NULLS LAST ASC" not in sql.upper(), sql
+
+
+def test_the_batch_pass_also_picks_up_estimates_made_by_an_old_formula(db) -> None:
+    """A formula fix has to reach the stored rows, not only the alert page.
+
+    The page recomputes on sight, so a reader who opens the alert gets the new
+    arithmetic either way. The dashboard reads what is stored, so without this
+    a bumped formula version would leave it showing the figure -- or the
+    refusal -- that the old version produced.
+    """
+    impact_engine.run_estimates(db)
+    sql = " ".join(db.statements)
+    assert "formula_version" in sql, sql

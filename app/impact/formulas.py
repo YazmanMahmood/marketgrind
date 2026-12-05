@@ -42,6 +42,19 @@ PERCENT_UNITS = frozenset(
 #: Hundredths of a percentage point. SBP and the papers both use them.
 BASIS_POINT_UNITS = frozenset({"bps", "basis_points", "basis_point", "bp"})
 
+#: Units whose magnitude is an absolute step on the same scale as the level,
+#: so that `level - step` really is the level before it. Everything except the
+#: ambiguous ones below qualifies: Rs 2 off Rs 313 a litre is Rs 311.
+#:
+#: "percent" is deliberately excluded. "Petrol rose 5% to Rs313" and "the rate
+#: rose 5 points to 21%" arrive as the same three fields and mean different
+#: arithmetic, and guessing between them is exactly what this product does
+#: not do. Percentage *points* are safe and are not excluded: they are an
+#: absolute step on a scale that happens to be measured in percent.
+AMBIGUOUS_FOR_SUBTRACTION = (
+    frozenset({"percent", "%", "pct", "percentage"}) | BASIS_POINT_UNITS
+)
+
 #: What counts as a fuel price for the fuel formula, in the order we would
 #: rather have them. Diesel first: a business moves goods on diesel, and a
 #: petrol-only revision touches the owner's car more than the company's costs.
@@ -235,6 +248,21 @@ def change_of(fact: FactView) -> Change | None:
     here, in Python, which is where it belongs.
     """
     previous, new = fact.previous_value, fact.new_value
+
+    # The base price, when the article gave the new one and the size of the
+    # step but not the old one. "Petrol up Rs2 to Rs313" is how a Pakistani
+    # paper writes a fuel revision almost every time, and Rs 311 is nowhere in
+    # that sentence -- so the model cannot report it, and `verify.py` would
+    # throw it away if it tried. Both numbers here were read from the article;
+    # the subtraction between them is ours, done in Python, which is the whole
+    # arrangement the README describes. Without this the estimator refuses the
+    # commonest headline it will ever see.
+    if previous is None and new is not None and fact.magnitude is not None:
+        if fact.unit not in AMBIGUOUS_FOR_SUBTRACTION:
+            step = _signed(fact.magnitude, fact.direction)
+            if step is not None:
+                previous = new - step
+
     if previous is not None and new is not None:
         points = new - previous
         relative = (new - previous) / previous if previous else None

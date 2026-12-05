@@ -17,8 +17,12 @@ missing. That sits on top of everything from the earlier phases — registration
 onboarding, the dashboard, alerts, tracked companies, settings — and 500 tests
 pass. Collection works against real Pakistani sources: 55 candidate domains
 were visited, 15 have a working feed and none disallows us in `robots.txt`.
-Analysis is built and tested but has not yet run against live articles,
-because that needs a `GROQ_API_KEY`. See [Build phases](#build-phases).
+Analysis has now run against live Pakistani articles: a real Business
+Recorder fuel revision was collected, read, and turned into a cost range for a
+real profile. What that first live run exposed is written up under
+[What the first live run changed](#what-the-first-live-run-changed) — including
+the one gap that still blocks the product at scale.
+See [Build phases](#build-phases).
 
 ---
 
@@ -29,6 +33,7 @@ because that needs a `GROQ_API_KEY`. See [Build phases](#build-phases).
 - [How it is put together](#how-it-is-put-together)
 - [What each file does](#what-each-file-does)
 - [The Business Impact Estimator](#the-business-impact-estimator)
+- [What the first live run changed](#what-the-first-live-run-changed)
 - [Configuration](#configuration)
 - [External services and their limits](#external-services-and-their-limits)
 - [Rules this project follows](#rules-this-project-follows)
@@ -295,6 +300,49 @@ tests work the expected figure out by hand, in the test, from the numbers in
 the test — a test that called the same function to produce its expected value
 would pass whatever the formula did.
 
+## What the first live run changed
+
+The analysis layer was built in Phase 3 and tested against recorded responses.
+Recorded responses prove the parsing. They do not prove the key, the model id,
+the rate limits, or whether the pipeline hands the model anything worth
+reading. The first run against a real key and real Pakistani articles found
+four things, three of which are fixed.
+
+**The configured model did not exist.** `GROQ_MODEL` was
+`llama-3.3-70b-versatile`, inherited from `.env.example` and never checked.
+The key could not use it. `test-groq` now lists what the key *can* use and
+says which one is configured, because a 404 from a stale model id looks
+exactly like a dead key.
+
+**The health check made a working key look broken.** It asked for
+`{"ok": true}` with a 32-token budget. gpt-oss is a reasoning model and spends
+about ninety-six tokens thinking before it emits anything, so JSON mode got an
+empty completion and rejected it. A budget sized to the answer rather than to
+the model is a self-inflicted failure.
+
+**The estimator refused the commonest headline it will ever see.** A Pakistani
+paper writes a fuel revision as *"petrol up Rs2 to Rs313"* — the new price and
+the step, never the old price. Rs 311 is nowhere in that sentence, so the model
+cannot report it and `verify.py` would discard it if it tried. Formula
+version 2 derives the base from the two numbers that *were* read, which is the
+same arrangement the rest of the system already runs on: the model reads, the
+arithmetic is ours. Confidence stays low for a derived base, which is honest —
+it is one step further from the text than two stated prices.
+
+**And the one still open: RSS articles are stored headline-only.** `RssSource`
+reads the feed and never fetches the article page, so `article_content` is
+empty for every RSS source — which is all fifteen working ones. Groq is
+therefore reading headlines. It handles them well: topic, urgency, relevance
+and summaries all came back sensible. But the figures a business needs live in
+the body, so **no estimate can ever be produced on the RSS path**. Fetching one
+article by hand proved the rest of the chain works end to end: body extracted,
+two facts kept, both verified against the text, a cost range produced.
+
+Closing it means a body-fetch step on the RSS path, and it is not a small
+decision: 115 article pages per collection pass, against publishers we have
+promised to be polite to. It wants its own phase, with the per-domain delay,
+the robots check and the fetch budget designed in rather than bolted on.
+
 ## The admin portal
 
 At `/admin`, behind a login. Create the first account from the command line:
@@ -519,7 +567,7 @@ ones worth knowing about:
 
 | Service | What we use it for | Cost | Limits |
 |---|---|---|---|
-| **Groq** | Reading articles and extracting facts; Urdu translation later | Free tier | Rate-limited per minute and per day, and the limits differ per model. *To be confirmed against Groq's own published limits in Phase 3 — no figures are guessed here.* Every call is recorded in `llm_call_log`, so the admin portal shows real usage and real 429 counts rather than estimates. |
+| **Groq** | Reading articles and extracting facts; Urdu translation later | Free tier | **Measured, not guessed.** On the free tier with `openai/gpt-oss-120b` the binding limit is **8,000 tokens per minute**: a twelve-article pass hit a 429 on the eleventh. `GROQ_MODEL` must be an id the key can actually use — `python -m app.cli test-groq` lists them and checks the configured one, because a config file naming a retired model is the failure that looks like a broken key. Note that gpt-oss is a *reasoning* model: it spends tokens thinking before it emits anything, so a token budget sized to the answer returns nothing at all. Every call is recorded in `llm_call_log`, so the admin portal shows real usage and real 429 counts rather than estimates. |
 | **Email provider** (Resend or Brevo) | Sending alerts and digests | Both have free tiers | **Not chosen yet.** The code talks to a small provider interface, so switching is a config change. |
 | **Pakistani news and government sites** | The actual content | Free | No API. We use RSS where it exists, polite HTML fetching where it does not, and PDF parsing for things like tender notices. `robots.txt` is respected and requests to the same domain are spaced out. |
 | **Google News RSS** | Finding news about a specific tracked company | Free | Undocumented and rate-limited; treated as the least reliable source and isolated so it cannot take a collection run down. Phase 2 verifies whether it works at all before we rely on it. |

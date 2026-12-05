@@ -349,6 +349,15 @@ class GroqClient:
 
     # -- diagnostics ---------------------------------------------------------
 
+    #: Token budget for the health check. Far more than `{"ok": true}` needs,
+    #: and deliberately so: a reasoning model spends tokens thinking before it
+    #: emits anything, and gpt-oss-120b burns about ninety-six of them on a
+    #: question this trivial. A budget sized to the *answer* leaves the model
+    #: cut off mid-thought, so JSON mode rejects the empty output and the
+    #: health check reports a failure that is entirely its own doing. This was
+    #: 32, and it made a working key look broken.
+    HEALTH_CHECK_MAX_TOKENS = 256
+
     def health_check(self) -> LlmResult:
         """The smallest real call there is, for the admin 'Test Groq' button.
 
@@ -360,7 +369,7 @@ class GroqClient:
             system='Reply with exactly this JSON and nothing else: {"ok": true}',
             user="Health check.",
             purpose=LlmPurpose.HEALTH_CHECK,
-            max_tokens=32,
+            max_tokens=self.HEALTH_CHECK_MAX_TOKENS,
         )
 
     def available_models(self) -> list[str]:

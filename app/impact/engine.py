@@ -40,8 +40,14 @@ log = get_logger("impact")
 
 #: Bumped whenever the arithmetic changes. Old rows keep the version that made
 #: them, so an estimate from last month stays explainable by the formulas that
-#: actually produced it rather than by today's.
-FORMULA_VERSION = "1"
+#: actually produced it rather than by today's. Bumping it is also what makes
+#: every stored estimate recompute on next sight, which is why the bump is the
+#: second half of any change to a formula.
+#:
+#: 2 -- derives the base price when an article states the new level and the
+#:      size of the step but not the level before it ("petrol up Rs2 to
+#:      Rs313"). Version 1 refused those, which is most fuel revisions.
+FORMULA_VERSION = "2"
 
 #: How far back the batch pass looks for matches that have no estimate yet.
 ESTIMATE_WINDOW = dt.timedelta(days=3)
@@ -231,7 +237,7 @@ def _coefficients_used(db: Session, topic: Topic, industry: str) -> dict:
 
 
 def run_estimates(db: Session, limit: int = 200) -> int:
-    """Work out the estimates for recent matches that do not have one.
+    """Work out the estimates for recent matches that need one.
 
     Runs on the worker so that an estimate is already there when a user opens
     the alert, rather than being computed while they wait. Nothing here is
@@ -248,7 +254,16 @@ def run_estimates(db: Session, limit: int = 200) -> int:
             (ImpactEstimate.user_id == Match.user_id)
             & (ImpactEstimate.article_id == Match.article_id),
         )
-        .where(Match.matched_at >= cutoff, ImpactEstimate.id.is_(None))
+        .where(
+            Match.matched_at >= cutoff,
+            # No estimate yet, or one made by arithmetic we have since
+            # changed. Without the second condition a formula fix reaches a
+            # user only when they happen to open that alert -- the page
+            # recomputes on sight -- while the dashboard goes on showing the
+            # figure, or the refusal, that the old version produced.
+            (ImpactEstimate.id.is_(None))
+            | (ImpactEstimate.formula_version != FORMULA_VERSION),
+        )
         .order_by(desc(Match.matched_at))
         .limit(limit)
     ).all()
