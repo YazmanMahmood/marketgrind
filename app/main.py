@@ -1,6 +1,17 @@
 """The web application.
 
-Mounts the admin portal (Phase 4). The user-facing pages arrive in Phase 7.
+Serves three things on one origin:
+
+  /api/v1    the JSON API the Next.js frontend talks to
+  /admin     the admin portal, server-rendered
+  /          the original Jinja application, still live
+
+One origin is the point. The Next.js development server rewrites /api/* to
+this application, and a reverse proxy does the same in production, so the
+session cookie keeps working without CORS and without anything being exposed
+to JavaScript. See docs/migration-audit.md.
+
+The Jinja frontend is not removed while the replacement is being built.
 """
 
 from __future__ import annotations
@@ -13,6 +24,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.admin.routes import router as admin_router
+from app.api.v1 import router as api_v1_router
 from app.users.routes import router as users_router
 from app.web.public import router as public_router
 from app.config import get_settings
@@ -83,6 +95,14 @@ async def needs_onboarding(request: Request, exc: NeedsOnboarding):
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+# The JSON API first: its paths are the most specific, and the users router
+# below owns "/" and would otherwise shadow anything added later.
+#
+# No CORS middleware, deliberately. Next rewrites /api/* to this application
+# so the browser sees one origin -- which keeps SameSite=Lax working, keeps
+# the session cookie HttpOnly, and means no bearer token is ever shipped to
+# JavaScript. See docs/migration-audit.md.
+app.include_router(api_v1_router)
 app.include_router(admin_router)
 app.include_router(public_router)
 # Last, because it owns "/" and its routes are the most general.

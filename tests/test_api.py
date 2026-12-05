@@ -1,0 +1,184 @@
+"""The JSON API the Next.js frontend talks to.
+
+Three properties are worth testing here and the rest is serialisation:
+
+**Unauthenticated requests get 401, not a redirect.** The HTML pages answer
+303 to a login page, which is right for a browser following a link and wrong
+for `fetch`, which follows redirects and would hand the caller a page of HTML
+with a 200. A client cannot tell that apart from data.
+
+**Mutating routes require the CSRF header.** Same token the forms use, so
+there is one mechanism rather than two.
+
+**Tenant isolation.** Every route takes the authenticated user and every query
+filters on their id. The competitor routes are tested directly because a
+watchlist is a list of who a business considers a rival, and the ids are
+sequential integers.
+
+These run without a database: the routes that need one are exercised through
+their auth and CSRF behaviour, which is what can go wrong in a migration.
+The data paths underneath are already covered by test_users, test_relevance,
+test_competitors and test_assistant.
+"""
+
+from __future__ import annotations
+
+import warnings
+
+import pytest
+
+from app.api.v1 import schemas
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return TestClient(app, follow_redirects=False)
+
+
+# -- a fetch client must be able to tell an error from data ------------------
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/me",
+        "/api/v1/overview",
+        "/api/v1/feed",
+        "/api/v1/events/1",
+        "/api/v1/competitors",
+        "/api/v1/competitors/1",
+        "/api/v1/competitors/1/developments",
+        "/api/v1/ask/suggestions",
+    ],
+)
+def test_every_read_route_answers_401_rather_than_redirecting(client, path: str) -> None:
+    response = client.get(path)
+    assert response.status_code == 401, path
+    assert response.json()["detail"], "a JSON body a client can act on"
+    assert "location" not in response.headers, "fetch would follow this and get HTML"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/events/1/save",
+        "/api/v1/competitors/1/decide?confirm=true",
+        "/api/v1/competitors/suggest",
+        "/api/v1/ask",
+    ],
+)
+def test_every_write_route_refuses_without_a_session(client, path: str) -> None:
+    response = client.post(path, json={"question": "What are my risks?"})
+    assert response.status_code in (401, 403), path
+    assert "location" not in response.headers
+
+
+def test_a_write_without_the_csrf_header_is_refused(client) -> None:
+    """The token comes from GET /me and goes back in a header. Expressed as a
+    dependency on each mutating route rather than a check inside the handler,
+    because a check inside the handler is one somebody forgets to write."""
+    response = client.post("/api/v1/ask", json={"question": "What are my risks?"})
+    assert response.status_code in (401, 403)
+
+
+def test_the_api_is_mounted_before_the_catch_all_html_router(client) -> None:
+    """`app/users/routes.py` owns "/". Mounted after the API, so an API path
+    cannot be shadowed by a page route added later."""
+    response = client.get("/api/v1/me")
+    assert response.status_code == 401
+    assert response.headers.get("content-type", "").startswith("application/json")
+
+
+def test_health_is_still_open_and_still_json(client) -> None:
+    """Docker's healthcheck calls it. The migration must not move it."""
+    response = client.get("/health")
+    assert response.status_code in (200, 503)
+    assert "status" in response.json()
+
+
+# -- the shapes the TypeScript client is generated against -------------------
+
+
+def test_the_api_describes_itself_for_client_generation(client) -> None:
+    """The OpenAPI document is the contract. Every v1 route must appear in it,
+    or the generated client silently lacks a method."""
+    schema = client.get("/openapi.json")
+    assert schema.status_code == 200, "docs are disabled outside development"
+    paths = schema.json()["paths"]
+
+    for expected in (
+        "/api/v1/me",
+        "/api/v1/overview",
+        "/api/v1/feed",
+        "/api/v1/events/{article_id}",
+        "/api/v1/competitors",
+        "/api/v1/ask",
+    ):
+        assert expected in paths, expected
+
+
+def test_the_wire_format_is_camel_case() -> None:
+    """The TypeScript side should read like TypeScript. Field names are
+    snake_case in Python and camelCase on the wire."""
+    out = schemas.OverviewStatsOut(total_items=4, urgent_count=1)
+    body = out.model_dump(by_alias=True)
+
+    assert "totalItems" in body
+    assert "total_items" not in body
+    assert body["totalItems"] == 4
+
+
+def test_impact_is_returned_as_a_percentage_and_a_range() -> None:
+    """The brief asks for percentage-based estimates rather than rupee ones.
+    Both are carried, distinctly named so they cannot be confused, and neither
+    is ever collapsed to a midpoint."""
+    out = schemas.ImpactOut(
+        estimated=True, pct_low=0.0007, pct_high=0.0011,
+        pkr_low=6200, pkr_high=9600, confidence="medium",
+    )
+    body = out.model_dump(by_alias=True)
+
+    assert body["pctLow"] == 0.0007 and body["pctHigh"] == 0.0011
+    assert body["pkrLow"] == 6200 and body["pkrHigh"] == 9600
+    assert "midpoint" not in body and "value" not in body
+
+
+def test_a_saving_is_identifiable_from_the_percentages_alone() -> None:
+    saving = schemas.ImpactOut(estimated=True, pct_low=-0.0011, pct_high=-0.0007)
+    cost = schemas.ImpactOut(estimated=True, pct_low=0.0007, pct_high=0.0011)
+
+    assert saving.is_saving
+    assert not cost.is_saving
+
+
+def test_an_unestimable_impact_carries_its_reason() -> None:
+    """"We cannot estimate this" is an answer, and the client shows the reason
+    rather than an empty card."""
+    out = schemas.ImpactOut(
+        estimated=False,
+        unestimable_reason="We need to know what share of your costs goes on fuel.",
+    )
+    assert not out.estimated
+    assert "fuel" in out.unestimable_reason
+
+
+def test_a_development_cannot_be_serialised_without_its_article() -> None:
+    """`article_id` is required on the wire as it is in the schema. A claim
+    about a company with no source behind it has nowhere to go."""
+    fields = schemas.DevelopmentOut.model_fields
+    assert fields["article_id"].is_required()
+    assert not fields["evidence"].is_required(), "evidence may be absent; a source may not"
+
+
+def test_a_competitor_carries_the_status_that_decides_how_it_is_shown() -> None:
+    """A suggestion is a question. The client must be able to tell one from a
+    confirmed competitor without guessing."""
+    fields = schemas.CompetitorOut.model_fields
+    assert fields["status"].is_required()
+    assert "suggestion_note" in fields

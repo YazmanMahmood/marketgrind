@@ -1,0 +1,233 @@
+"""Turning domain objects into the shapes the API returns.
+
+Kept apart from the routes so that a route reads as "gather, serialise,
+return" and so these can be tested without a request. Nothing here decides
+anything: every judgement -- what is relevant, what something costs, why an
+article reached a reader -- was already made by the code in `app/users/`,
+`app/impact/` and `app/competitors/`, and is only being rendered here.
+"""
+
+from __future__ import annotations
+
+from app.api.v1 import schemas
+from app.business.industries import dependencies_for, industry_by_slug, label_for
+from app.models.content import Article
+from app.models.impact import ImpactEstimate
+from app.models.user import CompanyDevelopment, TrackedCompany, User
+
+
+def _float(value) -> float | None:
+    return None if value is None else float(value)
+
+
+def business(user: User) -> schemas.BusinessOut | None:
+    profile = user.profile
+    if profile is None:
+        return None
+
+    dependencies = dependencies_for(profile)
+    return schemas.BusinessOut(
+        industry=profile.industry,
+        industry_label=label_for(profile.industry),
+        business_type=profile.business_type.value if profile.business_type else None,
+        primary_city=profile.primary_city,
+        description=profile.description,
+        commodities=sorted(dependencies.commodities)[:30],
+        has_cost_profile=bool(profile.cost_mix_total),
+        onboarded=profile.onboarding_completed_at is not None,
+    )
+
+
+def me(user: User, csrf_token: str) -> schemas.MeOut:
+    return schemas.MeOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        company_name=user.company_name,
+        is_admin=user.is_admin,
+        csrf_token=csrf_token,
+        business=business(user),
+    )
+
+
+def source(article: Article) -> schemas.SourceOut | None:
+    if article.source is None:
+        return None
+    return schemas.SourceOut(
+        name=article.source.name,
+        domain=article.source.domain,
+        credibility=article.source.credibility,
+    )
+
+
+def fact(row) -> schemas.FactOut:
+    return schemas.FactOut(
+        id=row.id,
+        commodity=row.commodity,
+        direction=row.direction.value if row.direction else None,
+        magnitude=_float(row.magnitude),
+        unit=row.unit,
+        previous_value=_float(row.previous_value),
+        new_value=_float(row.new_value),
+        effective_date=row.effective_date,
+        evidence=row.evidence,
+    )
+
+
+def impact(estimate: ImpactEstimate | None) -> schemas.ImpactOut | None:
+    """An estimate as the API returns it: percentages first.
+
+    The brief asks for percentage-based figures rather than rupee ones. Both
+    are returned, distinctly named, because the estimator computes both and
+    discarding one here would mean recomputing it elsewhere. The client leads
+    with the percentage.
+    """
+    if estimate is None:
+        return None
+    return schemas.ImpactOut(
+        estimated=estimate.estimated,
+        unestimable_reason=estimate.unestimable_reason,
+        pct_low=_float(estimate.impact_low_pct),
+        pct_high=_float(estimate.impact_high_pct),
+        pkr_low=_float(estimate.impact_low_pkr),
+        pkr_high=_float(estimate.impact_high_pkr),
+        confidence=estimate.confidence.value if estimate.confidence else None,
+        time_horizon=estimate.time_horizon,
+        effect_channel=estimate.effect_channel,
+        explanation=estimate.explanation,
+        assumptions=list(estimate.assumptions or []),
+        actions=list(estimate.suggested_actions or []),
+        formula_version=estimate.formula_version,
+    )
+
+
+def event(
+    article: Article,
+    match=None,
+    estimate: ImpactEstimate | None = None,
+    with_facts: bool = False,
+) -> schemas.EventOut:
+    """One development. `why` is the sentence the reader sees, not a code."""
+    from app.users.feed import explain_match
+
+    return schemas.EventOut(
+        id=article.id,
+        title=article.display_title,
+        summary=article.effective_summary,
+        url=article.url,
+        published_at=article.published_at or article.fetched_at,
+        topic=article.effective_topic.value if article.effective_topic else None,
+        category=article.category.value if article.category else None,
+        urgency=article.effective_urgency.value if article.effective_urgency else None,
+        source=source(article),
+        why=explain_match(match) if match is not None else "",
+        match_reason=(
+            match.reason.value if match is not None and match.reason else None
+        ),
+        matched_value=match.matched_value if match is not None else None,
+        read=bool(match is not None and match.read_at),
+        saved=bool(match is not None and match.bookmarked_at),
+        facts=[fact(row) for row in article.facts] if with_facts else [],
+        impact=impact(estimate),
+    )
+
+
+def indicator(item) -> schemas.IndicatorOut:
+    return schemas.IndicatorOut(
+        commodity=item.commodity,
+        label=item.label,
+        unit=item.unit or None,
+        because=item.because or None,
+        points=[
+            schemas.IndicatorPoint(date=when, value=value) for when, value in item.points
+        ],
+        change=item.change,
+        direction=item.direction,
+        plottable=item.plottable,
+    )
+
+
+def development(row: CompanyDevelopment, article: Article | None = None) -> schemas.DevelopmentOut:
+    return schemas.DevelopmentOut(
+        id=row.id,
+        kind=row.kind.value,
+        verification=row.verification.value,
+        headline=row.headline,
+        evidence=row.evidence,
+        location=row.location,
+        occurred_on=row.occurred_on,
+        amount=_float(row.amount),
+        amount_unit=row.amount_unit,
+        article_id=row.article_id,
+        article_title=article.display_title if article is not None else None,
+        source_name=(
+            article.source.name if article is not None and article.source else None
+        ),
+    )
+
+
+def competitor(
+    company: TrackedCompany,
+    mentions: int = 0,
+    development_count: int = 0,
+    latest: CompanyDevelopment | None = None,
+) -> schemas.CompetitorOut:
+    return schemas.CompetitorOut(
+        id=company.id,
+        name=company.name,
+        relationship=company.relationship_type.value,
+        status=company.status.value,
+        sector=company.sector,
+        website=company.website,
+        head_office=company.head_office,
+        notes=company.notes,
+        suggestion_note=company.suggestion_note,
+        mentions=mentions,
+        development_count=development_count,
+        latest=development(latest) if latest is not None else None,
+    )
+
+
+def overview(data) -> schemas.OverviewOut:
+    """The overview, already assembled and ranked by `app/users/overview.py`.
+
+    Exposure is converted to a percentage as well as rupees. The percentage is
+    the share of monthly cost and is what the client leads with; it is derived
+    from the same estimates, not recomputed.
+    """
+    pct_low = pct_high = 0.0
+    for item in data.risks:
+        estimate = item.estimate
+        if estimate and estimate.impact_low_pct is not None:
+            low, high = float(estimate.impact_low_pct), float(estimate.impact_high_pct)
+            if low + high > 0:
+                pct_low += min(abs(low), abs(high))
+                pct_high += max(abs(low), abs(high))
+
+    return schemas.OverviewOut(
+        stats=schemas.OverviewStatsOut(
+            total_items=data.total_items,
+            urgent_count=data.urgent_count,
+            specific_count=data.specific_count,
+            priced_count=data.priced_count,
+            exposure_pct_low=pct_low,
+            exposure_pct_high=pct_high,
+            exposure_pkr_low=data.exposure_low,
+            exposure_pkr_high=data.exposure_high,
+            can_price=data.can_price,
+        ),
+        risks=[event(i.article, i.match, i.estimate) for i in data.risks],
+        opportunities=[event(i.article, i.match, i.estimate) for i in data.opportunities],
+        recent=[event(i.article, i.match, i.estimate) for i in data.recent],
+        indicators=[indicator(i) for i in data.indicators],
+        companies=[
+            schemas.CompanyMentionOut(
+                id=company.id,
+                name=company.name,
+                mentions=count,
+                latest_headline=article.display_title if article is not None else None,
+                latest_article_id=article.id if article is not None else None,
+            )
+            for company, count, article in data.competitor_moves
+        ],
+    )

@@ -1,0 +1,316 @@
+"""The JSON routes.
+
+Each one gathers, serialises and returns. The judgements -- what is relevant,
+what something costs, why an article reached somebody -- were made by code
+that already existed and is already tested, and none of them is repeated here
+or on the TypeScript side.
+
+**Authentication** is the same signed cookie the Jinja pages use, so a user
+signed in at `/` is signed in here. Unauthenticated requests get 401 with a
+JSON body rather than the 303 redirect the HTML pages return: a redirect to a
+login page is the correct answer for a browser following a link and the wrong
+one for `fetch`, which would follow it and hand the caller a page of HTML.
+
+**Mutating routes require `X-CSRF-Token`** matching the session, which
+`GET /api/v1/me` returns. Same mechanism as the forms, so there is one thing
+to reason about. A custom header is also unforgeable cross-origin, which
+`SameSite=Lax` already makes unnecessary but costs nothing to add.
+
+**Tenant isolation** is per query. Every route takes the authenticated user
+and every query filters on their id.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.orm import Session
+
+from app.api.v1 import schemas, serialise
+from app.db import get_db
+from app.models.user import User
+from app.web.deps import csrf_token_for, current_user
+from app.web.security import SESSION_COOKIE, csrf_ok, read_session
+
+router = APIRouter(prefix="/api/v1", tags=["api"])
+
+
+# -- dependencies ------------------------------------------------------------
+
+
+def require_api_user(user: User | None = Depends(current_user)) -> User:
+    """The signed-in user, or 401.
+
+    A JSON 401 rather than the 303 the HTML pages use. `fetch` follows
+    redirects, so a redirect here would hand the client a login page with a
+    200 and no way to tell it apart from data.
+    """
+    if user is None:
+        raise HTTPException(status_code=401, detail="Not signed in.")
+    return user
+
+
+def require_csrf(request: Request) -> None:
+    """Every mutating route depends on this.
+
+    The token comes from `GET /api/v1/me` and goes back in a header. Expressed
+    as a dependency rather than a check inside each handler, because a check
+    inside each handler is one somebody will forget to write.
+    """
+    session = read_session(request.cookies.get(SESSION_COOKIE))
+    if not csrf_ok(session, request.headers.get("X-CSRF-Token")):
+        raise HTTPException(status_code=403, detail="Missing or stale CSRF token.")
+
+
+# -- identity ----------------------------------------------------------------
+
+
+@router.get("/me", response_model=schemas.MeOut)
+def me(request: Request, user: User = Depends(require_api_user)):
+    """Who is asking, their business, and the CSRF token for changing things."""
+    return serialise.me(user, csrf_token_for(request))
+
+
+# -- overview ----------------------------------------------------------------
+
+
+@router.get("/overview", response_model=schemas.OverviewOut)
+def overview(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    from app.users import overview as overview_module
+
+    return serialise.overview(overview_module.build(db, user))
+
+
+# -- the intelligence feed ---------------------------------------------------
+
+
+@router.get("/feed", response_model=schemas.FeedOut)
+def feed(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    topic: str | None = None,
+    urgency: str | None = None,
+    unread: bool = False,
+    saved: bool = False,
+    q: str | None = None,
+    offset: int = Query(0, ge=0, le=100_000),
+    limit: int = Query(25, ge=1, le=100),
+):
+    from app.users import feed as feed_module
+
+    items, total = feed_module.browse(
+        db, user, topic=topic, urgency=urgency, unread_only=unread,
+        bookmarked_only=saved, search=q, offset=offset, limit=limit,
+    )
+    return schemas.FeedOut(
+        items=[serialise.event(item.article, item.match) for item in items],
+        total=total,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get("/events/{article_id}", response_model=schemas.EventOut)
+def event_detail(
+    article_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """One development in full: its figures, and what it may cost this reader.
+
+    404 for an article that exists but is not this user's, exactly as the HTML
+    page does -- otherwise the feed becomes a way to find out what other
+    people were sent.
+    """
+    from app.impact import engine as impact_engine
+    from app.users import feed as feed_module
+
+    item = feed_module.one(db, user, article_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="No such alert.")
+
+    feed_module.mark_read(db, item)
+    estimate = (
+        impact_engine.estimate_for(db, user, item.article)
+        if impact_engine.quantifiable(item.article.effective_topic)
+        else None
+    )
+    return serialise.event(item.article, item.match, estimate, with_facts=True)
+
+
+@router.post(
+    "/events/{article_id}/save",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def toggle_save(
+    article_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    from app.users import feed as feed_module
+
+    item = feed_module.one(db, user, article_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="No such alert.")
+    saved = feed_module.toggle_bookmark(db, item)
+    return schemas.OkOut(ok=True, message="Saved." if saved else "Removed from saved.")
+
+
+# -- competitors -------------------------------------------------------------
+
+
+@router.get("/competitors", response_model=schemas.CompetitorsOut)
+def competitors(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    from app.competitors import discovery, timeline
+    from app.config import get_settings
+
+    rows = timeline.summary_rows(db, user)
+    return schemas.CompetitorsOut(
+        confirmed=[
+            serialise.competitor(row.company, row.mentions, row.developments, row.latest)
+            for row in rows
+        ],
+        suggested=[serialise.competitor(company) for company in discovery.pending(db, user)],
+        developments=[
+            serialise.development(item, article)
+            for item, _company, article in timeline.recent_for_user(db, user)
+        ],
+        discovery_available=bool(get_settings().groq_api_key.get_secret_value()),
+    )
+
+
+@router.get("/competitors/{company_id}", response_model=schemas.CompetitorOut)
+def competitor_detail(
+    company_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    from app.competitors import timeline
+
+    company = _own_company(db, user, company_id)
+    out = serialise.competitor(company)
+    rows = timeline.for_company(db, company)
+    out.development_count = len(rows)
+    out.latest = serialise.development(*rows[0]) if rows else None
+    return out
+
+
+@router.get(
+    "/competitors/{company_id}/developments",
+    response_model=list[schemas.DevelopmentOut],
+)
+def competitor_developments(
+    company_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    from app.competitors import timeline
+
+    company = _own_company(db, user, company_id)
+    return [
+        serialise.development(item, article)
+        for item, article in timeline.for_company(db, company)
+    ]
+
+
+@router.post(
+    "/competitors/{company_id}/decide",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def decide_competitor(
+    company_id: int,
+    confirm: bool,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Answer a suggestion. Until this runs, the name counts for nothing."""
+    from app.competitors import discovery
+
+    company = _own_company(db, user, company_id)
+    discovery.decide(db, company, confirmed=confirm)
+    return schemas.OkOut(
+        ok=True,
+        message=f"Now watching {company.name}." if confirm else "We will not suggest that again.",
+    )
+
+
+@router.post(
+    "/competitors/suggest",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def suggest_competitors(
+    user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    from app.competitors import discovery
+
+    added = discovery.refresh(db, user)
+    return schemas.OkOut(
+        ok=bool(added),
+        message=(
+            f"{added} to look at. Nothing is watched until you say so."
+            if added
+            else "Nothing new to suggest."
+        ),
+    )
+
+
+# -- the assistant -----------------------------------------------------------
+
+
+@router.post(
+    "/ask", response_model=schemas.AskOut, dependencies=[Depends(require_csrf)]
+)
+def ask(
+    body: schemas.AskIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Answered from this user's own rows. See app/business/assistant.py."""
+    from app.business import assistant
+
+    answer = assistant.ask(db, user, body.question)
+    return schemas.AskOut(
+        ok=answer.ok,
+        answer=answer.text,
+        confident=answer.confident,
+        error=answer.error,
+        sources=[
+            schemas.AskSourceOut(
+                index=index,
+                article_id=article.id,
+                title=article.display_title,
+                source_name=article.source.name if article.source else None,
+                published_at=article.published_at or article.fetched_at,
+            )
+            for index, article in answer.sources
+        ],
+    )
+
+
+@router.get("/ask/suggestions", response_model=list[str])
+def ask_suggestions(user: User = Depends(require_api_user)):
+    from app.business import assistant
+
+    return list(assistant.SUGGESTED_QUESTIONS)
+
+
+# -- helpers -----------------------------------------------------------------
+
+
+def _own_company(db: Session, user: User, company_id: int):
+    """A company, if it belongs to this user. 404 otherwise.
+
+    Every competitor route goes through here. A watchlist is a list of who a
+    business considers a rival, which is not a thing to leak to anybody who
+    can guess an integer.
+    """
+    from app.models.user import TrackedCompany
+
+    company = db.get(TrackedCompany, company_id)
+    if company is None or company.user_id != user.id:
+        raise HTTPException(status_code=404, detail="No such company.")
+    return company

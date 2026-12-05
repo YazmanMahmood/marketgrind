@@ -1,0 +1,301 @@
+"""The shapes the API returns.
+
+Pydantic models rather than loose dicts, for one reason that matters: these
+are the contract the TypeScript client is generated against, and a field that
+quietly changes type is a bug that surfaces in the browser rather than here.
+
+Three conventions run through all of them.
+
+**Impact is a percentage.** The brief asks for percentage-based estimates
+rather than rupee ones, and the estimator already stores both. `pct_low` and
+`pct_high` are fractions of monthly cost -- 0.0123 is 1.23% -- and the rupee
+figures are carried alongside as `pkr_low` / `pkr_high` for the places that
+still want them, clearly named so the two cannot be confused.
+
+**A range is two numbers, never one.** No endpoint returns a midpoint. The
+width is the honest uncertainty and collapsing it would be a claim this
+product cannot support.
+
+**Evidence travels with claims.** Anything asserting that something happened
+carries its source: an article id, a publication name, and the sentence it was
+read from where there is one.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from pydantic import BaseModel, Field
+
+
+class Camel(BaseModel):
+    """Base for everything the browser sees.
+
+    Field names are snake_case in Python and camelCase on the wire, because
+    the TypeScript side should read like TypeScript. `populate_by_name` keeps
+    the Python names usable when constructing these server-side.
+    """
+
+    model_config = {
+        "populate_by_name": True,
+        "alias_generator": lambda name: "".join(
+            part if index == 0 else part.capitalize()
+            for index, part in enumerate(name.split("_"))
+        ),
+    }
+
+
+# -- identity ----------------------------------------------------------------
+
+
+class BusinessOut(Camel):
+    industry: str | None = None
+    industry_label: str | None = None
+    business_type: str | None = None
+    primary_city: str | None = None
+    description: str | None = None
+    #: What this business is exposed to, from the industry table plus their
+    #: own answers. Drives which charts the overview is allowed to show.
+    commodities: list[str] = Field(default_factory=list)
+    has_cost_profile: bool = False
+    onboarded: bool = False
+
+
+class MeOut(Camel):
+    """Who is asking, and the token they need to change anything.
+
+    `csrf_token` is the existing session token, returned here so the client
+    can put it in an `X-CSRF-Token` header. Reusing the mechanism the forms
+    already use means there is one thing to reason about rather than two.
+    """
+
+    id: int
+    email: str
+    full_name: str
+    company_name: str | None = None
+    is_admin: bool = False
+    csrf_token: str = ""
+    business: BusinessOut | None = None
+
+
+# -- intelligence ------------------------------------------------------------
+
+
+class SourceOut(Camel):
+    name: str
+    domain: str | None = None
+    credibility: int | None = None
+
+
+class FactOut(Camel):
+    """A figure read out of an article and checked against its text."""
+
+    id: int
+    commodity: str | None = None
+    direction: str | None = None
+    magnitude: float | None = None
+    unit: str | None = None
+    previous_value: float | None = None
+    new_value: float | None = None
+    effective_date: dt.date | None = None
+    #: The sentence it was read from. The reader's proof that we read the
+    #: number rather than produced it.
+    evidence: str | None = None
+
+
+class ImpactOut(Camel):
+    """What a development may cost, as a share of monthly cost.
+
+    `pct_low` and `pct_high` are fractions, not percentages: 0.0123 is 1.23%.
+    The client formats them. Returning a pre-formatted string would make the
+    number unusable for charting.
+    """
+
+    estimated: bool = False
+    unestimable_reason: str | None = None
+    pct_low: float | None = None
+    pct_high: float | None = None
+    pkr_low: float | None = None
+    pkr_high: float | None = None
+    confidence: str | None = None
+    time_horizon: str | None = None
+    effect_channel: str | None = None
+    explanation: str | None = None
+    assumptions: list[str] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
+    formula_version: str | None = None
+
+    @property
+    def is_saving(self) -> bool:
+        if self.pct_low is None or self.pct_high is None:
+            return False
+        return self.pct_low + self.pct_high < 0
+
+
+class EventOut(Camel):
+    """One development, as the feed and the overview show it."""
+
+    id: int
+    title: str
+    summary: str | None = None
+    url: str
+    published_at: dt.datetime | None = None
+    topic: str | None = None
+    category: str | None = None
+    urgency: str | None = None
+    source: SourceOut | None = None
+    #: Why this reached this reader, in words. Never "matched: dependency".
+    why: str = ""
+    match_reason: str | None = None
+    matched_value: str | None = None
+    read: bool = False
+    saved: bool = False
+    facts: list[FactOut] = Field(default_factory=list)
+    impact: ImpactOut | None = None
+
+
+class FeedOut(Camel):
+    items: list[EventOut] = Field(default_factory=list)
+    total: int = 0
+    offset: int = 0
+    limit: int = 25
+
+
+# -- overview ----------------------------------------------------------------
+
+
+class IndicatorPoint(Camel):
+    date: dt.date
+    value: float
+
+
+class IndicatorOut(Camel):
+    """One figure this business depends on, as a series.
+
+    Points come straight from `extracted_facts`, so every one was printed in
+    an article and verified against its text. A series with fewer than two
+    points is returned with `plottable` false rather than drawn as a flat
+    line, which would assert a stability the data does not show.
+    """
+
+    commodity: str
+    label: str
+    unit: str | None = None
+    because: str | None = None
+    points: list[IndicatorPoint] = Field(default_factory=list)
+    change: float | None = None
+    direction: str = "unchanged"
+    plottable: bool = False
+
+
+class OverviewStatsOut(Camel):
+    total_items: int = 0
+    urgent_count: int = 0
+    specific_count: int = 0
+    priced_count: int = 0
+    #: Summed across *distinct changes*, not articles: several outlets
+    #: reporting one price revision are counted once.
+    exposure_pct_low: float = 0.0
+    exposure_pct_high: float = 0.0
+    exposure_pkr_low: float = 0.0
+    exposure_pkr_high: float = 0.0
+    can_price: bool = True
+
+
+class CompanyMentionOut(Camel):
+    id: int
+    name: str
+    mentions: int = 0
+    latest_headline: str | None = None
+    latest_article_id: int | None = None
+
+
+class OverviewOut(Camel):
+    stats: OverviewStatsOut
+    risks: list[EventOut] = Field(default_factory=list)
+    opportunities: list[EventOut] = Field(default_factory=list)
+    recent: list[EventOut] = Field(default_factory=list)
+    indicators: list[IndicatorOut] = Field(default_factory=list)
+    companies: list[CompanyMentionOut] = Field(default_factory=list)
+
+
+# -- competitors -------------------------------------------------------------
+
+
+class DevelopmentOut(Camel):
+    """Something a watched company was reported to have done.
+
+    `evidence` and `article_id` are not optional in spirit: the row cannot
+    exist without an article, and the sentence is what the interface prints
+    under the claim. `verification` separates what an article said from our
+    reading of it.
+    """
+
+    id: int
+    kind: str
+    verification: str
+    headline: str
+    evidence: str | None = None
+    location: str | None = None
+    occurred_on: dt.date | None = None
+    amount: float | None = None
+    amount_unit: str | None = None
+    article_id: int
+    article_title: str | None = None
+    source_name: str | None = None
+
+
+class CompetitorOut(Camel):
+    id: int
+    name: str
+    relationship: str
+    #: suggested | confirmed | rejected. A suggestion is a question, and the
+    #: client must not render one as a competitor.
+    status: str
+    sector: str | None = None
+    website: str | None = None
+    head_office: str | None = None
+    notes: str | None = None
+    #: Why it was proposed, when it was. Shown beside the question.
+    suggestion_note: str | None = None
+    mentions: int = 0
+    development_count: int = 0
+    latest: DevelopmentOut | None = None
+
+
+class CompetitorsOut(Camel):
+    confirmed: list[CompetitorOut] = Field(default_factory=list)
+    suggested: list[CompetitorOut] = Field(default_factory=list)
+    developments: list[DevelopmentOut] = Field(default_factory=list)
+    discovery_available: bool = False
+
+
+# -- the assistant -----------------------------------------------------------
+
+
+class AskIn(Camel):
+    question: str = Field(min_length=4, max_length=500)
+
+
+class AskSourceOut(Camel):
+    index: int
+    article_id: int
+    title: str
+    source_name: str | None = None
+    published_at: dt.datetime | None = None
+
+
+class AskOut(Camel):
+    ok: bool = False
+    answer: str = ""
+    confident: bool = True
+    sources: list[AskSourceOut] = Field(default_factory=list)
+    error: str = ""
+
+
+# -- generic -----------------------------------------------------------------
+
+
+class OkOut(Camel):
+    ok: bool = True
+    message: str = ""
