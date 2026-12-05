@@ -1,0 +1,177 @@
+"""Every query the application builds has to be valid PostgreSQL.
+
+These tests exist because of a bug that four hundred passing tests did not
+catch. `app/users/feed.py` ordered its results with
+
+    desc(Article.published_at.nullslast())
+
+which SQLAlchemy compiles to `... NULLS LAST DESC`. Postgres rejects that
+outright, so the dashboard and the alerts list answered 500 the first time
+they ever ran against a real database -- while the test suite, which has no
+database and never compiled the statement, stayed green. The modifier has to
+come after the direction: `Article.published_at.desc().nullslast()`.
+
+The fix for a whole class of bug is not a test for that one ordering. It is to
+compile every statement these modules build against the PostgreSQL dialect,
+which is most of what a database would have told us and needs no database to
+do it. A statement that cannot be compiled cannot be executed either.
+
+The session below is a stub that records each statement and returns nothing.
+That is enough: we are checking the SQL, not the rows.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+from sqlalchemy.dialects import postgresql
+
+from app.impact import engine as impact_engine
+from app.models.enums import BusinessSize, RevenueRange, Topic, Urgency
+from app.models.user import BusinessProfile, User
+from app.users import feed
+
+
+class Result:
+    """Whatever a caller asks of a result, from no rows."""
+
+    def all(self):
+        return []
+
+    def first(self):
+        return None
+
+    def one_or_none(self):
+        return None
+
+    def __iter__(self):
+        return iter(())
+
+
+class RecordingSession:
+    """A Session that compiles each statement instead of running it.
+
+    Compiling is the assertion. `str(statement)` would not do -- it uses the
+    default dialect, which happily renders SQL no Postgres will accept.
+    """
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    def _record(self, statement):
+        compiled = statement.compile(dialect=postgresql.dialect())
+        self.statements.append(str(compiled))
+        return Result()
+
+    def execute(self, statement, *args, **kwargs):
+        return self._record(statement)
+
+    def scalars(self, statement, *args, **kwargs):
+        return self._record(statement)
+
+    def scalar(self, statement, *args, **kwargs):
+        self._record(statement)
+        return 0
+
+    def get(self, *args, **kwargs):
+        return None
+
+    def add(self, *args, **kwargs):
+        return None
+
+    def commit(self):
+        return None
+
+
+@pytest.fixture
+def db() -> RecordingSession:
+    return RecordingSession()
+
+
+@pytest.fixture
+def user() -> User:
+    person = User(
+        id=7, email="owner@hussaintraders.pk", full_name="Imran Hussain",
+        password_hash="x", digest_hour=8,
+    )
+    person.profile = BusinessProfile(
+        id=1, user_id=7, industry="construction", size=BusinessSize.SMALL,
+        revenue_range=RevenueRange.R5M_25M,
+        monthly_revenue_pkr=Decimal("12000000"),
+        pct_fuel_transport=Decimal("18"), pct_raw_materials=Decimal("45"),
+        pct_energy=Decimal("8"), pct_labour=Decimal("22"), pct_other=Decimal("7"),
+        pct_imported_materials=Decimal("30"), pct_usd_exposure=Decimal("15"),
+    )
+    return person
+
+
+# -- the feed ----------------------------------------------------------------
+
+
+def test_the_dashboard_query_compiles_for_postgres(db, user) -> None:
+    """The one that was broken. `today` is what /dashboard runs."""
+    feed.today(db, user)
+    assert db.statements
+
+
+def test_the_alerts_query_compiles_with_every_filter_on(db, user) -> None:
+    feed.browse(
+        db, user, topic=Topic.FUEL.value, urgency=Urgency.HIGH.value,
+        unread_only=True, bookmarked_only=True, search="cement", offset=25,
+    )
+    assert db.statements
+
+
+def test_the_single_alert_query_compiles(db, user) -> None:
+    assert feed.one(db, user, 42) is None
+    assert db.statements
+
+
+def test_the_unread_count_compiles(db, user) -> None:
+    feed.unread_count(db, user)
+    assert db.statements
+
+
+# -- the estimator -----------------------------------------------------------
+
+
+def test_the_estimate_batch_query_compiles(db) -> None:
+    """The outer join that finds matches with no estimate yet."""
+    impact_engine.run_estimates(db)
+    assert db.statements
+
+
+def test_the_dashboard_estimates_query_compiles(db) -> None:
+    impact_engine.recent_for(db, 7, dt.datetime.now(dt.UTC))
+    assert db.statements
+
+
+def test_the_coefficient_lookup_compiles(db) -> None:
+    from app.impact.coefficients import load
+
+    load(db, Topic.FUEL, "construction")
+    assert db.statements
+
+
+# -- the shape of an ordering ------------------------------------------------
+
+
+def test_no_query_orders_by_nulls_last_before_a_direction(db, user) -> None:
+    """The exact shape Postgres refused.
+
+    SQLAlchemy will build it without complaint -- `desc(col.nullslast())` is
+    valid Python and compiles to invalid SQL -- so the only place it can be
+    caught short of a real database is here, in the text it produces.
+    """
+    feed.today(db, user)
+    feed.browse(db, user)
+    feed.one(db, user, 1)
+    impact_engine.recent_for(db, 7, dt.datetime.now(dt.UTC))
+    impact_engine.run_estimates(db)
+
+    for sql in db.statements:
+        assert "NULLS LAST DESC" not in sql.upper(), sql
+        assert "NULLS FIRST DESC" not in sql.upper(), sql
+        assert "NULLS LAST ASC" not in sql.upper(), sql

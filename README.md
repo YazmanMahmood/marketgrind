@@ -84,6 +84,41 @@ To run the tests:
 docker compose run --rm app pytest
 ```
 
+### Running it without Docker
+
+Docker is the supported path and the one production mirrors. On a machine
+where it is not available, the application runs directly against a local
+PostgreSQL — the official Windows binaries unzipped rather than installed, so
+it needs no administrator rights and no service.
+
+The cluster lives at `%USERPROFILE%\marketgrind-db`, deliberately outside the
+repository: nothing in it can be committed, and `git clean` cannot wipe it.
+
+```bat
+scripts\local-db start            :: also: stop, status, psql
+.venv\Scripts\python -m alembic upgrade head
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+Then <http://127.0.0.1:8000/health> should say `"status": "healthy"`.
+
+Nothing in the application knows which of these it is talking to. The whole
+of the difference is `DATABASE_URL` in `.env`, which is also how this is
+pointed at a managed database later:
+
+```
+DATABASE_URL=postgresql+psycopg://marketgrind:...@127.0.0.1:5432/marketgrind
+```
+
+To see the interface with something in it, write the clearly-marked demo data
+and work the pipeline through by hand:
+
+```bat
+.venv\Scripts\python -m app.cli seed-demo
+.venv\Scripts\python -m app.cli match
+.venv\Scripts\python -m app.cli estimate
+```
+
 ## How it is put together
 
 Three containers, nothing more:
@@ -174,7 +209,8 @@ a hope.
 | `alembic/` | Database migrations. Each change to the schema is a numbered file here. |
 | `Dockerfile` | How the image is built. Two stages so build tools do not ship to production. |
 | `docker-compose.yml` | The three services, their health checks and how they connect. |
-| `tests/` | The test suite. |
+| `tests/` | The test suite. `test_sql.py` compiles every query against the PostgreSQL dialect and `test_imports.py` imports every module, because both of those were things a green suite had failed to notice. |
+| `scripts/local-db.cmd` | Start, stop or open the local PostgreSQL used when Docker is not available. |
 | `.env.example` | The template for your `.env`, with every setting explained. |
 
 

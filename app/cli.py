@@ -624,8 +624,8 @@ def cmd_estimate(args: argparse.Namespace) -> int:
     with session_scope() as db:
         written = run_estimates(db, limit=args.limit)
 
-    print(f"{written} estimate(s) written.
-")
+    print(f"{written} estimate(s) written.")
+    print()
 
     with session_scope() as db:
         rows = db.execute(

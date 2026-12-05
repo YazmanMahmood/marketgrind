@@ -15,7 +15,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
-from sqlalchemy import Select, and_, desc, func, select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
@@ -95,7 +95,7 @@ def today(db: Session, user: User) -> Today:
     rows = db.execute(
         _base(user.id)
         .where(Match.matched_at >= since)
-        .order_by(desc(Article.published_at.nullslast()), desc(Match.matched_at))
+        .order_by(Article.published_at.desc().nullslast(), Match.matched_at.desc())
         .limit(60)
     ).all()
 
@@ -177,7 +177,7 @@ def recent_figures(
                 Match.matched_at >= since,
                 ExtractedFact.magnitude.is_not(None),
             )
-            .order_by(desc(Article.published_at.nullslast()))
+            .order_by(Article.published_at.desc().nullslast())
             .limit(limit)
         )
     )
@@ -239,7 +239,7 @@ def browse(
     rows = db.execute(
         _base(user.id)
         .where(*conditions)
-        .order_by(desc(Article.published_at.nullslast()), desc(Match.matched_at))
+        .order_by(Article.published_at.desc().nullslast(), Match.matched_at.desc())
         .limit(limit)
         .offset(offset)
     ).all()
