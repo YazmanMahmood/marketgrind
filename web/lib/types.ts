@@ -1,0 +1,215 @@
+/**
+ * The shapes the Python API returns.
+ *
+ * Hand-written to match `app/api/v1/schemas.py`, and `npm run check:api`
+ * compares these names against the live OpenAPI document so the two cannot
+ * drift silently. Generating them would also work; writing them keeps the
+ * comments, and the comments are where the rules live.
+ *
+ * Two conventions carried over from the backend and worth repeating here,
+ * because a TypeScript developer will otherwise reasonably assume otherwise:
+ *
+ *   - **A range is two numbers.** Nothing in this API returns a midpoint. The
+ *     width is the honest uncertainty, and a component that averages the ends
+ *     is making a claim the backend refused to make.
+ *   - **Percentages are fractions.** `pctLow: 0.0123` is 1.23%. Format at the
+ *     edge; never store a formatted string.
+ */
+
+export interface Business {
+  industry: string | null;
+  industryLabel: string | null;
+  businessType: string | null;
+  primaryCity: string | null;
+  description: string | null;
+  /** What this business is exposed to. Decides which charts it may see. */
+  commodities: string[];
+  hasCostProfile: boolean;
+  onboarded: boolean;
+}
+
+export interface Me {
+  id: number;
+  email: string;
+  fullName: string;
+  companyName: string | null;
+  isAdmin: boolean;
+  /** Goes back in an `X-CSRF-Token` header on every mutating request. */
+  csrfToken: string;
+  business: Business | null;
+}
+
+export interface Source {
+  name: string;
+  domain: string | null;
+  credibility: number | null;
+}
+
+/** A figure read out of an article and checked against its text. */
+export interface Fact {
+  id: number;
+  commodity: string | null;
+  direction: string | null;
+  magnitude: number | null;
+  unit: string | null;
+  previousValue: number | null;
+  newValue: number | null;
+  effectiveDate: string | null;
+  /** The sentence it was read from. Shown with the figure, always. */
+  evidence: string | null;
+}
+
+export interface Impact {
+  estimated: boolean;
+  /** Why not, in words the reader can act on. Shown instead of a figure. */
+  unestimableReason: string | null;
+  /** Fractions of monthly cost. 0.0123 is 1.23%. */
+  pctLow: number | null;
+  pctHigh: number | null;
+  pkrLow: number | null;
+  pkrHigh: number | null;
+  confidence: string | null;
+  timeHorizon: string | null;
+  effectChannel: string | null;
+  explanation: string | null;
+  /** Always shown. An estimate without its assumptions is not honest. */
+  assumptions: string[];
+  actions: string[];
+  formulaVersion: string | null;
+}
+
+export interface MarketEvent {
+  id: number;
+  title: string;
+  summary: string | null;
+  url: string;
+  publishedAt: string | null;
+  topic: string | null;
+  category: string | null;
+  urgency: string | null;
+  source: Source | null;
+  /** Why this reached this reader, as a sentence. Never a code. */
+  why: string;
+  matchReason: string | null;
+  matchedValue: string | null;
+  read: boolean;
+  saved: boolean;
+  facts: Fact[];
+  impact: Impact | null;
+}
+
+export interface Feed {
+  items: MarketEvent[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface IndicatorPoint {
+  date: string;
+  value: number;
+}
+
+export interface Indicator {
+  commodity: string;
+  label: string;
+  unit: string | null;
+  because: string | null;
+  points: IndicatorPoint[];
+  change: number | null;
+  direction: string;
+  /** False when there are fewer than two points. One figure is a dot, and
+   *  drawing it as a flat line asserts a stability the data does not show. */
+  plottable: boolean;
+}
+
+export interface OverviewStats {
+  totalItems: number;
+  urgentCount: number;
+  specificCount: number;
+  pricedCount: number;
+  /** Summed across distinct changes, not articles. */
+  exposurePctLow: number;
+  exposurePctHigh: number;
+  exposurePkrLow: number;
+  exposurePkrHigh: number;
+  canPrice: boolean;
+}
+
+export interface CompanyMention {
+  id: number;
+  name: string;
+  mentions: number;
+  latestHeadline: string | null;
+  latestArticleId: number | null;
+}
+
+export interface Overview {
+  stats: OverviewStats;
+  risks: MarketEvent[];
+  opportunities: MarketEvent[];
+  recent: MarketEvent[];
+  indicators: Indicator[];
+  companies: CompanyMention[];
+}
+
+export interface Development {
+  id: number;
+  kind: string;
+  /** `reported` is what an article said; `assessed` is our reading of it. */
+  verification: "reported" | "assessed" | string;
+  headline: string;
+  evidence: string | null;
+  location: string | null;
+  occurredOn: string | null;
+  amount: number | null;
+  amountUnit: string | null;
+  /** Never absent. A claim about a company cannot exist without its source. */
+  articleId: number;
+  articleTitle: string | null;
+  sourceName: string | null;
+}
+
+export interface Competitor {
+  id: number;
+  name: string;
+  relationship: string;
+  /** `suggested` is a question, not a competitor. Render it as one. */
+  status: "suggested" | "confirmed" | "rejected" | string;
+  sector: string | null;
+  website: string | null;
+  headOffice: string | null;
+  notes: string | null;
+  suggestionNote: string | null;
+  mentions: number;
+  developmentCount: number;
+  latest: Development | null;
+}
+
+export interface Competitors {
+  confirmed: Competitor[];
+  suggested: Competitor[];
+  developments: Development[];
+  discoveryAvailable: boolean;
+}
+
+export interface AskSource {
+  index: number;
+  articleId: number;
+  title: string;
+  sourceName: string | null;
+  publishedAt: string | null;
+}
+
+export interface Answer {
+  ok: boolean;
+  answer: string;
+  confident: boolean;
+  sources: AskSource[];
+  error: string;
+}
+
+export interface Ok {
+  ok: boolean;
+  message: string;
+}

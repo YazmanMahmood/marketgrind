@@ -1,0 +1,63 @@
+import type { NextConfig } from "next";
+
+/**
+ * One origin, on purpose.
+ *
+ * Everything under /api is rewritten to the FastAPI application, so the
+ * browser only ever sees this host. That is what keeps the existing session
+ * cookie working: it is HttpOnly and SameSite=Lax, and both of those stop
+ * being useful the moment the frontend talks to a different origin.
+ *
+ * The consequences are worth stating because they are the whole reason for
+ * the arrangement:
+ *
+ *   - No CORS configuration anywhere, so no `allow_credentials` paired with a
+ *     permissive origin, which is the usual way this goes wrong.
+ *   - No bearer token is minted, stored in localStorage or shipped to
+ *     JavaScript. A cross-site scripting bug cannot read an HttpOnly cookie.
+ *   - Nothing about the backend's auth had to change to support a new
+ *     frontend.
+ *
+ * In production a reverse proxy does the same thing in front of both
+ * services. See docs/migration-audit.md.
+ */
+const BACKEND = process.env.BACKEND_ORIGIN ?? "http://127.0.0.1:8000";
+
+const nextConfig: NextConfig = {
+  // The scaffold wires Tailwind 4 through a Turbopack loader. Dropping this
+  // when the rewrites were added left `@import "tailwindcss"` unresolved and
+  // `@theme` unprocessed: the build still succeeded and shipped 1.4 KB of raw
+  // custom properties with not one utility class generated. A CSS build that
+  // fails silently is worth a comment.
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  typescript: {
+    // A type error is a build failure. The brief asks for strict TypeScript
+    // and an escape hatch here would quietly make that untrue.
+    ignoreBuildErrors: false,
+  },
+  async rewrites() {
+    return [
+      { source: "/api/:path*", destination: `${BACKEND}/api/:path*` },
+      // The Jinja application still serves these while the migration is in
+      // progress, so sign-in keeps working from the new frontend without the
+      // login form having to be rebuilt first.
+      { source: "/login", destination: `${BACKEND}/login` },
+      { source: "/logout", destination: `${BACKEND}/logout` },
+      { source: "/register", destination: `${BACKEND}/register` },
+      { source: "/welcome", destination: `${BACKEND}/welcome` },
+      // The business profile is still the Jinja page while the new one
+      // is unbuilt. Linking to the working page beats stubbing a new one.
+      { source: "/settings", destination: `${BACKEND}/settings` },
+      { source: "/settings/:path*", destination: `${BACKEND}/settings/:path*` },
+    ];
+  },
+};
+
+export default nextConfig;

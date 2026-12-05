@@ -1,0 +1,243 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Empty,
+  EstimateFootnote,
+  Skeleton,
+} from "@/components/ui/primitives";
+import { api } from "@/lib/api";
+import { ago, isSaving, percent, range, titleCase } from "@/lib/format";
+
+/**
+ * One development in full.
+ *
+ * The order is the order a reader needs it in: what happened, the figures it
+ * contains with the sentence each was read from, what it may cost them, and
+ * why it reached them. The publisher's text never appears — the headline, the
+ * source, the date, a link and our own summary are the whole of what we are
+ * entitled to show.
+ */
+export default function EventPage() {
+  const params = useParams<{ id: string }>();
+  const id = Number(params.id);
+  const queryClient = useQueryClient();
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["event", id],
+    queryFn: () => api.event(id),
+    enabled: Number.isFinite(id),
+  });
+
+  const save = useMutation({
+    mutationFn: () => api.toggleSave(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["event", id] }),
+  });
+
+  if (isLoading) return <Skeleton className="h-96" />;
+  if (error || !data) {
+    return (
+      <Empty
+        title="We cannot show you that."
+        hint="It may not exist, or it may not be one of yours."
+        action={
+          <Link href="/feed" className="text-sm font-medium text-olive-ink hover:underline">
+            Back to the feed →
+          </Link>
+        }
+      />
+    );
+  }
+
+  const impact = data.impact;
+  const priced = impact?.estimated && impact.pctLow !== null;
+  const saving = priced && isSaving(impact!.pctLow, impact!.pctHigh);
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <Link
+        href="/feed"
+        className="inline-flex items-center gap-1.5 text-sm text-ink-subtle hover:text-ink"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> All intelligence
+      </Link>
+
+      <header>
+        <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+          {data.urgency === "high" && <Chip tone="cost">urgent</Chip>}
+          {data.topic && <Chip>{titleCase(data.topic)}</Chip>}
+          <span>{data.source?.name}</span>
+          <span aria-hidden="true">·</span>
+          <time dateTime={data.publishedAt ?? undefined}>{ago(data.publishedAt)}</time>
+        </div>
+
+        <h1 className="mt-2 text-xl leading-tight font-semibold tracking-tight">
+          {data.title}
+        </h1>
+
+        {data.summary && (
+          <p className="mt-2 leading-relaxed text-ink-muted">{data.summary}</p>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a
+            href={data.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1.5 text-sm hover:bg-ivory"
+          >
+            Read it at {data.source?.name ?? "the source"}
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+          <Button onClick={() => save.mutate()} disabled={save.isPending}>
+            {data.saved ? "Remove from saved" : "Save this"}
+          </Button>
+        </div>
+      </header>
+
+      {/* ------------------------------------------------------ the figures */}
+      {data.facts.length > 0 && (
+        <Card>
+          <CardHeader
+            title="What changed"
+            hint="Each figure with the sentence it was read from."
+          />
+          <CardBody className="divide-y divide-line">
+            {data.facts.map((fact) => (
+              <div key={fact.id} className="py-2.5 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-sm font-medium capitalize">
+                    {(fact.commodity ?? "figure").replace(/_/g, " ")}
+                  </span>
+                  {fact.direction && (
+                    <Chip tone={fact.direction === "up" ? "cost" : "saving"}>
+                      {fact.direction}
+                    </Chip>
+                  )}
+                  {fact.magnitude !== null && (
+                    <span className="tabular text-sm">
+                      {fact.magnitude}{" "}
+                      <span className="text-2xs text-ink-subtle">
+                        {(fact.unit ?? "").replace(/_/g, " ")}
+                      </span>
+                    </span>
+                  )}
+                  {fact.previousValue !== null && fact.newValue !== null && (
+                    <span className="tabular text-2xs text-ink-subtle">
+                      {fact.previousValue} → {fact.newValue}
+                    </span>
+                  )}
+                </div>
+                {fact.evidence && (
+                  <p className="mt-1 border-l-2 border-line pl-3 text-xs italic text-ink-muted">
+                    “{fact.evidence}”
+                  </p>
+                )}
+              </div>
+            ))}
+            <p className="pt-2.5 text-2xs text-ink-subtle">
+              Nothing here was calculated. Every number was found in the article, and
+              anything our analysis reported that was not in the text was discarded
+              before it reached you.
+            </p>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* ------------------------------------------------------- the impact */}
+      {impact && (
+        <Card>
+          <CardHeader
+            title="What this costs you"
+            hint="Worked out from the figures above and your own business profile."
+          />
+          <CardBody>
+            {!impact.estimated ? (
+              <>
+                <p className="rounded-md bg-gold-soft px-3 py-2 text-sm text-gold-ink">
+                  {impact.unestimableReason ?? "We cannot estimate what this costs you."}
+                </p>
+                {impact.unestimableReason?.includes("settings") && (
+                  <Link
+                    href="/profile"
+                    className="mt-3 inline-block text-sm font-medium text-olive-ink hover:underline"
+                  >
+                    Fill that in now →
+                  </Link>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-ink-subtle">
+                  {saving ? "This may save you" : "This may add"}
+                </p>
+                <p
+                  className={`tabular mt-0.5 text-2xl font-semibold ${
+                    saving ? "text-olive-ink" : "text-terracotta-ink"
+                  }`}
+                >
+                  {range(impact.pctLow, impact.pctHigh, percent)}
+                  <span className="ml-1.5 text-sm font-normal text-ink-subtle">
+                    of your monthly costs
+                  </span>
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {impact.confidence && (
+                    <Chip tone={impact.confidence === "low" ? "caution" : "neutral"}>
+                      {impact.confidence} confidence
+                    </Chip>
+                  )}
+                  {impact.timeHorizon && <Chip>{impact.timeHorizon}</Chip>}
+                  {impact.effectChannel && <Chip>{impact.effectChannel}</Chip>}
+                </div>
+
+                {impact.explanation && (
+                  <p className="mt-4 leading-relaxed">{impact.explanation}</p>
+                )}
+
+                {impact.assumptions.length > 0 && (
+                  <div className="mt-4 rounded-md bg-ivory px-3.5 py-3">
+                    <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+                      What we assumed
+                    </p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-ink-muted">
+                      {impact.assumptions.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {impact.actions.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-sm font-medium">What you could do</p>
+                    <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-sm text-ink-muted">
+                      {impact.actions.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+            <EstimateFootnote />
+          </CardBody>
+        </Card>
+      )}
+
+      <p className="text-xs text-ink-subtle">
+        You are seeing this because {data.why}.
+      </p>
+    </div>
+  );
+}

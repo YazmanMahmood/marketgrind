@@ -1,0 +1,218 @@
+"use client";
+
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { cn } from "@/lib/cn";
+import { NAV } from "@/lib/nav";
+import type { Me } from "@/lib/types";
+
+/**
+ * The application shell: a persistent collapsible sidebar on desktop, a
+ * slide-out on mobile.
+ *
+ * Collapsed state is remembered in localStorage. That is a per-viewer
+ * convenience and nothing depends on it, so every access is wrapped — in a
+ * private window with site data blocked it throws, and a sidebar preference
+ * is not worth a blank page.
+ *
+ * Navigation items that are not ready are rendered as text rather than links.
+ * Making them look clickable and then doing nothing is worse than admitting
+ * they are not built.
+ */
+export function Shell({ me, children }: { me: Me | null; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem("mg-sidebar") === "collapsed");
+    } catch {
+      /* private window, blocked storage: expanded is a fine default */
+    }
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  function toggleCollapsed() {
+    setCollapsed((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem("mg-sidebar", next ? "collapsed" : "expanded");
+      } catch {
+        /* nothing depends on this being remembered */
+      }
+      return next;
+    });
+  }
+
+  return (
+    <div className="flex min-h-screen">
+      {/* -------------------------------------------------- mobile overlay */}
+      {mobileOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-30 bg-charcoal/20 lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* ---------------------------------------------------------- sidebar */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-paper",
+          "transition-[width,transform] duration-200 ease-out",
+          collapsed ? "w-[4.25rem]" : "w-64",
+          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        )}
+      >
+        <div className="flex h-14 items-center gap-2 border-b border-line px-4">
+          <Link href="/overview" className="flex items-center gap-2 overflow-hidden">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-sm bg-charcoal text-2xs font-semibold tracking-tight text-ivory">
+              MG
+            </span>
+            {!collapsed && (
+              <span className="truncate text-sm font-semibold tracking-tight">
+                MarketGrind
+              </span>
+            )}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="ml-auto rounded-sm p-1 text-ink-subtle hover:text-ink lg:hidden"
+            aria-label="Close navigation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
+          {NAV.map((group) => (
+            <div key={group.label} className="mb-4">
+              {!collapsed && (
+                <p className="px-2 pb-1 text-2xs font-medium uppercase tracking-[0.08em] text-ink-subtle">
+                  {group.label}
+                </p>
+              )}
+              <ul className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+                  if (!item.ready) {
+                    return (
+                      <li key={item.href}>
+                        <span
+                          className={cn(
+                            "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm",
+                            "cursor-default text-ink-subtle/70"
+                          )}
+                          title="Not built yet"
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          {!collapsed && (
+                            <>
+                              <span className="truncate">{item.label}</span>
+                              <span className="ml-auto text-2xs text-ink-subtle/60">
+                                soon
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  }
+
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        title={collapsed ? item.label : undefined}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors",
+                          active
+                            ? "bg-olive-soft font-medium text-olive-ink"
+                            : "text-ink-muted hover:bg-ivory hover:text-ink"
+                        )}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-line p-2">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            className="hidden w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-ink-subtle hover:bg-ivory hover:text-ink lg:flex"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <>
+                <PanelLeftClose className="h-4 w-4" />
+                <span>Collapse</span>
+              </>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* ------------------------------------------------------------- main */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col transition-[padding] duration-200",
+          collapsed ? "lg:pl-[4.25rem]" : "lg:pl-64"
+        )}
+      >
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-ivory/90 px-4 backdrop-blur-sm sm:px-6">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="rounded-sm p-1 text-ink-muted hover:text-ink lg:hidden"
+            aria-label="Open navigation"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            {me?.business?.industryLabel && (
+              <span className="hidden text-ink-subtle sm:inline">
+                {me.business.industryLabel}
+              </span>
+            )}
+            {me && (
+              <span className="hidden text-ink-muted sm:inline">
+                {me.companyName ?? me.fullName}
+              </span>
+            )}
+            <form method="post" action="/logout">
+              <button className="text-ink-subtle transition-colors hover:text-ink">
+                Sign out
+              </button>
+            </form>
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}

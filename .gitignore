@@ -26,3 +26,9 @@ var/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Next.js frontend
+web/node_modules/
+web/.next/
+web/out/
+web/.env*.local

@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/*
+ * MarketGrind's design tokens.
+ *
+ * The palette is warm and low-contrast on purpose. The brief rules out the
+ * dark-navy-and-electric-blue look that every AI dashboard arrives in, and
+ * the reason to avoid it is not fashion: this is a tool somebody opens in the
+ * morning to find out what their costs did, and it should read like a
+ * well-set document rather than a control room.
+ *
+ * Ivory ground, charcoal text, hairline borders. Three accents, each with one
+ * job and no decorative use:
+ *
+ *   olive       something working in your favour, a saving
+ *   terracotta  something that costs you, something urgent
+ *   gold        a figure we are less sure of, an assessment rather than a quote
+ *
+ * No gradients, no glass, no glow, no coloured shadows. The only saturated
+ * colour on a page should be a number that has moved.
+ */
+@theme {
+  /* -- surfaces --------------------------------------------------------- */
+  --color-ivory: #f5f4ef;
+  --color-paper: #ffffff;
+  --color-charcoal: #292b29;
+  --color-line: #e5e3dc;
+
+  /* Text, by weight rather than by colour name, so a page asks for the role
+     it means. */
+  --color-ink: #292b29;
+  --color-ink-muted: #5d615b;
+  --color-ink-subtle: #8a8d86;
+
+  /* -- accents ---------------------------------------------------------- */
+  --color-olive: #78836a;
+  --color-olive-soft: #eef0e9;
+  --color-olive-ink: #4c5443;
+
+  --color-terracotta: #b87556;
+  --color-terracotta-soft: #f7ece6;
+  --color-terracotta-ink: #8c5540;
+
+  --color-gold: #c5a35b;
+  --color-gold-soft: #faf3e4;
+  --color-gold-ink: #8a6f33;
+
+  /* -- type ------------------------------------------------------------- */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  /* A restrained scale. Business reading, not a landing page. */
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --radius-lg: 8px;
+
+  /* Shadows are nearly invisible by design: a hairline border does the work,
+     and a card that floats competes with the number printed on it. */
+  --shadow-card: 0 1px 2px rgb(41 43 41 / 0.04);
+}
+
+html {
+  background: var(--color-ivory);
+}
+
+body {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Numbers line up in tables and beside each other in cards. Without this a
+   column of rupee figures is unreadable. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The focus ring is never removed. It is the only way a keyboard user knows
+   where they are, and the palette has no colour bright enough to rely on. */
+:focus-visible {
+  outline: 2px solid var(--color-olive);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

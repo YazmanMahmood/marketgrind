@@ -1,0 +1,312 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createColumnHelper,
+  flexRender,
+  rowSortingFeature,
+  useTable,
+  type SortingState,
+} from "@tanstack/react-table";
+import Link from "next/link";
+import { useState } from "react";
+
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Empty,
+  Skeleton,
+} from "@/components/ui/primitives";
+import { api } from "@/lib/api";
+import { fullDate, titleCase } from "@/lib/format";
+import type { Competitor } from "@/lib/types";
+
+/**
+ * Competitor intelligence.
+ *
+ * Two rules from the backend are load-bearing in this interface, and both are
+ * easy to break by accident:
+ *
+ *   **A suggestion is a question.** Anything with `status: "suggested"` is
+ *   rendered in its own panel, phrased as a question, with the reason beside
+ *   it and a way to say no. It never appears in the comparison table, is
+ *   never counted, and carries no claim about the company.
+ *
+ *   **A claim shows its evidence.** Every development prints the sentence it
+ *   was read from and links the article. An assessment — our reading rather
+ *   than a quote — is labelled as one.
+ *
+ * The comparison table has no revenue, market-share or pricing column,
+ * because there is no evidence for those. A column invites a value.
+ */
+export default function CompetitorsPage() {
+  const queryClient = useQueryClient();
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "developmentCount", desc: true },
+  ]);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["competitors"],
+    queryFn: api.competitors,
+  });
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["competitors"] });
+
+  const decide = useMutation({
+    mutationFn: ({ id, confirm }: { id: number; confirm: boolean }) =>
+      api.decideCompetitor(id, confirm),
+    onSuccess: invalidate,
+  });
+
+  const suggest = useMutation({
+    mutationFn: api.suggestCompetitors,
+    onSuccess: invalidate,
+  });
+
+  // TanStack Table v9. Features are opted into explicitly rather than by
+  // importing a `getXRowModel()` for each, and the row models themselves
+  // default to the built-ins, so only the sorting feature is named here. The
+  // v8 shape -- `useReactTable` with `getCoreRowModel()` -- does not exist.
+  const columns = useColumns();
+  const table = useTable<typeof FEATURES, Competitor>({
+    features: FEATURES,
+    data: data?.confirmed ?? [],
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+  });
+
+  if (isLoading) return <Skeleton className="h-96" />;
+  if (error) {
+    return <Empty title="Could not load competitors." hint={(error as Error).message} />;
+  }
+  if (!data) return null;
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Competitors</h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            Competitors, suppliers and customers. We record what an article said
+            they did, with the sentence it came from.
+          </p>
+        </div>
+        {data.discoveryAvailable && (
+          <Button
+            variant="secondary"
+            onClick={() => suggest.mutate()}
+            disabled={suggest.isPending}
+          >
+            {suggest.isPending ? "Looking…" : "Suggest some for me"}
+          </Button>
+        )}
+      </header>
+
+      {/* ------------------------------------------------------ suggestions */}
+      {data.suggested.length > 0 && (
+        <Card>
+          <CardHeader
+            title="Are these your competitors?"
+            hint="Suggested from your industry and city. Nothing is watched until you say so."
+          />
+          <CardBody className="space-y-3">
+            {data.suggested.map((company) => (
+              <div
+                key={company.id}
+                className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3 last:border-b-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{company.name}</span>
+                    {company.sector && <Chip>{company.sector}</Chip>}
+                  </div>
+                  {company.suggestionNote && (
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      {company.suggestionNote}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => decide.mutate({ id: company.id, confirm: true })}
+                    disabled={decide.isPending}
+                  >
+                    Watch
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => decide.mutate({ id: company.id, confirm: false })}
+                    disabled={decide.isPending}
+                  >
+                    Not a competitor
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <p className="text-2xs leading-relaxed text-ink-subtle">
+              These are names our analysis proposed from your industry and location.
+              We have made no claim about any of them: not their size, their
+              customers, nor what they have been doing. Everything shown after you
+              confirm one comes from a published article.
+            </p>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* ------------------------------------------------------- comparison */}
+      {data.confirmed.length === 0 ? (
+        <Empty
+          title="Not watching anyone yet."
+          hint="Confirm a suggestion above, or add a competitor from your business profile."
+        />
+      ) : (
+        <Card>
+          <CardHeader
+            title="Side by side"
+            hint="Only what an article has actually said. Nothing inferred."
+          />
+          <CardBody className="overflow-x-auto p-0">
+            <table className="w-full text-sm">
+              <thead>
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <tr key={headerGroup.id} className="border-b border-line">
+                    {headerGroup.headers.map((header) => (
+                      <th
+                        key={header.id}
+                        onClick={header.column.getToggleSortingHandler()}
+                        className="cursor-pointer px-4 py-2 text-left text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle select-none hover:text-ink"
+                      >
+                        {flexRender(
+                          header.column.columnDef.header,
+                          header.getContext()
+                        )}
+                        {{ asc: " ↑", desc: " ↓" }[
+                          header.column.getIsSorted() as string
+                        ] ?? ""}
+                      </th>
+                    ))}
+                  </tr>
+                ))}
+              </thead>
+              <tbody>
+                {table.getRowModel().rows.map((row) => (
+                  <tr key={row.id} className="border-b border-line last:border-b-0">
+                    {row.getAllCells().map((cell) => (
+                      <td key={cell.id} className="px-4 py-2.5 align-top">
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="px-4 py-3 text-2xs text-ink-subtle">
+              There is no revenue, market share or pricing column because we have no
+              evidence for them. We would rather leave a column out than fill it with
+              a figure nobody published.
+            </p>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* ------------------------------------------------------ developments */}
+      {data.developments.length > 0 && (
+        <Card>
+          <CardHeader
+            title="What they have been doing"
+            hint="Each line is what an article said, with the sentence it came from."
+          />
+          <CardBody className="divide-y divide-line">
+            {data.developments.map((development) => (
+              <div key={development.id} className="py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Chip>{titleCase(development.kind)}</Chip>
+                  {development.verification === "assessed" && (
+                    <Chip tone="caution">our reading, not a quote</Chip>
+                  )}
+                  <span className="text-2xs text-ink-subtle">
+                    {fullDate(development.occurredOn)}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm">{development.headline}</p>
+                {development.evidence && (
+                  <p className="mt-1 border-l-2 border-line pl-3 text-xs italic text-ink-muted">
+                    “{development.evidence}”
+                  </p>
+                )}
+                <p className="mt-1 text-2xs text-ink-subtle">
+                  <Link
+                    href={`/feed/${development.articleId}`}
+                    className="hover:underline"
+                  >
+                    {development.sourceName ?? "source"}
+                  </Link>
+                </p>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// v9 parameterises the helper by the feature set as well as the row type, so
+// the feature list is declared once and shared with `useTable` below.
+const FEATURES = { rowSortingFeature };
+const helper = createColumnHelper<typeof FEATURES, Competitor>();
+
+function useColumns() {
+  // `helper.columns` rather than a bare array: it preserves each column's
+  // own value type through a variadic tuple instead of widening the array
+  // to a union, which v9's table generics then reject.
+  return helper.columns([
+    helper.accessor("name", {
+      header: "Company",
+      cell: (info) => (
+        <span className="font-medium">{info.getValue()}</span>
+      ),
+    }),
+    helper.accessor("relationship", {
+      header: "Relationship",
+      cell: (info) => (
+        <span className="text-ink-muted">{titleCase(info.getValue())}</span>
+      ),
+    }),
+    helper.accessor("sector", {
+      header: "Sector",
+      cell: (info) =>
+        info.getValue() ?? <span className="text-ink-subtle">Not recorded</span>,
+    }),
+    helper.accessor("mentions", {
+      header: "Mentions",
+      cell: (info) => <span className="tabular">{info.getValue()}</span>,
+    }),
+    helper.accessor("developmentCount", {
+      header: "Developments",
+      cell: (info) => <span className="tabular">{info.getValue()}</span>,
+    }),
+    helper.accessor("latest", {
+      header: "Most recent",
+      enableSorting: false,
+      cell: (info) => {
+        const latest = info.getValue();
+        if (!latest) return <span className="text-ink-subtle">Nothing reported</span>;
+        return (
+          <span>
+            {latest.headline}
+            <span className="ml-1.5 text-2xs text-ink-subtle">
+              {fullDate(latest.occurredOn)}
+            </span>
+          </span>
+        );
+      },
+    }),
+  ]);
+}

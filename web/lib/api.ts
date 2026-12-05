@@ -1,0 +1,168 @@
+/**
+ * The one place this application talks to the backend.
+ *
+ * Every call goes through `request`, which exists so that three things are
+ * true everywhere rather than in most places:
+ *
+ *   **Credentials travel.** `credentials: "same-origin"` sends the session
+ *   cookie. It is HttpOnly, so nothing here can read it, and nothing here
+ *   needs to.
+ *
+ *   **A 401 is a signed-out user, not an error to render.** The backend
+ *   answers JSON 401 rather than redirecting, precisely so this layer can
+ *   tell the difference; `ApiError.isUnauthorised` is how a caller decides
+ *   between "send them to sign in" and "show what went wrong".
+ *
+ *   **Mutations carry the CSRF token.** Fetched once from `/api/v1/me` and
+ *   cached for the session. A caller cannot forget it, because `post` adds
+ *   it rather than asking.
+ *
+ * No API key, no bearer token and nothing sensitive is ever held here. The
+ * Groq key lives in the Python process and never leaves it.
+ */
+
+import type {
+  Answer,
+  Competitor,
+  Competitors,
+  Development,
+  Feed,
+  MarketEvent,
+  Me,
+  Ok,
+  Overview,
+} from "./types";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+
+  /** The user is not signed in. Send them to sign in; do not show an error. */
+  get isUnauthorised(): boolean {
+    return this.status === 401;
+  }
+
+  /** Usually a stale CSRF token, which a reload fixes. */
+  get isForbidden(): boolean {
+    return this.status === 403;
+  }
+
+  get isNotFound(): boolean {
+    return this.status === 404;
+  }
+}
+
+/**
+ * The CSRF token for this session.
+ *
+ * Cached because it does not change within a session and fetching it before
+ * every mutation would double the request count for no benefit. Cleared on a
+ * 403 so the next attempt re-reads it rather than failing forever.
+ */
+let csrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
+async function ensureCsrfToken(): Promise<string> {
+  if (csrfToken) return csrfToken;
+  const me = await request<Me>("/api/v1/me");
+  csrfToken = me.csrfToken;
+  return csrfToken;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
+  });
+
+  if (!response.ok) {
+    if (response.status === 403) {
+      // Most likely a token from a session that has since been replaced.
+      csrfToken = null;
+    }
+    let detail = response.statusText;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+    } catch {
+      // A non-JSON error body means something upstream of the API answered --
+      // a proxy, or the Jinja app. The status is what matters.
+    }
+    throw new ApiError(response.status, detail);
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+async function post<T>(path: string, body?: unknown): Promise<T> {
+  const token = await ensureCsrfToken();
+  return request<T>(path, {
+    method: "POST",
+    headers: { "X-CSRF-Token": token },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** Query-string builder that omits empty values rather than sending `?q=`. */
+function query(params: Record<string, string | number | boolean | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "" || value === false) continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export interface FeedFilters extends Record<string, string | number | boolean | undefined | null> {
+  topic?: string;
+  urgency?: string;
+  unread?: boolean;
+  saved?: boolean;
+  q?: string;
+  offset?: number;
+  limit?: number;
+}
+
+export const api = {
+  me: () => request<Me>("/api/v1/me"),
+
+  overview: () => request<Overview>("/api/v1/overview"),
+
+  feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
+
+  event: (id: number) => request<MarketEvent>(`/api/v1/events/${id}`),
+
+  toggleSave: (id: number) => post<Ok>(`/api/v1/events/${id}/save`),
+
+  competitors: () => request<Competitors>("/api/v1/competitors"),
+
+  competitor: (id: number) => request<Competitor>(`/api/v1/competitors/${id}`),
+
+  competitorDevelopments: (id: number) =>
+    request<Development[]>(`/api/v1/competitors/${id}/developments`),
+
+  /** Answer a suggestion. Until this runs the name counts for nothing. */
+  decideCompetitor: (id: number, confirm: boolean) =>
+    post<Ok>(`/api/v1/competitors/${id}/decide?confirm=${confirm}`),
+
+  suggestCompetitors: () => post<Ok>("/api/v1/competitors/suggest"),
+
+  ask: (question: string) => post<Answer>("/api/v1/ask", { question }),
+
+  askSuggestions: () => request<string[]>("/api/v1/ask/suggestions"),
+};
