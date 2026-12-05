@@ -1,0 +1,80 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import stat, pill, empty, card %}
+
+{% block title %}Translation{% endblock %}
+{% block heading %}Translation review{% endblock %}
+{% block subheading %}Urdu to English{% endblock %}
+
+{% block content %}
+
+<div class="mb-5 rounded-lg border border-sky-200 dark:border-sky-900 bg-sky-50 dark:bg-sky-950 p-4 text-sm">
+  <p class="text-sky-900 dark:text-sky-200">
+    Urdu sources stay switched off in <code>config/sources.yaml</code> until the translations
+    below have been read by a person. This page is that review: the original beside the English
+    it produced.
+  </p>
+  <p class="mt-1 text-xs text-sky-800 dark:text-sky-300">
+    Only short extracts are stored here — enough to judge quality, not a second copy of the
+    article. The full text stays in <code>article_content</code> and is never shown to a user.
+  </p>
+</div>
+
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+  {{ stat('Attempts', summary.attempts | num, 'last ' ~ (summary.hours // 24) ~ ' days') }}
+  {{ stat('Succeeded', summary.done | num, tone='good' if summary.done else 'plain') }}
+  {{ stat('Failed', summary.failed | num, tone='bad' if summary.failed else 'plain') }}
+  {{ stat('Articles waiting', summary.articles_pending | num,
+          tone='warn' if summary.articles_pending else 'plain') }}
+</div>
+
+{% if summary.avg_latency_ms %}
+  <p class="mb-5 text-sm text-slate-500">
+    Average translation time {{ summary.avg_latency_ms | duration }}.
+  </p>
+{% endif %}
+
+{% if not rows %}
+  {{ empty('No translations recorded yet.',
+           'Urdu sources are disabled, so this stays empty until one is switched on in Sources.') }}
+{% else %}
+  <div class="space-y-4">
+    {% for row in rows %}
+      <article class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <header class="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-slate-200 dark:border-slate-800 text-sm">
+          {% if row.status.value == 'done' %}{{ pill('translated', 'good') }}
+          {% else %}{{ pill(row.status.value, 'bad') }}{% endif %}
+          <span class="text-slate-500">{{ row.from_language.value }} → {{ row.to_language.value }}</span>
+          <span class="text-slate-400">{{ row.started_at | karachi }}</span>
+          {% if row.latency_ms %}<span class="text-slate-400">{{ row.latency_ms | duration }}</span>{% endif %}
+          {% if row.article_id %}
+            <a href="/admin/articles/{{ row.article_id }}"
+               class="ml-auto text-xs text-sky-600 hover:underline">article {{ row.article_id }}</a>
+          {% endif %}
+        </header>
+
+        {% if row.error %}
+          <p class="px-4 py-2 text-sm text-rose-700 dark:text-rose-400">{{ row.error | shorten(200) }}</p>
+        {% endif %}
+
+        <div class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800">
+          <div class="p-4">
+            <p class="text-xs uppercase tracking-wide text-slate-500 mb-2">Original</p>
+            <p dir="rtl" lang="ur" class="text-base leading-relaxed">{{ row.original_snippet or '—' }}</p>
+          </div>
+          <div class="p-4">
+            <p class="text-xs uppercase tracking-wide text-slate-500 mb-2">English</p>
+            <p class="text-sm leading-relaxed">{{ row.translated_snippet or '—' }}</p>
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+
+  <p class="mt-4 text-xs text-slate-500">
+    What to look for: numbers, dates, currency amounts and institution names must survive
+    unchanged. An altered figure is worse than no translation, because it looks exactly like a
+    real one.
+  </p>
+{% endif %}
+
+{% endblock %}

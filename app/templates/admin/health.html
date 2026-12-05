@@ -1,0 +1,130 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import stat, pill, empty, card %}
+
+{% block title %}Health{% endblock %}
+{% block heading %}System health{% endblock %}
+{% block subheading %}{{ environment }} · {{ timezone }}{% endblock %}
+
+{% block content %}
+
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+  {{ stat('Database', 'up' if db_ok else 'down',
+          db_error | shorten(50) if db_error else 'Checked on page load',
+          'good' if db_ok else 'bad') }}
+  {{ stat('Worker', worker.state,
+          'last beat ' ~ (worker.last_heartbeat_at | ago),
+          'good' if worker.alive else ('warn' if worker.last_heartbeat_at else 'bad')) }}
+  {{ stat('Groq key', 'set' if groq_configured else 'missing', groq_model,
+          'good' if groq_configured else 'warn') }}
+  {{ stat('Email provider', email_provider,
+          'console: nothing is actually sent' if email_provider == 'console' else 'live',
+          'warn' if email_provider == 'console' else 'good') }}
+</div>
+
+{% if incidents %}
+  <section class="mb-5 rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900">
+    <header class="px-4 py-3 border-b border-rose-200 dark:border-rose-900">
+      <h2 class="font-medium text-rose-800 dark:text-rose-300">Open incidents</h2>
+    </header>
+    <table class="w-full text-sm">
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        {% for incident in incidents %}
+          <tr>
+            <td class="px-4 py-2">{{ pill(incident.severity.value, 'bad') }}</td>
+            <td class="px-4 py-2 font-medium">{{ incident.component }}</td>
+            <td class="px-4 py-2 text-slate-600 dark:text-slate-400">{{ incident.message | shorten(140) }}</td>
+            <td class="px-4 py-2 text-right text-slate-500 whitespace-nowrap">
+              {{ incident.opened_at | ago }}
+              {% if incident.occurrence_count > 1 %} · ×{{ incident.occurrence_count }}{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+
+<div class="grid gap-5 lg:grid-cols-2">
+
+  {% call card('Scheduled jobs', 'Every row here is a real execution recorded in job_runs.') %}
+    {% if not jobs %}
+      {{ empty('No job has run yet.',
+               'The worker writes a row each time a job finishes. If this stays empty, the worker container is not running.') }}
+    {% else %}
+      <table class="w-full text-sm">
+        <thead class="text-xs uppercase tracking-wide text-slate-500 text-left">
+          <tr>
+            <th class="pb-2">Job</th><th class="pb-2">Last started</th>
+            <th class="pb-2 text-right">Items</th>
+            <th class="pb-2 text-right">Runs 24h</th><th class="pb-2 text-right">State</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          {% for job in jobs %}
+            <tr>
+              <td class="py-2 font-medium">{{ job.job_id }}</td>
+              <td class="py-2 text-slate-500" title="{{ job.last_started_at | karachi }}">
+                {{ job.last_started_at | ago }}</td>
+              <td class="py-2 text-right tabular-nums">{{ job.items_processed | num }}</td>
+              <td class="py-2 text-right tabular-nums">
+                {{ job.runs_24h }}{% if job.failures_24h %}<span class="text-rose-600"> / {{ job.failures_24h }} failed</span>{% endif %}
+              </td>
+              <td class="py-2 text-right">
+                {% if job.state == 'ok' %}{{ pill('ok', 'good') }}
+                {% elif job.state == 'unstable' %}{{ pill('unstable', 'warn') }}
+                {% elif job.state == 'failing' %}{{ pill('failing', 'bad') }}
+                {% else %}{{ pill(job.state) }}{% endif %}
+              </td>
+            </tr>
+            {% if job.error %}
+              <tr><td colspan="5" class="pb-2 pl-4 text-xs text-rose-700 dark:text-rose-400">
+                {{ job.error | shorten(220) }}</td></tr>
+            {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  {% endcall %}
+
+  {% call card('Silent sources', 'Fetching cleanly, but nothing new in ' ~ 3 ~ ' days.') %}
+    <p class="text-xs text-slate-500 mb-3">
+      The failure no error log catches: a feed that answers 200 with the same ten articles
+      forever. It looks healthy on every other measure.
+    </p>
+    {% if not silent %}
+      {{ empty('No silent sources.', 'Every enabled source has produced something recently.') }}
+    {% else %}
+      <ul class="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+        {% for source in silent %}
+          <li class="py-2 flex items-baseline justify-between gap-3">
+            <a href="/admin/sources/{{ source.id }}" class="hover:underline">
+              <span class="text-slate-400">t{{ source.tier }}</span> {{ source.name }}
+            </a>
+            <span class="text-slate-500 whitespace-nowrap">
+              last new item {{ source.last_new_item_at | ago }}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endcall %}
+
+</div>
+
+<section class="mt-5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+  <h2 class="font-medium">Test Groq now</h2>
+  <p class="text-xs text-slate-500 mt-0.5 mb-3">
+    Makes one real round trip — a tiny JSON completion. It proves the key works, the model id
+    still exists and JSON mode is available, which are the three things that actually break.
+    The call is recorded in llm_call_log like any other.
+  </p>
+  <form method="post" action="/admin/health/test-groq">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="rounded bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-sm font-medium
+                   text-white dark:text-slate-900 hover:opacity-90">
+      Run the test
+    </button>
+  </form>
+</section>
+
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import stat, bar, empty, card %}
+
+{% block title %}Pipeline{% endblock %}
+{% block heading %}Pipeline{% endblock %}
+{% block subheading %}Last {{ hours }} hours{% endblock %}
+
+{% block content %}
+
+<div class="mb-5 flex gap-2 text-sm">
+  {% for option in [6, 24, 72, 168] %}
+    <a href="/admin/pipeline?hours={{ option }}"
+       class="rounded px-3 py-1 {% if hours == option %}bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900
+              {% else %}border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">
+      {{ option }}h
+    </a>
+  {% endfor %}
+</div>
+
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 mb-6">
+  {{ stat('Articles stored', summary.articles_total | num, summary.with_body ~ ' with body text') }}
+  {{ stat('Waiting', summary.pending | num, 'queued for Groq',
+          'warn' if summary.pending > 500 else 'plain') }}
+  {{ stat('Analysed', summary.done | num) }}
+  {{ stat('Pre-filtered', summary.skipped | num, 'no Groq call made') }}
+  {{ stat('Failed', summary.failed | num, 'gave up after 3 tries',
+          'bad' if summary.failed else 'plain') }}
+</div>
+
+<div class="grid gap-5 lg:grid-cols-2">
+
+  {% call card('The funnel', 'Summed from pipeline_event rows over the window above.') %}
+    {% set stages = summary.ordered_stages %}
+    {% if stages | map(attribute=1) | sum == 0 %}
+      {{ empty('Nothing recorded in this window.',
+               'Each collection and analysis pass writes its counts here when it finishes.') }}
+    {% else %}
+      {% set peak = stages | map(attribute=1) | max %}
+      {% for name, value in stages %}
+        {{ bar(name.replace('_', ' '), value, peak) }}
+      {% endfor %}
+      <p class="mt-3 text-xs text-slate-500">
+        Stages are shown in pipeline order, not by size, so the page reads as a funnel.
+        A stage at zero means that step recorded nothing — not that it was skipped.
+      </p>
+    {% endif %}
+  {% endcall %}
+
+  {% call card('Topics', 'Analysed articles, last 7 days.') %}
+    {% if not topics %}
+      {{ empty('Nothing analysed in the last week.') }}
+    {% else %}
+      {% set peak = topics | map(attribute=1) | max %}
+      {% for name, value in topics %}
+        {{ bar(name.replace('_', ' '), value, peak, 'emerald') }}
+      {% endfor %}
+    {% endif %}
+  {% endcall %}
+
+</div>
+
+{% call card('Recent runs', 'One row per run_id, newest first.') %}
+  {% if not runs %}
+    {{ empty('No runs recorded yet.') }}
+  {% else %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-xs uppercase tracking-wide text-slate-500 text-left">
+          <tr>
+            <th class="pb-2">When</th>
+            <th class="pb-2 text-right">Collected</th>
+            <th class="pb-2 text-right">Pre-filtered</th>
+            <th class="pb-2 text-right">Analysed</th>
+            <th class="pb-2 text-right">Relevant</th>
+            <th class="pb-2 text-right">Failed</th>
+            <th class="pb-2 text-xs font-normal normal-case">Run</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          {% for run in runs %}
+            <tr>
+              <td class="py-2 whitespace-nowrap" title="{{ run.occurred_at | karachi }}">
+                {{ run.occurred_at | ago }}</td>
+              <td class="py-2 text-right tabular-nums">{{ run.stages.get('collected', 0) | num }}</td>
+              <td class="py-2 text-right tabular-nums">{{ run.stages.get('prefiltered_out', 0) | num }}</td>
+              <td class="py-2 text-right tabular-nums">{{ run.stages.get('analysed', 0) | num }}</td>
+              <td class="py-2 text-right tabular-nums">{{ run.stages.get('relevant', 0) | num }}</td>
+              <td class="py-2 text-right tabular-nums
+                         {% if run.stages.get('analysis_failed', 0) %}text-rose-600 font-medium{% endif %}">
+                {{ run.stages.get('analysis_failed', 0) | num }}</td>
+              <td class="py-2 font-mono text-xs text-slate-400">{{ run.run_id[:8] }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endcall %}
+
+<section class="mt-5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+  <h2 class="font-medium">Analysis quality, last 7 days</h2>
+  <div class="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    {{ stat('Analysed', quality.analysed | num) }}
+    {{ stat('Relevant', quality.relevant | num) }}
+    {{ stat('Not relevant', quality.irrelevant | num) }}
+    {{ stat('With figures', quality.with_facts | num, quality.facts_total ~ ' figures kept') }}
+    {{ stat('Corrected by an admin', quality.overridden | num) }}
+    {{ stat('Override rate', pct(quality.overridden, quality.analysed)) }}
+  </div>
+  <p class="mt-3 text-xs text-slate-500">
+    "Figures kept" counts only numbers that were found in the article they came from. Anything
+    the model reported that was not in the text was discarded before it reached the database —
+    see <code>app/analysis/verify.py</code>.
+  </p>
+</section>
+
+{% endblock %}

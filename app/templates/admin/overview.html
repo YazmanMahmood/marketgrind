@@ -1,0 +1,150 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import stat, pill, bar, empty, card %}
+
+{% block title %}Overview{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block subheading %}Last 24 hours{% endblock %}
+
+{% block content %}
+
+{% if incidents %}
+  <div class="mb-5 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950 p-4">
+    <h2 class="font-medium text-rose-900 dark:text-rose-200">
+      {{ incidents | length }} open incident{{ '' if incidents | length == 1 else 's' }}
+    </h2>
+    <ul class="mt-2 space-y-1 text-sm text-rose-800 dark:text-rose-300">
+      {% for incident in incidents %}
+        <li>{{ incident.component }} — {{ incident.message | shorten(120) }}
+          <span class="text-rose-500">({{ incident.opened_at | ago }})</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+  {{ stat('Database', 'up' if db_ok else 'down', db_error | shorten(40) if db_error else 'Connection verified now',
+          'good' if db_ok else 'bad') }}
+  {{ stat('Worker', worker.state, worker.last_heartbeat_at | ago,
+          'good' if worker.alive else ('warn' if worker.last_heartbeat_at else 'bad')) }}
+  {{ stat('Sources enabled', sources.enabled, sources.total ~ ' configured',
+          'warn' if sources.silent else 'plain') }}
+  {{ stat('Groq', 'configured' if groq_configured else 'no key',
+          groq_model if groq_configured else 'Set GROQ_API_KEY in .env',
+          'good' if groq_configured else 'warn') }}
+</div>
+
+<div class="grid gap-5 lg:grid-cols-2">
+
+  {% call card('The pipeline, last 24 hours', 'Counted from pipeline_event rows written by each run.') %}
+    {% set stages = pipeline.ordered_stages %}
+    {% if stages | sum(attribute=1) == 0 %}
+      {{ empty('No pipeline activity recorded yet.',
+               'Run: python -m app.cli collect, then python -m app.cli analyse') }}
+    {% else %}
+      {% set peak = stages | map(attribute=1) | max %}
+      {% for name, value in stages %}
+        {{ bar(name.replace('_', ' '), value, peak) }}
+      {% endfor %}
+    {% endif %}
+
+    <div class="mt-4 grid grid-cols-4 gap-2 border-t border-slate-200 dark:border-slate-800 pt-3 text-center">
+      <div><div class="text-lg font-semibold tabular-nums">{{ pipeline.pending | num }}</div>
+           <div class="text-xs text-slate-500">pending</div></div>
+      <div><div class="text-lg font-semibold tabular-nums">{{ pipeline.done | num }}</div>
+           <div class="text-xs text-slate-500">analysed</div></div>
+      <div><div class="text-lg font-semibold tabular-nums">{{ pipeline.skipped | num }}</div>
+           <div class="text-xs text-slate-500">pre-filtered</div></div>
+      <div><div class="text-lg font-semibold tabular-nums">{{ pipeline.failed | num }}</div>
+           <div class="text-xs text-slate-500">failed</div></div>
+    </div>
+  {% endcall %}
+
+  {% call card('Groq, last 24 hours', 'One row per call, successful or not.') %}
+    {% if llm.calls == 0 %}
+      {{ empty('No calls to Groq yet.',
+               'Nothing has been analysed. Check the key with: python -m app.cli test-groq') }}
+    {% else %}
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {{ stat('Calls', llm.calls | num) }}
+        {{ stat('Succeeded', pct(llm.ok, llm.calls), llm.ok ~ ' of ' ~ llm.calls,
+                'good' if llm.ok == llm.calls else 'warn') }}
+        {{ stat('Rate limited', llm.rate_limited | num, 'HTTP 429',
+                'warn' if llm.rate_limited else 'plain') }}
+        {{ stat('Bad JSON', llm.invalid_json | num, 'prompt problem',
+                'warn' if llm.invalid_json else 'plain') }}
+      </div>
+      <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-sm border-t border-slate-200 dark:border-slate-800 pt-3">
+        <dt class="text-slate-500">Average latency</dt>
+        <dd class="text-right tabular-nums">{{ llm.avg_latency_ms | duration }}</dd>
+        <dt class="text-slate-500">95th percentile</dt>
+        <dd class="text-right tabular-nums">{{ llm.p95_latency_ms | duration }}</dd>
+        <dt class="text-slate-500">Tokens used</dt>
+        <dd class="text-right tabular-nums">{{ llm.total_tokens | num }}</dd>
+        <dt class="text-slate-500">Retries</dt>
+        <dd class="text-right tabular-nums">{{ llm.retries | num }}</dd>
+      </dl>
+    {% endif %}
+  {% endcall %}
+
+  {% call card('What the articles were about', 'Last 7 days, analysed articles only.') %}
+    {% if not topics %}
+      {{ empty('Nothing analysed in the last week.') }}
+    {% else %}
+      {% set peak = topics | map(attribute=1) | max %}
+      {% for name, value in topics %}
+        {{ bar(name.replace('_', ' '), value, peak, 'emerald') }}
+      {% endfor %}
+    {% endif %}
+  {% endcall %}
+
+  {% call card('Scheduled jobs', 'From job_runs. Each row is a real execution.') %}
+    {% if not jobs %}
+      {{ empty('No job has run yet.', 'Is the worker container up?') }}
+    {% else %}
+      <table class="w-full text-sm">
+        <thead class="text-xs uppercase tracking-wide text-slate-500 text-left">
+          <tr><th class="pb-2">Job</th><th class="pb-2">Last run</th>
+              <th class="pb-2 text-right">24h</th><th class="pb-2 text-right">State</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          {% for job in jobs %}
+            <tr>
+              <td class="py-2 font-medium">{{ job.job_id }}</td>
+              <td class="py-2 text-slate-500">{{ job.last_started_at | ago }}</td>
+              <td class="py-2 text-right tabular-nums">
+                {{ job.runs_24h }}{% if job.failures_24h %}<span class="text-rose-600"> ({{ job.failures_24h }} failed)</span>{% endif %}
+              </td>
+              <td class="py-2 text-right">
+                {% if job.state == 'ok' %}{{ pill('ok', 'good') }}
+                {% elif job.state == 'unstable' %}{{ pill('unstable', 'warn') }}
+                {% elif job.state == 'failing' %}{{ pill('failing', 'bad') }}
+                {% else %}{{ pill(job.state) }}{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  {% endcall %}
+
+</div>
+
+<section class="mt-5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+  <h2 class="font-medium">Analysis quality, last 7 days</h2>
+  <p class="text-xs text-slate-500 mt-0.5">
+    The override rate is how often a person corrected the model. It is the cheapest honest
+    proxy we have for accuracy — and an imperfect one, since an admin only corrects what they
+    happen to read.
+  </p>
+  <div class="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    {{ stat('Analysed', quality.analysed | num) }}
+    {{ stat('Judged relevant', quality.relevant | num) }}
+    {{ stat('Pre-filtered out', quality.prefiltered_out | num, 'no Groq call made') }}
+    {{ stat('With figures', quality.with_facts | num, quality.facts_total ~ ' figures kept') }}
+    {{ stat('Corrected', quality.overridden | num) }}
+    {{ stat('Override rate', pct(quality.overridden, quality.analysed),
+            tone='warn' if quality.override_rate and quality.override_rate > 0.1 else 'plain') }}
+  </div>
+</section>
+
+{% endblock %}

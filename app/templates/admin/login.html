@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · MarketGrind admin</title>
+  <meta name="robots" content="noindex, nofollow">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('mg-theme');
+        var dark = stored ? stored === 'dark'
+          : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (dark) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+</head>
+<body class="h-full bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+
+<div class="min-h-full flex items-center justify-center px-4">
+  <div class="w-full max-w-sm">
+    <h1 class="text-lg font-semibold mb-1">MarketGrind</h1>
+    <p class="text-sm text-slate-500 mb-6">Administration</p>
+
+    <form method="post" action="/admin/login"
+          class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+      <input type="hidden" name="next" value="{{ next }}">
+
+      {% if error %}
+        <p class="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800
+                  dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{{ error }}</p>
+      {% endif %}
+
+      <div>
+        <label for="email" class="block text-sm font-medium mb-1">Email</label>
+        <input id="email" name="email" type="email" required autofocus autocomplete="username"
+               class="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950
+                      px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+      </div>
+
+      <div>
+        <label for="password" class="block text-sm font-medium mb-1">Password</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password"
+               class="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950
+                      px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+      </div>
+
+      <button type="submit"
+              class="w-full rounded bg-slate-900 dark:bg-slate-100 px-3 py-2 text-sm font-medium
+                     text-white dark:text-slate-900 hover:opacity-90">
+        Sign in
+      </button>
+    </form>
+
+    <p class="mt-4 text-xs text-slate-500">
+      No account yet? Create one from the command line:
+      <code class="text-slate-600 dark:text-slate-400">python -m app.cli create-admin</code>
+    </p>
+  </div>
+</div>
+
+</body>
+</html>

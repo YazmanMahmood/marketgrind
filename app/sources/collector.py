@@ -47,6 +47,11 @@ log = get_logger("collector")
 
 SOURCES_FILE = Path("config/sources.yaml")
 
+#: "Is this source actually collected right now", as SQL. An admin's switch in
+#: the portal beats sources.yaml; null means follow the file. Every query that
+#: picks sources to fetch uses this, never Source.enabled on its own.
+COLLECTING = func.coalesce(Source.enabled_override, Source.enabled).is_(True)
+
 #: How many consecutive failures before a source is called "failing" rather
 #: than just unlucky. One bad night is not a broken source.
 FAILURE_THRESHOLD = 3
@@ -139,7 +144,7 @@ def sync_sources(db: Session, path: Path = SOURCES_FILE) -> tuple[int, int]:
 def due_sources(db: Session, now: dt.datetime | None = None) -> list[Source]:
     """The enabled sources whose interval has elapsed."""
     now = now or dt.datetime.now(dt.UTC)
-    candidates = db.scalars(select(Source).where(Source.enabled.is_(True))).all()
+    candidates = db.scalars(select(Source).where(COLLECTING)).all()
     due: list[Source] = []
     for source in candidates:
         if source.last_attempt_at is None:
@@ -297,7 +302,7 @@ def collect_source(
             method=source.method,
             feed_url=source.feed_url,
             page_url=source.page_url,
-            enabled=source.enabled,
+            enabled=source.collecting,
             credibility=source.credibility,
             fetch_interval_minutes=source.fetch_interval_minutes,
             timeout_seconds=source.timeout_seconds,
@@ -451,7 +456,7 @@ def silent_sources(db: Session, days: int = 3) -> list[Source]:
         db.scalars(
             select(Source)
             .where(
-                Source.enabled.is_(True),
+                COLLECTING,
                 Source.status == SourceStatus.OK,
                 func.coalesce(Source.last_new_item_at, Source.created_at) < cutoff,
             )

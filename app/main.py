@@ -1,8 +1,6 @@
 """The web application.
 
-Phase 0 gives it a health endpoint and nothing else. Routers for the user
-pages (Phase 7) and the admin portal (Phase 4) get mounted here as they are
-built.
+Mounts the admin portal (Phase 4). The user-facing pages arrive in Phase 7.
 """
 
 from __future__ import annotations
@@ -10,12 +8,14 @@ from __future__ import annotations
 import datetime as dt
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 
+from app.admin.routes import router as admin_router
 from app.config import get_settings
 from app.db import check_connection
 from app.logging import configure_logging, get_logger
+from app.web.deps import NotLoggedIn
 
 settings = get_settings()
 log = get_logger("app")
@@ -51,6 +51,29 @@ app = FastAPI(
     docs_url="/docs" if settings.environment == "development" else None,
     redoc_url=None,
 )
+
+
+@app.exception_handler(NotLoggedIn)
+async def not_logged_in(request: Request, exc: NotLoggedIn):
+    """Send anyone without an admin session to the login page.
+
+    A redirect rather than a 403: the visitor is almost always an admin whose
+    twelve-hour session has run out, and sending them somewhere useful is
+    better than telling them off.
+    """
+    target = "/admin/login"
+    if exc.next_url and exc.next_url.startswith("/admin") and exc.next_url != "/admin":
+        target = f"/admin/login?next={exc.next_url}"
+    return RedirectResponse(target, status_code=303)
+
+
+app.include_router(admin_router)
+
+
+@app.get("/", include_in_schema=False)
+def index() -> RedirectResponse:
+    """Nothing lives at the root until Phase 7 builds the public pages."""
+    return RedirectResponse("/admin", status_code=307)
 
 
 @app.get("/health", include_in_schema=False)

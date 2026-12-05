@@ -5,6 +5,8 @@
     python -m app.cli test-groq
     python -m app.cli analyse [--limit N]
     python -m app.cli review [--limit N]
+    python -m app.cli create-admin
+    python -m app.cli seed-demo [--purge]
 
 Kept on argparse rather than a CLI framework so the dependency list stays as
 the brief specified it.
@@ -250,6 +252,209 @@ def cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+# -- Phase 4: the admin portal ----------------------------------------------
+
+
+def cmd_create_admin(args: argparse.Namespace) -> int:
+    """Create or update an administrator.
+
+    The password is asked for interactively and is never taken from the
+    command line, because a command line ends up in shell history and in the
+    process list where any other user on the machine can read it.
+    """
+    import getpass
+
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models.user import User
+    from app.web.security import hash_password
+
+    email = (args.email or input("Email: ")).strip().lower()
+    if "@" not in email:
+        print("That does not look like an email address.")
+        return 1
+
+    with session_scope() as db:
+        user = db.scalars(select(User).where(User.email == email)).first()
+        existing = user is not None
+
+        if existing:
+            print(f"{email} already exists. This resets the password and grants admin.")
+
+        password = getpass.getpass("Password: ")
+        if len(password) < 12:
+            print("Too short. Use at least 12 characters.")
+            return 1
+        if password != getpass.getpass("Password again: "):
+            print("Those did not match.")
+            return 1
+
+        if user is None:
+            user = User(
+                email=email,
+                full_name=args.name or email.split("@")[0],
+                password_hash=hash_password(password),
+            )
+            db.add(user)
+        else:
+            user.password_hash = hash_password(password)
+
+        user.is_admin = True
+        user.is_active = True
+
+    print(f"{'Updated' if existing else 'Created'} administrator {email}.")
+    print("Sign in at /admin/login")
+    return 0
+
+
+#: Demo rows live on the reserved .invalid top-level domain, which can never
+#: resolve. That makes them impossible to confuse with anything collected.
+DEMO_MARKER = "demo.marketgrind.invalid"
+
+
+def cmd_seed_demo(args: argparse.Namespace) -> int:
+    """Write obviously fake data, for looking at the UI.
+
+    EVERYTHING this writes is fake. It exists so that the admin pages can be
+    seen with something in them before real collection has run. No article
+    here is a real Pakistani article and no figure in it is a real figure.
+
+    `--purge` removes it all again.
+    """
+    import datetime as dt
+    import random
+
+    from sqlalchemy import delete, select
+
+    from app.db import session_scope
+    from app.models.content import Article, ArticleContent, ExtractedFact
+    from app.models.enums import (
+        AnalysisStatus,
+        Category,
+        EventType,
+        Language,
+        Sentiment,
+        SourceMethod,
+        SourceStatus,
+        Topic,
+        TranslationStatus,
+        Urgency,
+    )
+    from app.models.source import Source
+    from app.sources.normalize import title_key, url_hash
+
+    with session_scope() as db:
+        ids = list(db.scalars(select(Article.id).where(Article.url.like(f"%{DEMO_MARKER}%"))))
+        if ids:
+            db.execute(delete(ExtractedFact).where(ExtractedFact.article_id.in_(ids)))
+            db.execute(delete(ArticleContent).where(ArticleContent.article_id.in_(ids)))
+            db.execute(delete(Article).where(Article.id.in_(ids)))
+        if args.purge:
+            print(f"Removed {len(ids)} demo articles.")
+            return 0
+
+        source = db.scalars(select(Source).where(Source.slug == "demo-source")).first()
+        if source is None:
+            source = Source(
+                slug="demo-source",
+                name="DEMO SOURCE (not real)",
+                domain=DEMO_MARKER,
+                tier="2",
+                tier_rank=20,
+                category=Category.ECONOMY,
+                language=Language.ENGLISH,
+                method=SourceMethod.RSS,
+                feed_url=f"https://{DEMO_MARKER}/feed",
+                enabled=False,
+                credibility=1,
+                status=SourceStatus.UNKNOWN,
+                notes="Demo data only. Written by: python -m app.cli seed-demo",
+            )
+            db.add(source)
+            db.flush()
+
+        samples = [
+            ("DEMO: Petrol price raised by Rs2 per litre", Topic.FUEL, Urgency.HIGH,
+             EventType.PRICE_CHANGE, Sentiment.NEGATIVE, True,
+             "A fictional fuel price change, here to show how a high-urgency alert looks.",
+             ("petrol", "up", 2, "PKR_per_litre", 251.5, 253.5)),
+            ("DEMO: State Bank holds the policy rate at 11pc", Topic.INTEREST_RATE_SBP,
+             Urgency.MEDIUM, EventType.RATE_DECISION, Sentiment.NEUTRAL, True,
+             "A fictional monetary policy decision. No figure here is real.", None),
+            ("DEMO: Cement prices up Rs30 a bag in Punjab", Topic.COMMODITY_PRICES,
+             Urgency.HIGH, EventType.PRICE_CHANGE, Sentiment.NEGATIVE, True,
+             "A fictional commodity move, for the construction industry.",
+             ("cement", "up", 30, "PKR_per_bag", None, None)),
+            ("DEMO: Protest closes the M-2 near Sheikhupura", Topic.ROAD_CLOSURE_PROTEST,
+             Urgency.HIGH, EventType.PROTEST_CLOSURE, Sentiment.NEGATIVE, True,
+             "A fictional road closure, to show a local disruption alert.", None),
+            ("DEMO: Rupee closes at 310.50 against the dollar", Topic.EXCHANGE_RATE,
+             Urgency.MEDIUM, EventType.PRICE_CHANGE, Sentiment.NEUTRAL, True,
+             "A fictional exchange rate close.",
+             ("usd_pkr", "up", None, "PKR_per_USD", None, 310.5)),
+            ("DEMO: A story judged not relevant", Topic.OTHER, Urgency.LOW,
+             EventType.OTHER, Sentiment.NEUTRAL, False,
+             "Here to show what an article marked not relevant looks like.", None),
+        ]
+
+        now = dt.datetime.now(dt.UTC)
+        created = 0
+        for index, sample in enumerate(samples):
+            title, topic, urgency, event, sentiment, relevant, summary, fact = sample
+            url = f"https://{DEMO_MARKER}/article/{index + 1}"
+            published = now - dt.timedelta(hours=random.randint(1, 60))
+            article = Article(
+                source_id=source.id,
+                url=url,
+                url_canonical=url,
+                url_hash=url_hash(url),
+                title=title,
+                title_key=title_key(title),
+                published_at=published,
+                fetched_at=published + dt.timedelta(minutes=5),
+                original_language=Language.ENGLISH,
+                translation_status=TranslationStatus.NOT_NEEDED,
+                analysis_status=AnalysisStatus.DONE,
+                analysed_at=published + dt.timedelta(minutes=8),
+                relevant=relevant,
+                pakistan_relevant=True,
+                topic=topic,
+                category=Category.ECONOMY,
+                event_type=event,
+                urgency=urgency,
+                sentiment=sentiment,
+                summary=summary,
+            )
+            db.add(article)
+            db.flush()
+            created += 1
+
+            if fact:
+                commodity, direction, magnitude, unit, previous, new = fact
+                db.add(
+                    ExtractedFact(
+                        article_id=article.id,
+                        commodity=commodity,
+                        direction=direction,
+                        magnitude=magnitude,
+                        unit=unit,
+                        previous_value=previous,
+                        new_value=new,
+                        evidence="DEMO DATA. This sentence is not from any real article.",
+                    )
+                )
+
+    print("=" * 70)
+    print("DEMO DATA WRITTEN. None of it is real.")
+    print("=" * 70)
+    print(f"{created} fake articles, on the reserved domain {DEMO_MARKER},")
+    print("which cannot resolve, so they can never be mistaken for collected data.")
+    print()
+    print("Remove it again with: python -m app.cli seed-demo --purge")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows consoles default to cp1252, which cannot encode Urdu, Arabic or
     # even a typographic dash. Without this, printing a headline from Jang or
@@ -298,6 +503,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     review.add_argument("--limit", type=int, default=15, help="how many to print")
     review.set_defaults(func=cmd_review)
+
+    create_admin = sub.add_parser("create-admin", help="create or update an administrator")
+    create_admin.add_argument("--email", help="skip the prompt for the address")
+    create_admin.add_argument("--name", help="full name")
+    create_admin.set_defaults(func=cmd_create_admin)
+
+    seed = sub.add_parser(
+        "seed-demo",
+        help="write obviously fake data, to see the UI before real collection has run",
+    )
+    seed.add_argument("--purge", action="store_true", help="remove the demo data instead")
+    seed.set_defaults(func=cmd_seed_demo)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -1,0 +1,120 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import stat, pill, bar, empty, card %}
+
+{% block title %}Groq{% endblock %}
+{% block heading %}Groq usage and quality{% endblock %}
+{% block subheading %}{{ groq_model }} · last {{ hours }} hours{% endblock %}
+
+{% block content %}
+
+<div class="mb-5 flex gap-2 text-sm">
+  {% for option in [1, 24, 72, 168] %}
+    <a href="/admin/llm?hours={{ option }}"
+       class="rounded px-3 py-1 {% if hours == option %}bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900
+              {% else %}border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">
+      {{ option }}h
+    </a>
+  {% endfor %}
+</div>
+
+{% if summary.calls == 0 %}
+  {{ empty('No calls to Groq in this window.',
+           'Check the key and the model id with: python -m app.cli test-groq') }}
+{% else %}
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+    {{ stat('Calls', summary.calls | num, summary.retries ~ ' retries') }}
+    {{ stat('Succeeded', pct(summary.ok, summary.calls),
+            summary.ok ~ ' of ' ~ summary.calls,
+            'good' if summary.ok == summary.calls else ('warn' if summary.ok else 'bad')) }}
+    {{ stat('Rate limited', summary.rate_limited | num, 'HTTP 429 — slow down, not broken',
+            'warn' if summary.rate_limited else 'plain') }}
+    {{ stat('Unparsable replies', summary.invalid_json | num, 'the prompt needs work',
+            'warn' if summary.invalid_json else 'plain') }}
+  </div>
+
+  <div class="grid gap-5 lg:grid-cols-2 mb-5">
+
+    {% call card('Latency', 'Successful calls only.') %}
+      <div class="grid grid-cols-2 gap-3">
+        {{ stat('Average', summary.avg_latency_ms | duration) }}
+        {{ stat('95th percentile', summary.p95_latency_ms | duration,
+                'what the slow tail feels like') }}
+      </div>
+      <p class="mt-3 text-xs text-slate-500">
+        An average hides the tail, which is what actually holds up an analysis pass — so both
+        are shown.
+      </p>
+    {% endcall %}
+
+    {% call card('Tokens and purpose', 'Where the quota is going.') %}
+      {{ stat('Tokens used', summary.total_tokens | num) }}
+      <div class="mt-3">
+        {% set peak = summary.by_purpose.values() | max %}
+        {% for purpose, count in summary.by_purpose.items() %}
+          {{ bar(purpose, count, peak, 'violet') }}
+        {% endfor %}
+      </div>
+      {% if summary.by_model | length > 1 %}
+        <p class="mt-3 text-xs text-amber-600 dark:text-amber-400">
+          More than one model id appears in this window:
+          {{ summary.by_model.keys() | join(', ') }}. That usually means GROQ_MODEL was changed
+          part-way through.
+        </p>
+      {% endif %}
+    {% endcall %}
+
+  </div>
+
+  {% if by_hour %}
+    {% call card('Calls per hour', 'Bucketed by the database from real rows.') %}
+      {% set peak = by_hour | map(attribute=1) | max %}
+      {% for when, count in by_hour %}
+        {{ bar(when | karachi('%d %b %H:00'), count, peak, 'sky') }}
+      {% endfor %}
+    {% endcall %}
+  {% endif %}
+
+{% endif %}
+
+<div class="mt-5">
+{% call card('Recent failures', 'What the model actually said, so the prompt can be fixed.') %}
+  {% if not failures %}
+    {{ empty('No failed calls recorded.', 'Either nothing has run, or nothing has gone wrong.') }}
+  {% else %}
+    <div class="space-y-3">
+      {% for call in failures %}
+        <details class="rounded border border-slate-200 dark:border-slate-800">
+          <summary class="cursor-pointer px-3 py-2 text-sm flex items-center gap-2 flex-wrap">
+            <span class="text-slate-500 whitespace-nowrap">{{ call.started_at | karachi }}</span>
+            {{ pill(call.purpose.value, 'info') }}
+            {% if call.rate_limited %}{{ pill('429 rate limited', 'warn') }}{% endif %}
+            {% if call.invalid_json %}{{ pill('bad JSON', 'warn') }}{% endif %}
+            {% if call.http_status and not call.rate_limited %}{{ pill('HTTP ' ~ call.http_status, 'bad') }}{% endif %}
+            {% if call.retry_count %}<span class="text-xs text-slate-500">{{ call.retry_count }} retries</span>{% endif %}
+            {% if call.article_id %}
+              <a href="/admin/articles/{{ call.article_id }}"
+                 class="text-xs text-sky-600 hover:underline">article {{ call.article_id }}</a>
+            {% endif %}
+            <span class="text-slate-600 dark:text-slate-400 truncate">{{ call.error | shorten(90) }}</span>
+          </summary>
+          <div class="border-t border-slate-200 dark:border-slate-800 px-3 py-2">
+            <p class="text-xs text-slate-500 mb-1">Error</p>
+            <p class="text-sm font-mono break-words">{{ call.error or '—' }}</p>
+            {% if call.raw_response %}
+              <p class="text-xs text-slate-500 mt-3 mb-1">The model's reply, verbatim</p>
+              <pre class="text-xs bg-slate-50 dark:bg-slate-950 rounded p-2 overflow-x-auto whitespace-pre-wrap">{{ call.raw_response }}</pre>
+            {% endif %}
+          </div>
+        </details>
+      {% endfor %}
+    </div>
+    <p class="mt-3 text-xs text-slate-500">
+      The raw reply is kept only for failed calls. A successful one has already been parsed
+      into columns, and storing it again would be a great deal of disk for no purpose.
+    </p>
+  {% endif %}
+{% endcall %}
+</div>
+
+{% endblock %}

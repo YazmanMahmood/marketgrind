@@ -1,0 +1,68 @@
+{#
+  Small pieces reused across the admin pages.
+
+  `stat` and `bar` exist so that no page writes its own markup for a number or
+  a chart. The charts are plain divs with a width -- real values, no charting
+  library, no data copied into JavaScript.
+#}
+
+{% macro stat(label, value, hint=None, tone='plain') -%}
+  {% set tones = {
+    'plain':  'border-slate-200 dark:border-slate-800',
+    'good':   'border-emerald-300 dark:border-emerald-800',
+    'warn':   'border-amber-300 dark:border-amber-800',
+    'bad':    'border-rose-300 dark:border-rose-800',
+  } %}
+  <div class="rounded-lg border {{ tones[tone] }} bg-white dark:bg-slate-900 px-4 py-3">
+    <div class="text-xs uppercase tracking-wide text-slate-500">{{ label }}</div>
+    <div class="mt-1 text-2xl font-semibold tabular-nums">{{ value }}</div>
+    {% if hint %}<div class="mt-0.5 text-xs text-slate-500">{{ hint }}</div>{% endif %}
+  </div>
+{%- endmacro %}
+
+
+{% macro pill(text, tone='plain') -%}
+  {% set tones = {
+    'plain': 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    'good':  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+    'warn':  'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+    'bad':   'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300',
+    'info':  'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300',
+  } %}
+  <span class="inline-block rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap {{ tones.get(tone, tones['plain']) }}">{{ text }}</span>
+{%- endmacro %}
+
+
+{% macro bar(label, value, maximum, tone='sky') -%}
+  {# A bar chart row. The width is computed from the real value; when the
+     maximum is zero the bar is simply absent rather than full. #}
+  <div class="grid grid-cols-[11rem_1fr_4rem] items-center gap-3 py-1 text-sm">
+    <div class="truncate text-slate-600 dark:text-slate-400" title="{{ label }}">{{ label }}</div>
+    <div class="h-4 rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
+      {% if maximum and value %}
+        <div class="h-full bg-{{ tone }}-500 dark:bg-{{ tone }}-600"
+             style="width: {{ (value / maximum * 100) | round(1) }}%"></div>
+      {% endif %}
+    </div>
+    <div class="text-right tabular-nums font-medium">{{ value | num }}</div>
+  </div>
+{%- endmacro %}
+
+
+{% macro empty(message, hint=None) -%}
+  <div class="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-6 py-10 text-center">
+    <p class="text-sm text-slate-500">{{ message }}</p>
+    {% if hint %}<p class="mt-1 text-xs text-slate-400">{{ hint }}</p>{% endif %}
+  </div>
+{%- endmacro %}
+
+
+{% macro card(title, subtitle=None) -%}
+  <section class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+    <header class="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+      <h2 class="font-medium">{{ title }}</h2>
+      {% if subtitle %}<p class="text-xs text-slate-500 mt-0.5">{{ subtitle }}</p>{% endif %}
+    </header>
+    <div class="p-4">{{ caller() }}</div>
+  </section>
+{%- endmacro %}

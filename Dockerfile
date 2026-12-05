@@ -57,6 +57,10 @@ WORKDIR /srv/marketgrind
 COPY --chown=marketgrind:marketgrind alembic.ini pyproject.toml ./
 COPY --chown=marketgrind:marketgrind alembic ./alembic
 COPY --chown=marketgrind:marketgrind app ./app
+# The source list. The collector reads config/sources.yaml at runtime, so
+# without this the worker starts, finds no sources, and collects nothing --
+# with no error, because an empty list is not an error.
+COPY --chown=marketgrind:marketgrind config ./config
 
 USER marketgrind
 

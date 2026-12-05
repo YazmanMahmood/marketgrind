@@ -1,0 +1,143 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import pill, empty %}
+
+{% block title %}Articles{% endblock %}
+{% block heading %}Articles{% endblock %}
+{% block subheading %}
+  {% if total %}showing {{ articles | length }} of {{ total | num }}{% endif %}
+{% endblock %}
+
+{% block content %}
+
+<form method="get" action="/admin/articles"
+      class="mb-5 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 dark:border-slate-800
+             bg-white dark:bg-slate-900 p-4">
+  <div>
+    <label class="block text-xs text-slate-500 mb-1" for="q">Headline contains</label>
+    <input id="q" name="q" value="{{ filters.q }}" placeholder="petrol"
+           class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950
+                  px-2 py-1.5 text-sm w-48">
+  </div>
+  <div>
+    <label class="block text-xs text-slate-500 mb-1" for="status">Status</label>
+    <select id="status" name="status"
+            class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 text-sm">
+      <option value="">any</option>
+      {% for status in statuses %}
+        <option value="{{ status.value }}" {% if filters.status == status.value %}selected{% endif %}>
+          {{ status.value }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-xs text-slate-500 mb-1" for="topic">Topic</label>
+    <select id="topic" name="topic"
+            class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 text-sm">
+      <option value="">any</option>
+      {% for topic in topics %}
+        <option value="{{ topic.value }}" {% if filters.topic == topic.value %}selected{% endif %}>
+          {{ topic.value.replace('_', ' ') }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-xs text-slate-500 mb-1" for="relevant">Relevant</label>
+    <select id="relevant" name="relevant"
+            class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1.5 text-sm">
+      <option value="">any</option>
+      <option value="yes" {% if filters.relevant == 'yes' %}selected{% endif %}>yes</option>
+      <option value="no" {% if filters.relevant == 'no' %}selected{% endif %}>no</option>
+    </select>
+  </div>
+  <button class="rounded bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-sm font-medium
+                 text-white dark:text-slate-900">Filter</button>
+  <a href="/admin/articles" class="text-sm text-slate-500 hover:underline">Clear</a>
+</form>
+
+{% if not articles %}
+  {{ empty('No articles match.',
+           'If the database is empty: python -m app.cli collect') }}
+{% else %}
+  <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+    <table class="w-full text-sm">
+      <thead class="text-xs uppercase tracking-wide text-slate-500 text-left
+                    border-b border-slate-200 dark:border-slate-800">
+        <tr>
+          <th class="px-3 py-2">Headline</th>
+          <th class="px-3 py-2">Source</th>
+          <th class="px-3 py-2">Status</th>
+          <th class="px-3 py-2">Topic</th>
+          <th class="px-3 py-2">Urgency</th>
+          <th class="px-3 py-2">Fetched</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+        {% for article in articles %}
+          <tr>
+            <td class="px-3 py-2 max-w-xl">
+              <a href="/admin/articles/{{ article.id }}" class="font-medium hover:underline">
+                {{ article.display_title | shorten(110) }}</a>
+              {% if article.overridden_by_admin %}{{ pill('corrected', 'info') }}{% endif %}
+              {% if article.prefilter_reason %}
+                <div class="text-xs text-slate-500 mt-0.5">dropped: {{ article.prefilter_reason }}</div>
+              {% elif article.summary %}
+                <div class="text-xs text-slate-500 mt-0.5">{{ article.summary | shorten(130) }}</div>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap text-slate-600 dark:text-slate-400">
+              {{ article.source.name if article.source else '—' }}
+              <div class="text-xs text-slate-400">{{ article.original_language.value }}</div>
+            </td>
+            <td class="px-3 py-2">
+              {% set status = article.analysis_status.value %}
+              {% if status == 'done' %}{{ pill('analysed', 'good') }}
+              {% elif status == 'pending' %}{{ pill('pending') }}
+              {% elif status == 'skipped' %}{{ pill('pre-filtered', 'info') }}
+              {% else %}{{ pill(status, 'bad') }}{% endif %}
+              {% if article.effective_relevant is not none %}
+                <div class="mt-1">
+                  {% if article.effective_relevant %}{{ pill('relevant', 'good') }}
+                  {% else %}{{ pill('not relevant') }}{% endif %}
+                </div>
+              {% endif %}
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              {{ article.effective_topic.value.replace('_', ' ') if article.effective_topic else '—' }}
+            </td>
+            <td class="px-3 py-2">
+              {% if article.effective_urgency %}
+                {% set urgency = article.effective_urgency.value %}
+                {{ pill(urgency, 'bad' if urgency == 'high' else ('warn' if urgency == 'medium' else 'plain')) }}
+              {% else %}—{% endif %}
+            </td>
+            <td class="px-3 py-2 text-slate-500 whitespace-nowrap"
+                title="{{ article.fetched_at | karachi }}">{{ article.fetched_at | ago }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% set query = [] %}
+  {% for key, value in filters.items() %}{% if value %}{% set _ = query.append(key ~ '=' ~ value) %}{% endif %}{% endfor %}
+  {% set base = '/admin/articles?' ~ (query | join('&')) ~ ('&' if query else '') %}
+
+  <div class="mt-4 flex items-center justify-between text-sm">
+    {% if offset > 0 %}
+      <a href="{{ base }}offset={{ [offset - page_size, 0] | max }}"
+         class="rounded border border-slate-300 dark:border-slate-700 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+        ← Newer</a>
+    {% else %}<span></span>{% endif %}
+
+    <span class="text-slate-500">
+      {{ offset + 1 }}–{{ offset + (articles | length) }} of {{ total | num }}</span>
+
+    {% if offset + page_size < total %}
+      <a href="{{ base }}offset={{ offset + page_size }}"
+         class="rounded border border-slate-300 dark:border-slate-700 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">
+        Older →</a>
+    {% else %}<span></span>{% endif %}
+  </div>
+{% endif %}
+
+{% endblock %}

@@ -43,6 +43,12 @@ class Source(TimestampMixin, Base):
     # Where to start when scraping HTML rather than reading a feed.
     page_url: Mapped[str | None] = mapped_column(Text)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # An admin's decision, which beats the file. Null means "follow
+    # sources.yaml". Kept separate because sync_sources overwrites every
+    # configuration field from the file on every run -- without this column,
+    # switching a misbehaving publisher off in the portal would last until the
+    # worker's next collection pass, fifteen minutes later, and no longer.
+    enabled_override: Mapped[bool | None] = mapped_column(Boolean)
     # How credible this source is, 0-100. Feeds urgency scoring and decides
     # which member of a story cluster is shown first.
     credibility: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
@@ -75,6 +81,21 @@ class Source(TimestampMixin, Base):
     fetch_logs: Mapped[list["SourceFetchLog"]] = relationship(
         back_populates="source", cascade="all, delete-orphan"
     )
+
+    @property
+    def collecting(self) -> bool:
+        """Whether this source is actually collected right now.
+
+        The admin's switch wins over the file. Use `collecting` everywhere
+        that asks "should we fetch this"; `enabled` on its own answers a
+        different and less useful question.
+        """
+        return self.enabled if self.enabled_override is None else self.enabled_override
+
+    @property
+    def enabled_by_admin(self) -> bool:
+        """Whether an admin has overridden the file for this source."""
+        return self.enabled_override is not None
 
     def __repr__(self) -> str:
         return f"<Source {self.slug} tier={self.tier} {self.status}>"
