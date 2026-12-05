@@ -1,0 +1,39 @@
+{% extends "email/_shell.html" %}
+{% from "email/_item.html" import item %}
+
+{% block preheader %}{{ article.effective_summary | default('Something that affects your costs has just happened.', true) }}{% endblock %}
+
+{% block content %}
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+         style="margin-bottom:18px; background-color:{{ colours['danger-subtle'] }}; border-radius:8px;">
+    <tr>
+      <td style="padding:12px 16px; font-family:Arial,Helvetica,sans-serif; font-size:13px;
+                 line-height:19px; color:{{ colours['danger-text'] }};">
+        <strong>This one could not wait for your daily digest.</strong><br>
+        It takes effect within days, or has already taken effect.
+      </td>
+    </tr>
+  </table>
+
+  {{ item(match, article, colours, tone_colours, explain, tone_for_urgency, base_url) }}
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;">
+    <tr>
+      <td align="center">
+        <a href="{{ base_url }}/alerts/{{ article.id }}"
+           style="display:inline-block; padding:12px 24px; border-radius:8px;
+                  background-color:{{ colours['brand'] }}; color:#ffffff;
+                  font-family:Arial,Helvetica,sans-serif; font-size:14px; font-weight:bold;
+                  text-decoration:none;">See what this means for you</a>
+      </td>
+    </tr>
+  </table>
+
+  <p style="margin:16px 0 0 0; font-family:Arial,Helvetica,sans-serif; font-size:11px;
+            line-height:17px; color:{{ colours['text-subtle'] }}; text-align:center;">
+    Getting too many of these? You can turn immediate alerts off and keep the daily digest —
+    <a href="{{ preferences }}" style="color:{{ colours['text-subtle'] }};">change that here</a>.
+  </p>
+
+{% endblock %}

@@ -47,6 +47,14 @@ ANALYSE_INTERVAL_MINUTES = 5
 # limit on throughput.
 ANALYSE_BATCH_SIZE = 20
 
+# Matching is cheap -- no network, no model -- so it runs often enough that a
+# high-urgency article is rarely more than a few minutes from being emailed.
+MATCH_INTERVAL_MINUTES = 5
+
+# How often high-urgency matches are emailed. Separate from matching so that
+# a slow mail provider cannot hold up the matching pass.
+IMMEDIATE_INTERVAL_MINUTES = 10
+
 
 def heartbeat() -> None:
     HEARTBEAT_FILE.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
@@ -149,6 +157,92 @@ def analyse() -> None:
             pass
 
 
+def _job(job_id: str, work) -> None:
+    """Run one scheduled job, record it, and never let it escape.
+
+    Every job in this file goes through here. An exception reaching APScheduler
+    would leave the worker alive and apparently healthy while quietly doing
+    nothing, which is the failure that takes longest to notice.
+    """
+    from app.db import session_scope
+    from app.models.monitoring import JobRun
+
+    started = dt.datetime.now(dt.UTC)
+    try:
+        with session_scope() as db:
+            processed = work(db)
+        with session_scope() as db:
+            db.add(
+                JobRun(
+                    job_id=job_id,
+                    started_at=started,
+                    finished_at=dt.datetime.now(dt.UTC),
+                    ok=True,
+                    items_processed=processed or 0,
+                )
+            )
+    except Exception as exc:
+        log.error(
+            f"{job_id} job failed",
+            extra={"detail": f"{type(exc).__name__}: {exc}"[:300]},
+        )
+        try:
+            with session_scope() as db:
+                db.add(
+                    JobRun(
+                        job_id=job_id,
+                        started_at=started,
+                        finished_at=dt.datetime.now(dt.UTC),
+                        ok=False,
+                        error=f"{type(exc).__name__}: {exc}"[:1000],
+                    )
+                )
+        except Exception:
+            pass
+
+
+def match_articles() -> None:
+    """Work out which users each newly analysed article concerns."""
+    from app.alerts.matching import run_matching
+
+    _job("match", lambda db: run_matching(db).matches_created)
+
+
+def send_immediate() -> None:
+    """Email high-urgency matches at once.
+
+    A missing or misconfigured email provider is logged as a warning rather
+    than a job failure: it is a deployment that was not finished, it will not
+    fix itself by the next run, and an error every ten minutes would bury the
+    real failures.
+    """
+    from app.email import EmailError
+
+    try:
+        from app.alerts.send import run_immediate_alerts
+
+        _job("send_immediate", lambda db: run_immediate_alerts(db).sent)
+    except EmailError as exc:
+        log.warning("immediate alerts skipped", extra={"detail": str(exc)[:200]})
+
+
+def send_digests() -> None:
+    """Send the daily digest to whoever asked for this hour.
+
+    Runs every hour on the hour, and each run picks the users whose chosen
+    hour it is -- rather than one job per hour, which would be twenty-four
+    almost identical schedule entries.
+    """
+    from app.email import EmailError
+
+    try:
+        from app.alerts.send import run_digests
+
+        _job("send_digest", lambda db: run_digests(db).sent)
+    except EmailError as exc:
+        log.warning("digest run skipped", extra={"detail": str(exc)[:200]})
+
+
 def build_scheduler() -> BlockingScheduler:
     scheduler = BlockingScheduler(timezone=settings.tz)
     scheduler.add_job(
@@ -190,7 +284,39 @@ def build_scheduler() -> BlockingScheduler:
         # After the first collection, so there is something to analyse.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=3),
     )
-    # Phase 6 adds: send_daily_digest. Phase 9 adds: detect_incidents.
+    scheduler.add_job(
+        match_articles,
+        trigger="interval",
+        minutes=MATCH_INTERVAL_MINUTES,
+        id="match",
+        name="Match articles to users",
+        coalesce=True,
+        max_instances=1,
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=4),
+    )
+    scheduler.add_job(
+        send_immediate,
+        trigger="interval",
+        minutes=IMMEDIATE_INTERVAL_MINUTES,
+        id="send_immediate",
+        name="Send high-urgency alerts",
+        coalesce=True,
+        max_instances=1,
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=6),
+    )
+    scheduler.add_job(
+        send_digests,
+        trigger="cron",
+        minute=0,
+        id="send_digest",
+        name="Send daily digests",
+        coalesce=True,
+        max_instances=1,
+        # Someone who asked for 8 am and whose digest was built at 8:59 has
+        # still had it that morning. An hour late is not worth sending twice.
+        misfire_grace_time=1800,
+    )
+    # Phase 9 adds: detect_incidents.
     return scheduler
 
 

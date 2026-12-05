@@ -139,6 +139,13 @@ class Article(TimestampMixin, Base):
     # so an over-eager filter is visible rather than silent.
     prefilter_reason: Mapped[str | None] = mapped_column(String(120))
 
+    # When matching last looked at this article. Set even when it matched
+    # nobody -- "nobody wanted this" is a conclusion worth keeping, not one
+    # to recompute every five minutes.
+    match_attempted_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+
     pakistan_relevant: Mapped[bool | None] = mapped_column(Boolean, index=True)
     relevant: Mapped[bool | None] = mapped_column(Boolean, index=True)
     topic: Mapped[Topic | None] = mapped_column(vocab(Topic, "article_topic"), index=True)

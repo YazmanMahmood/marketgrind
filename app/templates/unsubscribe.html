@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import notice %}
+
+{% block title %}{{ heading }} · MarketGrind{% endblock %}
+{% block container_class %}container--narrow{% endblock %}
+
+{% block head_meta %}
+  {# A machine that fetched this link should not index it either. #}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="stack">
+
+  <h1>{{ heading }}</h1>
+  <p class="muted">{{ message }}</p>
+
+  {% if email %}
+    <p class="small subtle">{{ email }}</p>
+  {% endif %}
+
+  {% if state == 'confirm' %}
+    <form method="post" action="/unsubscribe" class="stack stack--tight">
+      <input type="hidden" name="t" value="{{ token }}">
+      <button class="btn btn--primary" type="submit">Yes, stop the emails</button>
+      <a class="btn btn--ghost" href="/">No, keep them coming</a>
+    </form>
+  {% elif state == 'done' %}
+    {{ notice('If this was a mistake, sign in and turn email back on in settings.', 'info') }}
+  {% elif state == 'preferences' %}
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  {% else %}
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  {% endif %}
+
+</div>
+{% endblock %}

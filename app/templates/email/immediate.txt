@@ -1,0 +1,32 @@
+{#- The plain-text immediate alert. -#}
+THIS ONE COULD NOT WAIT FOR YOUR DAILY DIGEST
+{{ '=' * 60 }}
+It takes effect within days, or has already taken effect.
+
+{{ article.display_title }}
+
+{{ article.source.name if article.source else '' }}{% if article.effective_topic %} | {{ article.effective_topic.value.replace('_', ' ') }}{% endif %}{% if article.effective_urgency %} | {{ article.effective_urgency.value }} urgency{% endif %}
+
+{% if article.effective_summary -%}
+{{ article.effective_summary }}
+{%- endif %}
+{% if article.facts %}
+WHAT CHANGED
+{% for fact in article.facts[:5] %}
+  * {{ (fact.commodity or 'figure').replace('_', ' ') }}{% if fact.direction %} {{ fact.direction.value }}{% endif %}{% if fact.magnitude is not none %} {{ fact.magnitude }} {{ (fact.unit or '').replace('_', ' ') }}{% endif %}{% if fact.previous_value is not none and fact.new_value is not none %} ({{ fact.previous_value }} -> {{ fact.new_value }}){% endif %}
+{%- if fact.evidence %}
+    "{{ fact.evidence }}"
+{%- endif %}
+{% endfor %}
+{%- endif %}
+
+Sent because {{ explain(match) }}
+
+See what this means for you: {{ base_url }}/alerts/{{ article.id }}
+Read it at the source:       {{ article.url }}
+
+{{ '-' * 60 }}
+Getting too many of these? You can turn immediate alerts off and keep the
+daily digest: {{ preferences }}
+
+Stop all emails: {{ unsubscribe }}

@@ -64,6 +64,10 @@ class Settings(BaseSettings):
 
     # -- Ports --------------------------------------------------------------
     app_port: int = 8000
+    # Where links in emails point. An email is read outside the application,
+    # so it cannot work this out from the request -- there is no request.
+    # Left empty in development, where it falls back to localhost.
+    app_base_url: str = ""
 
     @field_validator("timezone")
     @classmethod

@@ -7,6 +7,10 @@
     python -m app.cli review [--limit N]
     python -m app.cli create-admin
     python -m app.cli seed-demo [--purge]
+    python -m app.cli match
+    python -m app.cli send [--kind digest|immediate|both]
+    python -m app.cli test-email you@example.pk
+    python -m app.cli preview-email
 
 Kept on argparse rather than a CLI framework so the dependency list stays as
 the brief specified it.
@@ -455,6 +459,162 @@ def cmd_seed_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+# -- Phase 6: matching and alerts -------------------------------------------
+
+
+def cmd_match(args: argparse.Namespace) -> int:
+    """Match analysed articles to users."""
+    from app.alerts.matching import run_matching
+    from app.db import session_scope
+
+    with session_scope() as db:
+        stats = run_matching(db, limit=args.limit)
+    print(stats.summary_line())
+    return 0
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    """Send alerts. Digests, immediate alerts, or both."""
+    from app.alerts.send import run_digests, run_immediate_alerts
+    from app.db import session_scope
+    from app.email import EmailError, get_provider
+
+    try:
+        provider = get_provider()
+    except EmailError as exc:
+        print(str(exc))
+        return 1
+
+    print(f"Provider: {provider.name}")
+    if provider.name == "console":
+        print("Nothing will actually be sent. Set EMAIL_PROVIDER in .env to change that.")
+    print()
+
+    try:
+        if args.kind in ("immediate", "both"):
+            with session_scope() as db:
+                stats = run_immediate_alerts(db, provider)
+            print(f"Immediate: {stats.summary_line()}")
+        if args.kind in ("digest", "both"):
+            with session_scope() as db:
+                stats = run_digests(db, provider)
+            print(f"Digest:    {stats.summary_line()}")
+    except EmailError as exc:
+        print(f"\nEmail is not configured: {exc}")
+        return 1
+    return 0
+
+
+def cmd_test_email(args: argparse.Namespace) -> int:
+    """Send one real message, to prove the provider works.
+
+    Deliberately not a dry run. The things that break -- a wrong key, an
+    unverified sender domain, a DNS record that was never added -- all look
+    fine until a message is actually accepted.
+    """
+    from app.email import EmailError, EmailMessage, get_provider
+
+    try:
+        provider = get_provider()
+    except EmailError as exc:
+        print(str(exc))
+        return 1
+
+    check = provider.verify()
+    if not check.ok:
+        print(f"Not configured: {check.error}")
+        return 1
+
+    print(f"Provider: {provider.name}")
+    if provider.name == "console":
+        print("This is the console provider, so nothing leaves the machine.")
+        print("Set EMAIL_PROVIDER=resend or brevo in .env to send for real.\n")
+
+    result = provider.send(
+        EmailMessage(
+            to=args.to,
+            subject="MarketGrind test message",
+            html="<p>If you are reading this, email delivery works.</p>",
+            text="If you are reading this, email delivery works.",
+        )
+    )
+
+    if result.ok:
+        print(f"Accepted by {result.provider}. Message id: {result.message_id or '(none given)'}")
+        return 0
+    print(f"Failed: {result.error}")
+    return 1
+
+
+def cmd_preview_email(args: argparse.Namespace) -> int:
+    """Write a sample digest and immediate alert to files, and open nothing.
+
+    Proof-reading an email in a terminal is how typography errors ship. These
+    files can be opened in a browser, and the text versions read as text.
+    """
+    import datetime as dt
+
+    from sqlalchemy import select
+
+    from app.alerts.render import render_digest, render_immediate
+    from app.alerts.send import unsent_matches
+    from app.db import session_scope
+    from app.models.matching import Match
+    from app.models.user import User
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    with session_scope() as db:
+        user = db.scalars(select(User).order_by(User.id).limit(1)).first()
+        if user is None:
+            print("No users yet. Create one with: python -m app.cli create-admin")
+            return 1
+
+        pairs = unsent_matches(db, user.id, since=dt.datetime.min.replace(tzinfo=dt.UTC))
+        if not pairs:
+            pairs = [
+                (match, match_article)
+                for match, match_article in _any_matches(db, user.id)
+            ]
+
+        if not pairs:
+            print("No matches to preview. Run: python -m app.cli match")
+            print("If there is nothing to match, try: python -m app.cli seed-demo")
+            return 1
+
+        subject, html, text, _ = render_digest(user, pairs)
+        (out / "digest.html").write_text(html, encoding="utf-8")
+        (out / "digest.txt").write_text(text, encoding="utf-8")
+        print(f"digest    {subject}")
+
+        match, article = pairs[0]
+        subject, html, text, _ = render_immediate(user, match, article)
+        (out / "immediate.html").write_text(html, encoding="utf-8")
+        (out / "immediate.txt").write_text(text, encoding="utf-8")
+        print(f"immediate {subject}")
+
+    print(f"\nWritten to {out.resolve()}")
+    print("Open the .html files in a browser and read the .txt files as text.")
+    return 0
+
+
+def _any_matches(db, user_id: int, limit: int = 8):
+    """Recent matches whether or not they have been emailed, for previewing."""
+    from sqlalchemy import select
+
+    from app.models.content import Article
+    from app.models.matching import Match
+
+    return db.execute(
+        select(Match, Article)
+        .join(Article, Match.article_id == Article.id)
+        .where(Match.user_id == user_id)
+        .order_by(Match.matched_at.desc())
+        .limit(limit)
+    ).all()
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows consoles default to cp1252, which cannot encode Urdu, Arabic or
     # even a typographic dash. Without this, printing a headline from Jang or
@@ -515,6 +675,27 @@ def main(argv: list[str] | None = None) -> int:
     )
     seed.add_argument("--purge", action="store_true", help="remove the demo data instead")
     seed.set_defaults(func=cmd_seed_demo)
+
+    match_cmd = sub.add_parser("match", help="match analysed articles to users")
+    match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")
+    match_cmd.set_defaults(func=cmd_match)
+
+    send = sub.add_parser("send", help="send alert emails")
+    send.add_argument(
+        "--kind",
+        choices=("digest", "immediate", "both"),
+        default="both",
+        help="which kind to send",
+    )
+    send.set_defaults(func=cmd_send)
+
+    test_email = sub.add_parser("test-email", help="send one real message to prove delivery works")
+    test_email.add_argument("to", help="the address to send to")
+    test_email.set_defaults(func=cmd_test_email)
+
+    preview = sub.add_parser("preview-email", help="write sample emails to files for proof-reading")
+    preview.add_argument("--out", default="var/email-preview", help="where to write them")
+    preview.set_defaults(func=cmd_preview_email)
 
     args = parser.parse_args(argv)
     return args.func(args)

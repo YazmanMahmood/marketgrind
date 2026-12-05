@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.admin.routes import router as admin_router
+from app.web.public import router as public_router
 from app.config import get_settings
 from app.db import check_connection
 from app.logging import configure_logging, get_logger
@@ -72,6 +73,7 @@ async def not_logged_in(request: Request, exc: NotLoggedIn):
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(admin_router)
+app.include_router(public_router)
 
 if settings.environment != "production":
     # The style guide is a development tool: it shows every component in the

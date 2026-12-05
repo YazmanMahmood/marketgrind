@@ -57,6 +57,16 @@ class User(TimestampMixin, Base):
     # Dark or light. Null means follow the browser's system preference.
     theme: Mapped[str | None] = mapped_column(String(10))
 
+    # -- email suppression --------------------------------------------------
+    # One switch for every reason we must stop emailing somebody: they
+    # unsubscribed, the address hard-bounced, they marked us as spam. One
+    # mechanism means one check in the send path, which is the check that
+    # must never be forgotten.
+    email_suppressed_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    email_suppressed_reason: Mapped[str | None] = mapped_column(String(40))
+
     profile: Mapped["BusinessProfile | None"] = relationship(
         back_populates="user", cascade="all, delete-orphan", uselist=False
     )

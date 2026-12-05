@@ -9,9 +9,9 @@ Alerts arrive by email, and there is a web dashboard.
 **Who it is for:** construction firms, manufacturers, importers and dealers,
 traders and similar small and medium businesses. Pakistan only.
 
-**Status: Phase 5 — the design system.** The repository, database schema,
-collector, analysis pipeline, admin portal and design system exist, and 253
-tests pass.
+**Status: Phase 6 — matching, alerts and email.** The repository, database
+schema, collector, analysis pipeline, admin portal, design system and alert
+delivery exist, and 327 tests pass.
 Collection works against real Pakistani sources: 55 candidate domains were
 visited, 15 have a working feed and none disallows us in `robots.txt`.
 Analysis is built and tested but has not yet run against live articles,
@@ -159,7 +159,9 @@ a hope.
 | `app/admin/` | The admin portal. `stats.py` holds every query behind it, so no page works anything out in a template. |
 | `app/web/` | Shared web plumbing: passwords and signed sessions (standard library only), request dependencies, Jinja filters. |
 | `app/templates/` | The pages. Jinja2 with HTMX and Alpine. |
-| `app/design/tokens.py` | Every colour, and what each one means. The one source of truth for the stylesheet *and* the Phase 6 emails. |
+| `app/design/tokens.py` | Every colour, and what each one means. The one source of truth for the stylesheet *and* the emails. |
+| `app/alerts/` | Matching articles to users, and getting the result to them: `matching.py`, `send.py`, `render.py`, `tokens.py`. |
+| `app/email/` | Delivery behind one swappable interface: console, Resend, Brevo. |
 | `app/static/css/marketgrind.css` | The design system: tokens, components, light and dark, right-to-left. 23 KB, no JavaScript. |
 | `alembic/` | Database migrations. Each change to the schema is a numbered file here. |
 | `Dockerfile` | How the image is built. Two stages so build tools do not ship to production. |
@@ -259,6 +261,73 @@ Right-to-left for Urdu is nearly free: the stylesheet uses logical properties
 (`padding-inline`, `border-inline-start`) throughout rather than left and
 right, and a test enforces that.
 
+
+## Alerts and email
+
+Four ways an article reaches somebody: a **topic** they follow, a **company**
+they track, a **city** they are in, or a saved search (Phase 11). The reason
+is stored with every match and shown in the email — *"sent because you track
+Lucky Cement"* — because an alert a reader cannot account for is an alert they
+resent, and the line is also how they work out which setting is making the
+noise.
+
+Two kinds of message:
+
+- **Immediate** — one high-urgency article, emailed as soon as it is matched.
+  A fuel price change takes effect at midnight; a reader who hears about it in
+  tomorrow's digest has been told too late to act.
+- **Digest** — everything else, once a day at the hour the user chose. The
+  hour is compared in Asia/Karachi, not UTC: somebody who asks for 8 am means
+  8 am where they are.
+
+### Never twice
+
+*Never tell the same user about the same article twice* is a unique constraint
+on `notification_items (user_id, article_id)`, not a check in Python. The send
+path writes the `notification` row and claims its articles **before** calling
+the provider, so a retried job, a scheduler that fires twice, or two workers
+during a deploy all produce the same result. An article that was already sent
+simply drops out of the message being built.
+
+### Choosing a provider
+
+```
+EMAIL_PROVIDER=console   # default: prints the message, sends nothing
+EMAIL_PROVIDER=resend    # needs EMAIL_API_KEY
+EMAIL_PROVIDER=brevo     # needs EMAIL_API_KEY
+```
+
+Both Resend and Brevo are implemented, so choosing between them is a line in
+`.env` rather than a day's work — and neither costs anything until you set a
+key. Both are called with `httpx`, which the project already has, rather than
+each one's SDK.
+
+`console` is the default on purpose: a development machine that is one typo
+away from emailing a real customer will eventually do it.
+
+```
+python -m app.cli match                    # match analysed articles to users
+python -m app.cli send --kind both         # send what is outstanding
+python -m app.cli preview-email            # write samples to files to proof-read
+python -m app.cli test-email you@company.pk
+```
+
+`test-email` sends a real message deliberately. The things that break — a
+wrong key, an unverified sender domain, a DNS record nobody added — all look
+fine until a message is actually accepted.
+
+### Unsubscribing
+
+Every message carries `List-Unsubscribe` headers and a link. The link is a
+signed token, so it works for someone who is not logged in, on a device they
+have never used, years later — and it **never expires**, deliberately. A dead
+unsubscribe link is how a sender gets reported as spam instead.
+
+A `GET` on that link never unsubscribes anybody; it shows a page with a
+button. Mail scanners and corporate security products fetch every URL in a
+message before the reader sees it, and if the `GET` acted, those readers would
+be unsubscribed by their own spam filter.
+
 ## Configuration
 
 Every setting lives in `.env` and is documented inline in `.env.example`. The
@@ -320,7 +389,7 @@ These are not optional and they are built into the code, not just written down:
 | 3 | Language handling and Groq analysis — *review point* | **Built; awaiting a Groq key to review real output** |
 | 4 | Admin portal: health, sources, pipeline, translation, LLM quality | **Done** |
 | 5 | Design system and base layout, light and dark | **Done** |
-| 6 | Matching, alerts and email | |
+| 6 | Matching, alerts and email | **Done** |
 | 7 | User pages and the dashboard | |
 | 8 | Business Impact Estimator | |
 | 9 | Incident detection, admin email alerts, log viewer | |

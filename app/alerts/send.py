@@ -1,0 +1,425 @@
+"""Building and sending the two kinds of alert email.
+
+**Immediate** -- one high-urgency article, sent as soon as it is matched. A
+fuel price change takes effect at midnight; a reader who hears about it in
+tomorrow morning's digest has been told too late to do anything.
+
+**Digest** -- everything else, once a day at the hour the user chose.
+
+The invariant underneath both: *never tell the same user about the same
+article twice.* That is not a check in this file. It is a unique constraint on
+`notification_items (user_id, article_id)`, and the insert below is allowed to
+fail against it -- an article that was already sent simply drops out of the
+message being built. A retried job, a scheduler that fires twice, or two
+workers during a deploy all produce the same result, which is the point of
+putting the rule in the database rather than here.
+
+Sending order is also deliberate: the row is written **before** the provider
+is called. If the process dies mid-send, the worst case is a message that was
+delivered but recorded as queued, which a person can see and resolve. The
+other order risks a message sent twice with no record of the first.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.alerts.render import render_digest, render_immediate
+from app.config import get_settings
+from app.email import EmailError, EmailProvider, SendResult, get_provider
+from app.logging import get_logger
+from app.models.content import Article
+from app.models.enums import (
+    DeliveryStatus,
+    NotificationChannel,
+    NotificationKind,
+    PipelineStage,
+    Urgency,
+)
+from app.models.matching import Match, Notification, NotificationItem
+from app.models.monitoring import PipelineEvent
+from app.models.user import User
+
+log = get_logger("alerts")
+
+#: At most this many articles in one digest. Beyond it the message stops being
+#: something a person reads over breakfast. The rest keep their unsent state
+#: and lead tomorrow's.
+MAX_DIGEST_ITEMS = 12
+
+#: How far back a digest reaches. A user whose digest failed for two days
+#: should get the backlog; a month of it would be unreadable.
+DIGEST_WINDOW = dt.timedelta(days=3)
+
+#: An immediate alert for something from last week is not an alert. If a
+#: high-urgency article is older than this by the time it is matched,
+#: something was broken and the digest is the right place for it.
+IMMEDIATE_MAX_AGE = dt.timedelta(hours=12)
+
+
+@dataclass
+class SendStats:
+    considered: int = 0
+    sent: int = 0
+    failed: int = 0
+    suppressed: int = 0
+    skipped_nothing_to_say: int = 0
+    items: int = 0
+    errors: list[tuple[str, str]] = field(default_factory=list)
+
+    def summary_line(self) -> str:
+        return (
+            f"{self.considered} users considered, {self.sent} sent "
+            f"({self.items} articles), {self.failed} failed, "
+            f"{self.suppressed} suppressed, "
+            f"{self.skipped_nothing_to_say} had nothing to say"
+        )
+
+
+# -- picking what to send ----------------------------------------------------
+
+
+def unsent_matches(
+    db: Session,
+    user_id: int,
+    since: dt.datetime | None = None,
+    limit: int = MAX_DIGEST_ITEMS,
+) -> list[tuple[Match, Article]]:
+    """Matches this user has not been emailed about, newest first.
+
+    The join to Article is here rather than lazy-loaded because every one of
+    these is about to be rendered, and a digest of twelve articles should not
+    be twelve extra queries.
+    """
+    cutoff = since or (dt.datetime.now(dt.UTC) - DIGEST_WINDOW)
+    rows = db.execute(
+        select(Match, Article)
+        .join(Article, Match.article_id == Article.id)
+        .where(
+            Match.user_id == user_id,
+            Match.notified_at.is_(None),
+            Match.matched_at >= cutoff,
+        )
+        .order_by(Article.published_at.desc().nullslast(), Match.matched_at.desc())
+        .limit(limit)
+    ).all()
+    return [(match, article) for match, article in rows]
+
+
+def already_sent(db: Session, user_id: int, article_id: int) -> bool:
+    """Has this user already been emailed about this article?
+
+    A single-table lookup on the unique index, which is why `user_id` is
+    denormalised onto `notification_items`. This runs for every candidate
+    article in every digest.
+    """
+    return (
+        db.scalar(
+            select(NotificationItem.id).where(
+                NotificationItem.user_id == user_id,
+                NotificationItem.article_id == article_id,
+            )
+        )
+        is not None
+    )
+
+
+def users_due_for_digest(db: Session, now: dt.datetime | None = None) -> list[User]:
+    """Users whose digest hour is the current hour, in Pakistan time.
+
+    The hour is compared in Asia/Karachi, not UTC. A user who asks for 8 am
+    means 8 am where they are, and getting that wrong by five hours is the
+    kind of bug nobody reports -- they just stop opening the email.
+    """
+    settings = get_settings()
+    local = (now or dt.datetime.now(dt.UTC)).astimezone(settings.tz)
+
+    return list(
+        db.scalars(
+            select(User).where(
+                User.is_active.is_(True),
+                User.digest_enabled.is_(True),
+                User.email_suppressed_at.is_(None),
+                User.digest_hour == local.hour,
+            )
+        )
+    )
+
+
+# -- sending -----------------------------------------------------------------
+
+
+def _deliver(
+    db: Session,
+    user: User,
+    kind: NotificationKind,
+    subject: str,
+    html: str,
+    text: str,
+    pairs: list[tuple[Match, Article]],
+    provider: EmailProvider,
+    unsubscribe: str | None,
+) -> SendResult:
+    """Write the record, claim the articles, then send.
+
+    The claim is what makes this safe to retry. Inserting the
+    `notification_items` rows *before* the provider is called means a second
+    run cannot pick the same articles up, because the unique constraint
+    refuses them.
+    """
+    now = dt.datetime.now(dt.UTC)
+
+    notification = Notification(
+        user_id=user.id,
+        channel=NotificationChannel.EMAIL,
+        kind=kind,
+        subject=subject,
+        item_count=len(pairs),
+        status=DeliveryStatus.QUEUED,
+    )
+    db.add(notification)
+    db.flush()
+
+    claimed: list[tuple[Match, Article]] = []
+    for match, article in pairs:
+        item = NotificationItem(
+            notification_id=notification.id, article_id=article.id, user_id=user.id
+        )
+        db.add(item)
+        try:
+            # A savepoint, so that one article that was already sent does not
+            # roll back the whole message.
+            with db.begin_nested():
+                db.flush()
+        except IntegrityError:
+            log.debug(
+                "article already sent to this user, dropping it from the message",
+                extra={"user_id": user.id, "article_id": article.id},
+            )
+            continue
+        claimed.append((match, article))
+
+    if not claimed:
+        # Everything in this message had already gone out. Record the
+        # suppression rather than sending an empty email.
+        notification.status = DeliveryStatus.SUPPRESSED
+        notification.item_count = 0
+        notification.error = "every article in this message had already been sent"
+        db.commit()
+        return SendResult(ok=False, provider=provider.name, suppressed=True,
+                          error="nothing left to send")
+
+    notification.item_count = len(claimed)
+    for match, _ in claimed:
+        match.notified_at = now
+    db.commit()
+
+    from app.email import EmailMessage
+
+    result = provider.send(
+        EmailMessage(
+            to=user.email,
+            to_name=user.full_name,
+            subject=subject,
+            html=html,
+            text=text,
+            unsubscribe_url=unsubscribe,
+        )
+    )
+
+    notification.status = (
+        DeliveryStatus.SENT
+        if result.ok
+        else (DeliveryStatus.SUPPRESSED if result.suppressed else DeliveryStatus.FAILED)
+    )
+    notification.sent_at = dt.datetime.now(dt.UTC) if result.ok else None
+    notification.provider_message_id = result.message_id
+    notification.error = result.error
+    db.commit()
+
+    return result
+
+
+def send_digest_to(
+    db: Session,
+    user: User,
+    provider: EmailProvider,
+    stats: SendStats,
+) -> None:
+    """Build and send one user's digest. Never raises for an ordinary failure."""
+    pairs = unsent_matches(db, user.id)
+    pairs = [(m, a) for m, a in pairs if not already_sent(db, user.id, a.id)]
+
+    if not pairs:
+        stats.skipped_nothing_to_say += 1
+        return
+
+    subject, html, text, unsubscribe = render_digest(user, pairs)
+    result = _deliver(
+        db, user, NotificationKind.DIGEST, subject, html, text, pairs, provider, unsubscribe
+    )
+    _record(result, stats, user, len(pairs))
+
+
+def send_immediate_to(
+    db: Session,
+    user: User,
+    match: Match,
+    article: Article,
+    provider: EmailProvider,
+    stats: SendStats,
+) -> None:
+    subject, html, text, unsubscribe = render_immediate(user, match, article)
+    result = _deliver(
+        db,
+        user,
+        NotificationKind.IMMEDIATE,
+        subject,
+        html,
+        text,
+        [(match, article)],
+        provider,
+        unsubscribe,
+    )
+    _record(result, stats, user, 1)
+
+
+def _record(result: SendResult, stats: SendStats, user: User, items: int) -> None:
+    if result.ok:
+        stats.sent += 1
+        stats.items += items
+    elif result.suppressed:
+        stats.suppressed += 1
+    else:
+        stats.failed += 1
+        stats.errors.append((user.email, result.error or "unknown"))
+        log.warning(
+            "email failed",
+            extra={"user_id": user.id, "detail": (result.error or "")[:200]},
+        )
+
+
+# -- the jobs ----------------------------------------------------------------
+
+
+def run_digests(db: Session, provider: EmailProvider | None = None) -> SendStats:
+    """Send the digest to every user whose chosen hour it is."""
+    stats = SendStats()
+    provider = provider or get_provider()
+
+    users = users_due_for_digest(db)
+    stats.considered = len(users)
+    if not users:
+        return stats
+
+    log.info("digest run starting", extra={"users": len(users), "provider": provider.name})
+
+    for user in users:
+        try:
+            send_digest_to(db, user, provider, stats)
+        except EmailError:
+            # Configuration is wrong. It will be wrong for every other user
+            # too, so stop rather than failing fifty sends in a row.
+            db.rollback()
+            raise
+        except Exception as exc:
+            db.rollback()
+            stats.failed += 1
+            stats.errors.append((user.email, f"{type(exc).__name__}: {exc}"[:200]))
+            log.error(
+                "digest failed for one user",
+                extra={"user_id": user.id, "detail": f"{type(exc).__name__}: {exc}"[:300]},
+            )
+
+    _record_event(db, stats, "digest")
+    log.info("digest run finished", extra={"result": stats.summary_line()})
+    return stats
+
+
+def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> SendStats:
+    """Email every high-urgency match that has not gone out yet."""
+    stats = SendStats()
+    provider = provider or get_provider()
+    cutoff = dt.datetime.now(dt.UTC) - IMMEDIATE_MAX_AGE
+
+    rows = db.execute(
+        select(Match, Article, User)
+        .join(Article, Match.article_id == Article.id)
+        .join(User, Match.user_id == User.id)
+        .where(
+            Match.notified_at.is_(None),
+            Match.matched_at >= cutoff,
+            User.is_active.is_(True),
+            User.immediate_alerts_enabled.is_(True),
+            User.email_suppressed_at.is_(None),
+        )
+        .order_by(Match.matched_at)
+    ).all()
+
+    # The urgency test is in Python rather than SQL because an admin's
+    # correction overrides the model's judgement, and `effective_urgency` is
+    # a property rather than a column.
+    urgent = [
+        (match, article, user)
+        for match, article, user in rows
+        if article.effective_urgency == Urgency.HIGH and article.effective_relevant
+    ]
+
+    stats.considered = len(urgent)
+    if not urgent:
+        return stats
+
+    log.info("immediate alerts starting", extra={"count": len(urgent)})
+
+    for match, article, user in urgent:
+        try:
+            send_immediate_to(db, user, match, article, provider, stats)
+        except EmailError:
+            db.rollback()
+            raise
+        except Exception as exc:
+            db.rollback()
+            stats.failed += 1
+            stats.errors.append((user.email, f"{type(exc).__name__}: {exc}"[:200]))
+            log.error(
+                "immediate alert failed",
+                extra={"user_id": user.id, "article_id": article.id},
+            )
+
+    _record_event(db, stats, "immediate")
+    log.info("immediate alerts finished", extra={"result": stats.summary_line()})
+    return stats
+
+
+def _record_event(db: Session, stats: SendStats, kind: str) -> None:
+    now = dt.datetime.now(dt.UTC)
+    db.add(
+        PipelineEvent(
+            run_id=f"{kind}-{now:%Y%m%d%H%M%S}",
+            stage=PipelineStage.ALERTED,
+            count=stats.sent,
+            occurred_at=now,
+            detail={
+                "kind": kind,
+                "considered": stats.considered,
+                "items": stats.items,
+                "failed": stats.failed,
+                "suppressed": stats.suppressed,
+                "nothing_to_say": stats.skipped_nothing_to_say,
+            },
+        )
+    )
+    db.commit()
+
+
+def suppress(db: Session, user: User, reason: str) -> None:
+    """Stop emailing this user. Used by unsubscribe and by bounce handling."""
+    user.email_suppressed_at = dt.datetime.now(dt.UTC)
+    user.email_suppressed_reason = reason[:40]
+    db.commit()
+    log.info("email suppressed", extra={"user_id": user.id, "reason": reason})

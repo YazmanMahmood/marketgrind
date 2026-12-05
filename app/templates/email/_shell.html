@@ -1,0 +1,107 @@
+{#
+  The shell every alert email sits in.
+
+  Tables and inline styles throughout. Outlook renders HTML with Word's
+  engine, Gmail strips <style> blocks in several contexts, and flexbox and
+  grid are unreliable across the clients Pakistani businesses actually use.
+  This is twenty-year-old markup and it is still the only thing that works
+  everywhere.
+
+  Width is 600px, which is the long-standing safe maximum, and the table
+  collapses to full width on a phone without a media query because it is
+  width="100%" inside a max-width container.
+
+  Colours come inlined from app/design/tokens.py, so an email cannot drift
+  away from the site.
+#}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>{{ subject }}</title>
+  {#
+    The one <style> block, for the handful of things inline styles cannot do.
+    Everything in it is a progressive improvement: a client that strips it
+    still renders the message correctly.
+  #}
+  <style>
+    @media only screen and (max-width: 620px) {
+      .shell { width: 100% !important; }
+      .pad { padding-left: 16px !important; padding-right: 16px !important; }
+      .headline { font-size: 17px !important; }
+    }
+  </style>
+</head>
+
+<body style="margin:0; padding:0; width:100%; background-color:{{ colours['canvas'] }};">
+  {# Preheader: the grey line a client shows beside the subject in the inbox
+     list. Without one, the reader sees the first words of the markup. #}
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">
+    {% block preheader %}{% endblock %}
+    {# Padding characters, so the client does not pull body text in after it. #}
+    &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+         style="background-color:{{ colours['canvas'] }};">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+
+        <table role="presentation" class="shell" width="600" cellpadding="0" cellspacing="0" border="0"
+               style="width:600px; max-width:600px; background-color:{{ colours['surface'] }};
+                      border:1px solid {{ colours['border'] }}; border-radius:12px;">
+
+          <!-- masthead -->
+          <tr>
+            <td class="pad" style="padding:20px 24px; border-bottom:1px solid {{ colours['border'] }};">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-family:Arial,Helvetica,sans-serif; font-size:17px; font-weight:bold;
+                             color:{{ colours['text'] }}; letter-spacing:-0.3px;">
+                    Market<span style="color:{{ colours['brand'] }};">Grind</span>
+                  </td>
+                  <td align="right" style="font-family:Arial,Helvetica,sans-serif; font-size:12px;
+                                           color:{{ colours['text-subtle'] }};">
+                    {{ when.strftime('%d %b %Y') }}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- body -->
+          <tr>
+            <td class="pad" style="padding:24px;">
+              {% block content %}{% endblock %}
+            </td>
+          </tr>
+
+          <!-- footer -->
+          <tr>
+            <td class="pad" style="padding:18px 24px; border-top:1px solid {{ colours['border'] }};
+                                   background-color:{{ colours['surface-sunken'] }};
+                                   border-bottom-left-radius:12px; border-bottom-right-radius:12px;">
+              <p style="margin:0 0 8px 0; font-family:Arial,Helvetica,sans-serif; font-size:12px;
+                        line-height:18px; color:{{ colours['text-muted'] }};">
+                You are getting this because you asked MarketGrind to watch for things that
+                affect your business.
+                <a href="{{ preferences }}" style="color:{{ colours['brand-text'] }};">Change what you get</a>
+                or
+                <a href="{{ unsubscribe }}" style="color:{{ colours['brand-text'] }};">stop these emails</a>.
+              </p>
+              <p style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:11px;
+                        line-height:16px; color:{{ colours['text-subtle'] }};">
+                Headlines and links belong to their publishers. The summaries are ours.
+                All times Pakistan Standard Time.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

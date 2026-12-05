@@ -1,0 +1,58 @@
+{% extends "email/_shell.html" %}
+{% from "email/_item.html" import item %}
+
+{% block preheader %}
+  {{ pairs | length }} thing{{ '' if pairs | length == 1 else 's' }} today
+  {%- if high %}, {{ high | length }} urgent{% endif %}.
+{% endblock %}
+
+{% block content %}
+
+  <h1 style="margin:0 0 4px 0; font-family:Arial,Helvetica,sans-serif; font-size:20px;
+             line-height:26px; color:{{ colours['text'] }};">
+    {{ 'Good morning' if when.hour < 12 else ('Good afternoon' if when.hour < 17 else 'Good evening') }}{% if user.full_name %}, {{ user.full_name.split()[0] }}{% endif %}.
+  </h1>
+
+  <p style="margin:0 0 20px 0; font-family:Arial,Helvetica,sans-serif; font-size:14px;
+            line-height:21px; color:{{ colours['text-muted'] }};">
+    {% if high %}
+      {{ high | length }} thing{{ '' if high | length == 1 else 's' }} today
+      need{{ 's' if high | length == 1 else '' }} your attention{% if rest %},
+      and {{ rest | length }} more worth knowing about{% endif %}.
+    {% else %}
+      {{ pairs | length }} thing{{ '' if pairs | length == 1 else 's' }} worth knowing about today.
+      Nothing urgent.
+    {% endif %}
+  </p>
+
+  {% if high %}
+    <p style="margin:0 0 10px 0; font-family:Arial,Helvetica,sans-serif; font-size:12px;
+              font-weight:bold; text-transform:uppercase; letter-spacing:0.5px;
+              color:{{ colours['danger-text'] }};">Needs attention</p>
+    {% for match, article in high %}
+      {{ item(match, article, colours, tone_colours, explain, tone_for_urgency, base_url) }}
+    {% endfor %}
+  {% endif %}
+
+  {% if rest %}
+    <p style="margin:{{ '24px' if high else '0' }} 0 10px 0; font-family:Arial,Helvetica,sans-serif;
+              font-size:12px; font-weight:bold; text-transform:uppercase; letter-spacing:0.5px;
+              color:{{ colours['text-subtle'] }};">Also today</p>
+    {% for match, article in rest %}
+      {{ item(match, article, colours, tone_colours, explain, tone_for_urgency, base_url) }}
+    {% endfor %}
+  {% endif %}
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+    <tr>
+      <td align="center">
+        <a href="{{ base_url }}/dashboard"
+           style="display:inline-block; padding:12px 24px; border-radius:8px;
+                  background-color:{{ colours['brand'] }}; color:#ffffff;
+                  font-family:Arial,Helvetica,sans-serif; font-size:14px; font-weight:bold;
+                  text-decoration:none;">Open your dashboard</a>
+      </td>
+    </tr>
+  </table>
+
+{% endblock %}
