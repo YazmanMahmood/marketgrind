@@ -196,24 +196,31 @@
         <p class="impact__lead">What this changes for you</p>
         <p class="impact__range">Nothing</p>
       {% elif low is not none and high is not none %}
+        {#- A saving is a negative band, so low is the *larger* amount once the
+            sign is dropped. Printing the ends in stored order then reads
+            "Rs 3,800 to Rs 2,400", which looks like a mistake and undermines
+            the figure beside it. Smallest first, always. -#}
+        {% set ends = [low | abs, high | abs] | sort %}
         <p class="impact__lead">{{ 'This may add' if costs else 'This may save you' }}</p>
         <p class="impact__range impact__range--{{ 'cost' if costs else 'saving' }}">
-          {{ low | abs | rupees }} – {{ high | abs | rupees }}
+          {{ ends[0] | rupees }} – {{ ends[1] | rupees }}
           <span class="small muted" style="font-weight: 400;">a month</span>
         </p>
       {% else %}
         {#- No revenue figure, so rupees are impossible and the share is not. -#}
         <p class="impact__lead">{{ 'This may add' if costs else 'This may save you' }}</p>
+        {% set shares = [estimate.impact_low_pct | abs, estimate.impact_high_pct | abs] | sort %}
         <p class="impact__range impact__range--{{ 'cost' if costs else 'saving' }}">
-          {{ estimate.impact_low_pct | cost_share }} – {{ estimate.impact_high_pct | cost_share }}
+          {{ shares[0] | cost_share }} – {{ shares[1] | cost_share }}
           <span class="small muted" style="font-weight: 400;">of your monthly costs</span>
         </p>
       {% endif %}
 
       {% if not nothing and low is not none and estimate.impact_low_pct is not none %}
+        {% set shares = [estimate.impact_low_pct | abs, estimate.impact_high_pct | abs] | sort %}
         <p class="impact__scale">
-          That is {{ estimate.impact_low_pct | cost_share }} to
-          {{ estimate.impact_high_pct | cost_share }} of your monthly costs.
+          That is {{ shares[0] | cost_share }} to
+          {{ shares[1] | cost_share }} of your monthly costs.
         </p>
       {% endif %}
 
@@ -264,8 +271,9 @@
   <a class="row row--between" href="/alerts/{{ article.id }}"
      style="gap: var(--s-3); padding: var(--s-2) 0; text-decoration: none;">
     <span class="small truncate">{{ article.display_title | shorten(70) }}</span>
+    {% set ends = [estimate.impact_low_pkr | abs, estimate.impact_high_pkr | abs] | sort %}
     <span class="nowrap tabular {{ 'strong' if estimate.impact_low_pkr else '' }}">
-      {{ estimate.impact_low_pkr | abs | rupees }} – {{ estimate.impact_high_pkr | abs | rupees }}
+      {{ ends[0] | rupees }} – {{ ends[1] | rupees }}
     </span>
   </a>
 {%- endmacro %}

@@ -991,3 +991,45 @@ def test_percentage_points_are_safe_to_subtract() -> None:
              unit="percentage_points", new_value=21.0)
     )
     assert change.points == pytest.approx(1.0)
+
+
+def _range_in(html: str) -> list[int]:
+    """The two rupee figures in the headline range, as numbers."""
+    import re
+
+    start = html.index("impact__range")
+    return [
+        int(value.replace(",", ""))
+        for value in re.findall(r"Rs ([\d,]+)", html[start : start + 300])
+    ]
+
+
+def test_a_saving_still_reads_smallest_first() -> None:
+    """A saving is a negative band, so dropping the sign reverses its ends.
+    Printed in stored order it reads "Rs 3,800 to Rs 2,400", which looks like
+    a mistake and undermines the figure beside it.
+
+    Found by looking at a real alert page for a diesel price cut.
+    """
+    outcome = fuel(
+        [fact(commodity="diesel", direction="down", previous_value=342.0, new_value=341.0)],
+        exposure_for(),
+        coefficients_for(Topic.FUEL, "construction"),
+    )
+    assert outcome.money.high < 0, "this is a saving"
+
+    html = render_impact(as_row(outcome, Topic.FUEL))
+    numbers = _range_in(html)
+    assert len(numbers) == 2, html
+    assert numbers[0] <= numbers[1], f"range reads backwards: {numbers}"
+
+
+def test_a_cost_also_reads_smallest_first() -> None:
+    outcome = fuel(
+        [fact(commodity="diesel", previous_value=250.0, new_value=252.0)],
+        exposure_for(),
+        coefficients_for(Topic.FUEL, "construction"),
+    )
+    html = render_impact(as_row(outcome, Topic.FUEL))
+    numbers = _range_in(html)
+    assert numbers[0] <= numbers[1], f"range reads backwards: {numbers}"
