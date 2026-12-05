@@ -58,6 +58,11 @@ class Today:
     total_today: int = 0
     company_mentions: list[tuple[TrackedCompany, int]] = field(default_factory=list)
     latest_figures: list[ExtractedFact] = field(default_factory=list)
+    #: (ImpactEstimate, Article) for today's alerts that carry a rupee figure.
+    #: Individual rows, never a total -- see `estimates` below.
+    estimates: list = field(default_factory=list)
+    #: True when we could estimate but have not been given enough to try.
+    can_estimate: bool = True
 
     @property
     def has_anything(self) -> bool:
@@ -104,7 +109,22 @@ def today(db: Session, user: User) -> Today:
 
     result.company_mentions = company_mentions(db, user, since)
     result.latest_figures = recent_figures(db, user, since)
+    result.estimates = estimates(db, user, since)
+    result.can_estimate = bool(user.profile and user.profile.cost_mix_total)
     return result
+
+
+def estimates(db: Session, user: User, since: dt.datetime, limit: int = 3) -> list:
+    """Today's cost estimates, as individual rows rather than a total.
+
+    Not summed, deliberately. Nine outlets covering one OGRA revision are nine
+    articles, and adding their estimates together would charge the reader for
+    the same fuel rise nine times. A total is the obvious thing to put on a
+    dashboard and it would be wrong.
+    """
+    from app.impact.engine import recent_for
+
+    return recent_for(db, user.id, since, limit=limit)
 
 
 def company_mentions(

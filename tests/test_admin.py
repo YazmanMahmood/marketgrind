@@ -484,6 +484,7 @@ def client():
         "/admin/articles",
         "/admin/llm",
         "/admin/translations",
+        "/admin/coefficients",
     ],
 )
 def test_every_admin_page_needs_a_session(client, path: str) -> None:
@@ -517,3 +518,103 @@ def test_the_health_endpoint_stays_public_and_says_nothing_sensitive(client) -> 
     body = response.json()
     assert set(body) == {"status", "checks", "uptime_seconds", "time"}
     assert "version" not in body
+
+
+# -- the impact estimator ----------------------------------------------------
+
+
+def _coefficient_rows():
+    """The coefficients page's rows, built the way the query returns them."""
+    from app.admin.stats import CoefficientRow
+    from app.impact.coefficients import DEFAULTS
+    from app.models.impact import ImpactCoefficient
+
+    rows = []
+    for index, item in enumerate(DEFAULTS[:3], start=1):
+        rows.append(
+            CoefficientRow(
+                row=ImpactCoefficient(
+                    id=index,
+                    topic=item.topic,
+                    key=item.key,
+                    industry=item.industry,
+                    value_low=item.low,
+                    value_high=item.high,
+                    unit=item.unit,
+                    description=item.description,
+                    source_note=item.source_note,
+                ),
+                default_low=item.low,
+                default_high=item.high,
+            )
+        )
+    # One that an admin has retuned, so the page's "edited" marking is covered.
+    rows[1].row.value_low = 0.10
+    return rows
+
+
+def _estimate_summary():
+    from app.admin.stats import EstimateSummary
+
+    return EstimateSummary(
+        total=120,
+        estimated=74,
+        unestimable=46,
+        by_reason=[("We need to know roughly what share of your costs goes on fuel", 30),
+                   ("The article gives the new rate but not the one it replaced", 16)],
+        by_topic=[("fuel", 60), ("exchange_rate", 40), ("tax_fbr", 20)],
+        by_confidence=[("medium", 50), ("low", 24)],
+    )
+
+
+def test_the_coefficients_page_renders(admin: User) -> None:
+    html = render(
+        "coefficients", admin=admin, active="coefficients",
+        rows=_coefficient_rows(), missing=[], summary=_estimate_summary(),
+    )
+    assert "fuel_passthrough" in html
+    assert "working assumption" in html.lower()
+
+
+def test_the_coefficients_page_marks_what_an_admin_has_changed(admin: User) -> None:
+    """A retuned system otherwise looks exactly like a fresh one, and nobody
+    can tell which numbers have been touched."""
+    html = render(
+        "coefficients", admin=admin, active="coefficients",
+        rows=_coefficient_rows(), missing=[], summary=_estimate_summary(),
+    )
+    assert "edited" in html
+    assert "as shipped" in html
+
+
+def test_the_coefficients_page_says_editing_does_not_rewrite_old_estimates(
+    admin: User,
+) -> None:
+    """The guarantee that makes the dials safe to touch: every estimate keeps
+    a copy of the values it was made with."""
+    html = render(
+        "coefficients", admin=admin, active="coefficients",
+        rows=_coefficient_rows(), missing=[], summary=_estimate_summary(),
+    )
+    assert "does not rewrite one already" in html
+
+
+def test_the_coefficients_page_names_dials_with_no_row_to_edit(admin: User) -> None:
+    from app.impact.coefficients import DEFAULTS
+
+    html = render(
+        "coefficients", admin=admin, active="coefficients",
+        rows=[], missing=list(DEFAULTS[:2]), summary=_estimate_summary(),
+    )
+    assert "cannot be edited" in html
+    assert "migration is outstanding" in html
+
+
+def test_the_coefficients_page_renders_with_nothing_in_the_database(admin: User) -> None:
+    from app.admin.stats import EstimateSummary
+
+    html = render(
+        "coefficients", admin=admin, active="coefficients",
+        rows=[], missing=[], summary=EstimateSummary(),
+    )
+    assert "No coefficients in the database" in html

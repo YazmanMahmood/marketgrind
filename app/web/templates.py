@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
 from app.design.tokens import (
+    tone_for_confidence,
     tone_for_direction,
     tone_for_sentiment,
     tone_for_urgency,
@@ -131,6 +132,75 @@ def pct(part: Any, whole: Any, places: int = 1) -> str:
     return f"{part / whole * 100:.{places}f}%"
 
 
+def rupees(value: Any) -> str:
+    """A rupee figure, rounded and written the way it is read in Pakistan.
+
+    Two decisions:
+
+    **Lakh and crore above a hundred thousand.** "Rs 1.2 crore" is read at a
+    glance; "Rs 12,000,000" has to be counted. Below a lakh, plain thousands
+    separators are clearer than "Rs 0.38 lakh".
+
+    **Three significant figures, never more.** Every number this formats is
+    an estimate carrying a band of thirty per cent or so around it. Printing
+    "Rs 38,412.73" would be claiming a precision the arithmetic does not have,
+    and a reader would be right to believe it.
+    """
+    if value is None:
+        return "—"
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return "—"
+
+    sign = "−" if amount < 0 else ""
+    amount = abs(amount)
+
+    if amount >= 10_000_000:
+        return f"{sign}Rs {_three_figures(amount / 10_000_000)} crore"
+    if amount >= 100_000:
+        return f"{sign}Rs {_three_figures(amount / 100_000)} lakh"
+    if amount >= 1000:
+        # To the nearest hundred: the hundreds digit of an estimate is already
+        # further than the arithmetic can honestly see.
+        return f"{sign}Rs {round(amount, -2):,.0f}"
+    return f"{sign}Rs {amount:,.0f}"
+
+
+def _three_figures(value: float) -> str:
+    if value >= 100:
+        return f"{value:,.0f}"
+    if value >= 10:
+        return f"{value:.0f}"
+    return f"{value:.1f}"
+
+
+def percent_of_cost(value: Any, places: int = 1) -> str:
+    """A stored fraction as a percentage: 0.0123 -> '1.2%'.
+
+    The impact columns hold fractions rather than 0-100 numbers, so that the
+    arithmetic in app/impact/ never has to divide by a hundred. This is the
+    one place that conversion happens on the way out.
+    """
+    if value is None:
+        return "—"
+    try:
+        scaled = abs(float(value)) * 100
+    except (TypeError, ValueError):
+        return "—"
+    if scaled == 0:
+        return "0%"
+    # The number of places follows the size. A fuel revision often lands at
+    # a tenth of a per cent of total costs, and "0.1% to 0.1%" is not a range.
+    if scaled >= 10:
+        return f"{scaled:.0f}%"
+    if scaled >= 1:
+        return f"{scaled:.{places}f}%"
+    if scaled >= 0.01:
+        return f"{scaled:.2f}%"
+    return "under 0.01%"
+
+
 def shorten(value: str | None, length: int = 90) -> str:
     if not value:
         return "—"
@@ -145,6 +215,8 @@ templates.env.filters.update(
         "ago": ago,
         "duration": duration,
         "num": num,
+        "rupees": rupees,
+        "cost_share": percent_of_cost,
         "shorten": shorten,
     }
 )
@@ -158,5 +230,6 @@ templates.env.globals.update(
         "tone_for_urgency": tone_for_urgency,
         "tone_for_direction": tone_for_direction,
         "tone_for_sentiment": tone_for_sentiment,
+        "tone_for_confidence": tone_for_confidence,
     }
 )

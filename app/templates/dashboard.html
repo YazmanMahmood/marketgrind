@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/ui.html" import alert_card, stat, badge, empty, card, notice %}
+{% from "components/ui.html" import alert_card, stat, badge, empty, card, notice, impact_line %}
 
 {% block title %}Today · MarketGrind{% endblock %}
 
@@ -62,6 +62,35 @@
           sentence it was read from.
         </p>
       </section>
+    {% endif %}
+
+    {#
+      Individual estimates, listed. Never a total: two outlets covering one
+      OGRA revision are two articles, and adding their estimates together
+      would charge the reader for the same fuel rise twice. The sum is the
+      obvious thing to put here and it would be wrong.
+    #}
+    {% if today.estimates %}
+      <section class="stack">
+        <h2>What this may cost you</h2>
+        <div class="card"><div class="card__body">
+          <div class="stack stack--tight">
+            {% for estimate, article in today.estimates %}
+              {{ impact_line(estimate, article) }}
+            {% endfor %}
+          </div>
+        </div></div>
+        <p class="tiny subtle">
+          Each is a range for that one piece of news, worked out from your own cost
+          profile. They are not added up — two papers reporting the same price change
+          are two alerts, not two costs. Estimates, not financial advice.
+        </p>
+      </section>
+    {% elif not today.can_estimate %}
+      {{ notice('Tell us roughly how your monthly costs are split and we will work out
+                 what each of these is worth to you, in rupees.', 'info',
+                 'We could be doing more with this') }}
+      <p class="small"><a href="/settings#costs">Fill in your cost profile →</a></p>
     {% endif %}
 
     {% if today.rest %}

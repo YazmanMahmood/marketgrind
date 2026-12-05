@@ -531,6 +531,102 @@ async def requeue_article(
     )
 
 
+# -- the impact estimator ----------------------------------------------------
+
+
+@router.get("/coefficients", response_class=HTMLResponse)
+def coefficients(
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """The dials the Business Impact Estimator multiplies by.
+
+    The whole reason this page exists: these numbers are working assumptions,
+    not measurements, and the person who learns they are wrong will be an
+    operator reading estimates six months from now -- not whoever wrote the
+    formulas. They must be able to correct one without a deployment.
+    """
+    return _page(
+        request,
+        "coefficients",
+        admin,
+        "coefficients",
+        rows=stats.impact_coefficients(db),
+        missing=stats.missing_coefficients(db),
+        summary=stats.estimate_summary(db, days=7),
+    )
+
+
+@router.post("/coefficients/{coefficient_id}")
+async def save_coefficient(
+    coefficient_id: int,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Retune one dial.
+
+    The old value goes into the audit log, and every estimate already written
+    keeps the values it was made with -- `impact_estimates.coefficients_used`
+    is a copy, not a reference. So editing this changes what happens next and
+    cannot quietly rewrite what a user was told last week.
+    """
+    from app.models.impact import ImpactCoefficient
+
+    form = await read_form(request)
+    if not csrf_ok(_session(request), str(form.get("csrf_token", ""))):
+        return RedirectResponse(
+            "/admin/coefficients?msg=That+form+had+expired.", status_code=303
+        )
+
+    coefficient = db.get(ImpactCoefficient, coefficient_id)
+    if coefficient is None:
+        return RedirectResponse("/admin/coefficients?msg=No+such+dial.", status_code=303)
+
+    low = _number(form.get("value_low"))
+    high = _number(form.get("value_high"))
+    if low is None or high is None:
+        return RedirectResponse(
+            "/admin/coefficients?msg=Both+ends+have+to+be+numbers.", status_code=303
+        )
+    if low > high:
+        # Swapped rather than refused: somebody who typed them the wrong way
+        # round meant the range, and the formulas order their bands anyway.
+        low, high = high, low
+
+    before = {"low": float(coefficient.value_low), "high": float(coefficient.value_high)}
+    coefficient.value_low = low
+    coefficient.value_high = high
+    note = str(form.get("source_note", "")).strip()
+    if note:
+        coefficient.source_note = note
+    coefficient.updated_by_user_id = admin.id
+    coefficient.updated_by_at = dt.datetime.now(dt.UTC)
+
+    _audit(
+        db,
+        request,
+        admin,
+        action="coefficient.retuned",
+        entity_type="impact_coefficient",
+        entity_id=coefficient.id,
+        before=before,
+        after={
+            "low": low,
+            "high": high,
+            "topic": coefficient.topic.value,
+            "key": coefficient.key,
+            "industry": coefficient.industry,
+        },
+    )
+    db.commit()
+    return RedirectResponse(
+        f"/admin/coefficients?msg={coefficient.key}+saved.+Estimates+from+now+on+use+it.",
+        status_code=303,
+    )
+
+
 # -- helpers -----------------------------------------------------------------
 
 
@@ -582,6 +678,14 @@ def _int_param(request: Request, name: str, default: int, low: int, high: int) -
     except (TypeError, ValueError):
         return default
     return max(low, min(high, value))
+
+
+def _number(value) -> float | None:
+    """A float from a form field, or None when it was not one."""
+    try:
+        return float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
 
 
 def _enum_or_none(value, enum_cls):

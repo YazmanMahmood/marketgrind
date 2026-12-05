@@ -156,6 +156,99 @@
     </form>
   {% endcall %}
 
+  <!-- ------------------------------------------------- the cost estimator -->
+  {#
+    Its own card, and its own form, because this is the one place in the
+    product where answering a question visibly buys the reader something:
+    each box filled in here turns a "we cannot estimate this" on an alert
+    into a number. Folding it into "your business" above would bury that.
+
+    Nothing here is required, nothing is validated beyond being a number, and
+    the percentages are not forced to add up to a hundred. A form that
+    refuses to save until the arithmetic is perfect is a form people abandon
+    halfway — and the estimator would rather work from 95% and say so.
+  #}
+  {% call card('What your costs look like',
+               'Only used to work out what a piece of news costs you. Every box
+                you fill in makes an estimate possible that was not before.') %}
+    <form method="post" action="/settings/costs" class="stack" id="costs">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <p class="small muted">
+        Rough is fine. These are shares of your <strong>total monthly costs</strong>,
+        and nobody expects them to be exact — they decide the size of an estimate,
+        not its existence.
+      </p>
+
+      <div class="grid grid--2">
+        {{ field('pct_raw_materials', 'Raw materials and stock (%)', type='number',
+                 value=(profile.pct_raw_materials | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric') }}
+        {{ field('pct_fuel_transport', 'Fuel and transport (%)', type='number',
+                 value=(profile.pct_fuel_transport | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric',
+                 hint='Diesel, freight, delivery. This is the one a fuel price revision multiplies.') }}
+        {{ field('pct_energy', 'Electricity and gas (%)', type='number',
+                 value=(profile.pct_energy | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric') }}
+        {{ field('pct_labour', 'Wages (%)', type='number',
+                 value=(profile.pct_labour | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric') }}
+        {{ field('pct_other', 'Everything else (%)', type='number',
+                 value=(profile.pct_other | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric') }}
+      </div>
+
+      {% if profile and profile.cost_mix_total %}
+        <p class="small {{ 'muted' if 95 <= profile.cost_mix_total <= 105 else 'strong' }}">
+          Those add up to {{ profile.cost_mix_total | round | int }}%.
+          {%- if profile.cost_mix_total < 95 %}
+            We will estimate on the low side and say so.
+          {%- elif profile.cost_mix_total > 105 %}
+            We will estimate on the high side and say so.
+          {%- endif %}
+        </p>
+      {% endif %}
+
+      <div class="grid grid--2">
+        {{ field('pct_imported_materials', 'Of your materials, how much is imported (%)',
+                 type='number',
+                 value=(profile.pct_imported_materials | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric') }}
+        {{ field('pct_usd_exposure', 'Of your total costs, how much is paid in dollars (%)',
+                 type='number',
+                 value=(profile.pct_usd_exposure | int) if profile else '',
+                 min=0, max=100, step=1, inputmode='numeric',
+                 hint='Leave this blank if you are not sure — we will work it out from the line above.') }}
+      </div>
+
+      <div class="grid grid--2">
+        {{ field('monthly_revenue_pkr', 'Monthly revenue, if you will tell us (Rs)',
+                 type='text', inputmode='numeric',
+                 value=(profile.monthly_revenue_pkr | int) if profile and profile.monthly_revenue_pkr else '',
+                 hint='An exact figure gives a tighter estimate than the band above.') }}
+        {{ field('borrowings_pkr', 'What you owe the bank (Rs)',
+                 type='text', inputmode='numeric',
+                 value=(profile.borrowings_pkr | int) if profile and profile.borrowings_pkr else '',
+                 hint='The only way we can price an SBP rate decision for you. Leave it blank and we will say we cannot.') }}
+      </div>
+
+      <label class="checkbox">
+        <input type="checkbox" name="has_foreign_debt"
+               {% if profile and profile.has_foreign_debt %}checked{% endif %}>
+        <span>
+          <strong>Some of what I owe is in foreign currency</strong><br>
+          <span class="small muted">
+            Then a rupee move changes your repayments as well as your buying, and
+            exchange-rate alerts will say so.
+          </span>
+        </span>
+      </label>
+
+      <div><button class="btn btn--primary">Save my cost profile</button></div>
+    </form>
+  {% endcall %}
+
   <!-- ---------------------------------------------------------- password -->
   {% call card('Password') %}
     <form method="post" action="/settings/password" class="stack">

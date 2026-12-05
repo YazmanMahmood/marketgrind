@@ -35,6 +35,7 @@ from app.models.enums import (
     TranslationStatus,
     Urgency,
 )
+from app.models.impact import ImpactEstimate
 from app.models.matching import Match
 from app.models.source import Source
 from app.models.user import BusinessProfile, Session, TrackedCompany, User
@@ -338,11 +339,37 @@ def test_an_alert_says_why_it_was_sent(user: User, source: Source) -> None:
 
 def test_an_alert_with_no_figures_says_it_cannot_estimate(user: User, source: Source) -> None:
     """The brief's rule, on the page the reader actually looks at: when a
-    figure is missing we say so rather than inventing one."""
+    figure is missing we say so rather than inventing one.
+
+    The reason is carried on the estimate row rather than worked out in the
+    template, so what the reader is told is the same sentence the estimator
+    wrote down -- and the same one the admin portal counts.
+    """
     article = make_article(source)
     article.facts = []
-    html = render("alert_detail.html", user, active="alerts", item=make_item(article))
+    estimate = ImpactEstimate(
+        user_id=7, article_id=42, topic=Topic.FUEL, estimated=False,
+        unestimable_reason=(
+            "We cannot estimate the cost of this one: the article gives no "
+            "figure to work from."
+        ),
+    )
+    html = render(
+        "alert_detail.html", user, active="alerts",
+        item=make_item(article), estimate=estimate,
+    )
     assert "cannot estimate" in html
+
+
+def test_an_alert_on_an_unpriceable_topic_shows_no_cost_card(
+    user: User, source: Source
+) -> None:
+    """A SECP circular has nothing to price. An empty "what this costs you"
+    card would read as something having failed rather than as an honest
+    limit, so the card is absent entirely."""
+    article = make_article(source, topic=Topic.REGULATION_SECP)
+    html = render("alert_detail.html", user, active="alerts", item=make_item(article))
+    assert "What this costs you" not in html
 
 
 def test_a_translated_alert_shows_both_headlines(user: User, source: Source) -> None:
@@ -469,7 +496,7 @@ def test_public_pages_are_reachable(client, path: str) -> None:
 def test_a_signed_out_post_does_not_change_anything(client) -> None:
     """No session means no CSRF token to match, and the dependency refuses it
     before the body ever runs."""
-    for path in ("/settings/email", "/companies", "/alerts/1/save"):
+    for path in ("/settings/email", "/settings/costs", "/companies", "/alerts/1/save"):
         response = client.post(path, data={"csrf_token": "forged"})
         assert response.status_code == 303
         assert response.headers["location"].startswith("/login")
@@ -506,3 +533,97 @@ def test_the_admin_portal_still_redirects_to_its_own_login(client) -> None:
     """Admin and customer share one session mechanism now, but not one login
     page, and a stranger guessing /admin must not learn anything."""
     assert client.get("/admin").headers["location"].startswith("/admin/login")
+
+
+# -- the cost estimator on the customer pages --------------------------------
+
+
+def test_a_percentage_from_a_form_is_clamped_rather_than_rejected() -> None:
+    """These reach columns with a CHECK constraint on them, so a hand-edited
+    form sending 500 must produce a sensible number rather than a 500 page."""
+    from app.users.routes import _percent
+
+    assert _percent("20") == 20
+    assert _percent("500") == 100
+    assert _percent("-5") == 0
+    assert _percent("twenty", current=35) == 35
+    assert _percent("", current=35) == 35, "an empty box keeps what was there"
+
+
+def test_a_blank_money_field_is_none_rather_than_zero() -> None:
+    """The difference matters: "we have not asked what you owe" and "you owe
+    nothing" produce different estimates, and the card says which it is."""
+    from app.users.routes import _money
+
+    assert _money("") is None
+    assert _money(None) is None
+    assert _money("0") == 0
+    assert _money("1,500,000") == 1_500_000, "people type money with commas"
+    assert _money("Rs 2500") == 2500
+    assert _money("lots") is None
+
+
+def test_the_settings_page_asks_for_what_the_estimator_needs(user: User) -> None:
+    html = render(
+        "settings.html", user, active="settings", profile=user.profile,
+        industries=INDUSTRIES, sizes=list(BusinessSize), revenues=list(RevenueRange),
+        topics=list(Topic), cities=COMMON_CITIES, chosen_topics=set(),
+        chosen_cities=[], other_cities=[], sessions=[], this_session=None,
+    )
+    assert "Fuel and transport (%)" in html
+    assert "What you owe the bank" in html
+    assert 'action="/settings/costs"' in html
+
+
+def test_the_settings_page_explains_why_the_questions_are_worth_answering(
+    user: User,
+) -> None:
+    """The one form in the product where filling a box in visibly buys the
+    reader something. Saying so is the difference between it being filled in
+    and being skipped."""
+    html = render(
+        "settings.html", user, active="settings", profile=user.profile,
+        industries=INDUSTRIES, sizes=list(BusinessSize), revenues=list(RevenueRange),
+        topics=list(Topic), cities=COMMON_CITIES, chosen_topics=set(),
+        chosen_cities=[], other_cities=[], sessions=[], this_session=None,
+    )
+    assert "makes an estimate possible that was not before" in html
+
+
+def test_a_dashboard_with_estimates_lists_them_without_adding_them_up(
+    user: User, source: Source
+) -> None:
+    """Two papers reporting the same OGRA revision are two alerts, not two
+    costs. A total is the obvious thing to put on a dashboard and it would
+    charge the reader twice."""
+    from app.models.impact import ImpactEstimate
+
+    article = make_article(source)
+    estimate = ImpactEstimate(
+        user_id=7, article_id=42, topic=Topic.FUEL, estimated=True,
+        impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal("9600"),
+        impact_low_pct=Decimal("0.0007"), impact_high_pct=Decimal("0.0011"),
+    )
+    today = feed.Today(
+        rest=[make_item(article)],
+        estimates=[(estimate, article)],
+        can_estimate=True,
+    )
+    html = render(
+        "dashboard.html", user, active="dashboard", today=today,
+        greeting="Good morning", unread=0,
+    )
+    assert "What this may cost you" in html
+    assert "Rs 6,200" in html
+    assert "They are not added up" in html
+
+
+def test_a_dashboard_with_no_cost_profile_offers_to_do_more(
+    user: User, source: Source
+) -> None:
+    today = feed.Today(rest=[make_item(make_article(source))], can_estimate=False)
+    html = render(
+        "dashboard.html", user, active="dashboard", today=today,
+        greeting="Good morning", unread=0,
+    )
+    assert "/settings#costs" in html

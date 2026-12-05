@@ -1,0 +1,163 @@
+{% extends "admin/_layout.html" %}
+{% from "admin/_components.html" import stat, pill, empty, card, bar %}
+
+{% block title %}Estimator{% endblock %}
+{% block heading %}Business Impact Estimator{% endblock %}
+{% block subheading %}The dials, and what they produced{% endblock %}
+
+{% block content %}
+
+<div class="mb-5 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 p-4 text-sm">
+  <p class="text-amber-900 dark:text-amber-200">
+    <strong>Every number on this page is a working assumption, not a measurement.</strong>
+    None of them was derived from data we hold. They are here, editable, precisely because
+    the person who finds out one of them is wrong will be whoever is reading estimates six
+    months from now — not whoever wrote the formulas.
+  </p>
+  <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">
+    Editing a dial changes estimates made from now on. It does not rewrite one already
+    shown to a user: every <code>impact_estimates</code> row keeps a copy of the values it
+    was made with, so an old figure stays explainable by the dials that produced it.
+  </p>
+</div>
+
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+  {{ stat('Estimates, 7 days', summary.total | num) }}
+  {{ stat('Answered with a figure', summary.estimated | num,
+          pct(summary.estimated, summary.total) ~ ' of them',
+          tone='good' if summary.estimated else 'plain') }}
+  {{ stat('Could not estimate', summary.unestimable | num,
+          'reasons below', tone='warn' if summary.unestimable else 'plain') }}
+  {{ stat('Dials with no row', missing | length,
+          'using the shipped default',
+          tone='warn' if missing else 'plain') }}
+</div>
+
+{% if missing %}
+  <div class="mb-6 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950 p-4 text-sm">
+    <p class="text-rose-900 dark:text-rose-200">
+      These dials are in use but have no row here, so they cannot be edited. The estimator
+      is falling back to the value the code ships with, which is correct but not tunable.
+      A migration is outstanding.
+    </p>
+    <ul class="mt-2 text-xs text-rose-800 dark:text-rose-300 list-disc list-inside">
+      {% for item in missing %}
+        <li><code>{{ item.topic.value }}.{{ item.key }}{% if item.industry %} ({{ item.industry }}){% endif %}</code>
+          — {{ item.low }} to {{ item.high }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
+
+<div class="grid gap-5 lg:grid-cols-2 mb-6">
+  {% call card('Why we could not estimate', 'The reason, counted. Last 7 days.') %}
+    {% if not summary.by_reason %}
+      {{ empty('Nothing refused yet.') }}
+    {% else %}
+      {% set worst = summary.by_reason[0][1] %}
+      {% for reason, count in summary.by_reason %}
+        {{ bar(reason | shorten(60), count, worst, 'amber') }}
+      {% endfor %}
+      <p class="mt-3 text-xs text-slate-500">
+        A reason that dominates this list is either a formula being too strict or a profile
+        question people are not answering. Both are fixable; neither is visible anywhere else.
+      </p>
+    {% endif %}
+  {% endcall %}
+
+  {% call card('How sure we were', 'Confidence on the estimates that produced a figure.') %}
+    {% if not summary.by_confidence %}
+      {{ empty('No estimates yet.') }}
+    {% else %}
+      {% set most = summary.by_confidence[0][1] %}
+      {% for confidence, count in summary.by_confidence %}
+        {{ bar(confidence, count, most,
+               'emerald' if confidence == 'high' else ('sky' if confidence == 'medium' else 'amber')) }}
+      {% endfor %}
+      <p class="mt-3 text-xs text-slate-500">
+        Confidence is worked out from how the answer was reached: a change read as a before
+        and an after, a profile with the relevant question answered, and a dial narrow enough
+        to be worth having.
+      </p>
+    {% endif %}
+  {% endcall %}
+</div>
+
+{% call card('The dials', 'Low and high. The gap between them is the width of every estimate they touch.') %}
+  {% if not rows %}
+    {{ empty('No coefficients in the database.',
+             'Run the migrations. Until then the estimator uses the values the code ships with.') }}
+  {% else %}
+    <div class="space-y-4">
+      {% for item in rows %}
+        {% set dial = item.row %}
+        <div class="rounded-lg border border-slate-200 dark:border-slate-800 p-4">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <code class="font-medium">{{ dial.key }}</code>
+            {{ pill(dial.topic.value.replace('_', ' '), 'info') }}
+            {% if dial.industry %}{{ pill(dial.industry) }}{% else %}{{ pill('all industries') }}{% endif %}
+            {% if item.unknown %}
+              {{ pill('no longer used by the code', 'bad') }}
+            {% elif item.edited %}
+              {{ pill('edited — default was ' ~ item.default_low ~ '–' ~ item.default_high, 'warn') }}
+            {% else %}
+              {{ pill('as shipped', 'plain') }}
+            {% endif %}
+          </div>
+
+          {% if dial.description %}
+            <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{{ dial.description }}</p>
+          {% endif %}
+          {% if dial.source_note %}
+            <p class="mt-1 text-xs text-slate-500">Where it came from: {{ dial.source_note }}</p>
+          {% endif %}
+
+          <form method="post" action="/admin/coefficients/{{ dial.id }}"
+                class="mt-3 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label class="text-xs text-slate-500">
+              Low
+              <input type="number" step="0.0001" name="value_low" value="{{ dial.value_low }}"
+                     class="mt-0.5 block w-28 rounded border border-slate-300 dark:border-slate-700
+                            bg-white dark:bg-slate-950 px-2 py-1 text-sm tabular-nums">
+            </label>
+            <label class="text-xs text-slate-500">
+              High
+              <input type="number" step="0.0001" name="value_high" value="{{ dial.value_high }}"
+                     class="mt-0.5 block w-28 rounded border border-slate-300 dark:border-slate-700
+                            bg-white dark:bg-slate-950 px-2 py-1 text-sm tabular-nums">
+            </label>
+            <label class="text-xs text-slate-500 grow min-w-48">
+              Why you changed it
+              <input type="text" name="source_note" value="{{ dial.source_note or '' }}"
+                     placeholder="What you based the new value on"
+                     class="mt-0.5 block w-full rounded border border-slate-300 dark:border-slate-700
+                            bg-white dark:bg-slate-950 px-2 py-1 text-sm">
+            </label>
+            <button class="rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900
+                           px-3 py-1.5 text-sm font-medium">Save</button>
+          </form>
+
+          {% if dial.updated_by_at %}
+            <p class="mt-2 text-xs text-slate-400">
+              Last changed {{ dial.updated_by_at | ago }}.
+            </p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endcall %}
+
+{% if summary.by_topic %}
+  <div class="mt-5">
+    {% call card('Estimates by topic', 'Last 7 days.') %}
+      {% set most = summary.by_topic[0][1] %}
+      {% for topic, count in summary.by_topic %}
+        {{ bar(topic.replace('_', ' ') if topic else 'none', count, most) }}
+      {% endfor %}
+    {% endcall %}
+  </div>
+{% endif %}
+
+{% endblock %}

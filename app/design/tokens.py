@@ -114,6 +114,16 @@ SENTIMENT_TONE: dict[str, str] = {
     "neutral": "plain",
 }
 
+#: How much to trust a cost estimate, as a tone. Note that this is not a
+#: good-news scale: a high-confidence estimate of a large extra cost is bad
+#: news we are sure about. So HIGH is info rather than success, and LOW is
+#: warning -- it is warning the reader about the figure, not about the news.
+CONFIDENCE_TONE: dict[str, str] = {
+    "high": "info",
+    "medium": "plain",
+    "low": "warning",
+}
+
 
 def css_variables(dark: bool = False) -> str:
     """The palette as CSS custom property declarations.
@@ -151,3 +161,7 @@ def tone_for_direction(direction: str | None) -> str:
 
 def tone_for_sentiment(sentiment: str | None) -> str:
     return SENTIMENT_TONE.get((sentiment or "").lower(), "plain")
+
+
+def tone_for_confidence(confidence: str | None) -> str:
+    return CONFIDENCE_TONE.get((confidence or "").lower(), "plain")

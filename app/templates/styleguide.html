@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/ui.html" import badge, urgency_badge, stat, notice, empty, card, field, alert_card, figure, pagination %}
+{% from "components/ui.html" import badge, urgency_badge, stat, notice, empty, card, field, alert_card, figure, pagination, impact %}
 
 {% block title %}Style guide · MarketGrind{% endblock %}
 
@@ -183,6 +183,26 @@
         The quoted sentence is shown with every figure, always. It is the reader's proof that we
         read the number out of the article rather than produced it.
       </p>
+    {% endcall %}
+  </section>
+
+  <!-- ================================================== impact -->
+  <section class="stack">
+    <h2>Cost estimate</h2>
+    <p class="muted">
+      The one component that shows a number we worked out rather than one we read. The range
+      never collapses to a single figure, the assumptions are never folded away behind a
+      toggle, and the footnote is part of the component rather than something a page has to
+      remember. Both states are shown: an answer, and an honest refusal.
+    </p>
+
+    {% call card('What this costs you',
+                 'Worked out from the figures above and your own business profile.') %}
+      {{ impact(sample_estimate) }}
+    {% endcall %}
+
+    {% call card('What this costs you', 'The same component, with nothing to work from.') %}
+      {{ impact(unestimable) }}
     {% endcall %}
   </section>
 

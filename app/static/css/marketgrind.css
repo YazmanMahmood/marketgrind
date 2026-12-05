@@ -521,6 +521,66 @@ hr { border: 0; border-top: 1px solid var(--c-border); margin: var(--s-5) 0; }
   font-style: italic;
 }
 
+/* -- the impact estimate ------------------------------------------------- */
+
+/*
+ * The one component in the system that shows a number we worked out rather
+ * than one we read. Everything about it is built to stop the figure being
+ * mistaken for a fact: the range is written as a range and never collapses to
+ * a midpoint, the assumptions sit directly under it rather than behind a
+ * disclosure, and the footnote is part of the component rather than something
+ * a page has to remember to add.
+ */
+.impact__range {
+  font-size: var(--t-2xl);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  font-variant-numeric: tabular-nums;
+}
+.impact__range--cost { color: var(--c-danger-text); }
+.impact__range--saving { color: var(--c-success-text); }
+.impact__lead { font-size: var(--t-sm); color: var(--c-text-muted); }
+.impact__scale {
+  margin-block-start: var(--s-1);
+  font-size: var(--t-sm);
+  color: var(--c-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.impact__why { margin-block-start: var(--s-4); line-height: var(--lh-normal); }
+
+.impact__assumptions {
+  margin-block-start: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  background: var(--c-surface-sunken);
+  border-radius: var(--radius);
+  font-size: var(--t-sm);
+  color: var(--c-text-muted);
+}
+.impact__assumptions h3 {
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-subtle);
+  margin-block-end: var(--s-2);
+}
+.impact__assumptions ul { margin: 0; padding-inline-start: var(--s-5); }
+.impact__assumptions li + li { margin-block-start: var(--s-1); }
+
+.impact__actions { margin-block-start: var(--s-4); }
+.impact__actions h3 { font-size: var(--t-base); margin-block-end: var(--s-2); }
+.impact__actions ul { margin: 0; padding-inline-start: var(--s-5); line-height: var(--lh-normal); }
+.impact__actions li + li { margin-block-start: var(--s-2); }
+
+/* Never hidden, never smaller than the small text around it, and never
+   optional: it is the sentence that makes the number honest. */
+.impact__footnote {
+  margin-block-start: var(--s-4);
+  padding-block-start: var(--s-3);
+  border-block-start: 1px solid var(--c-border);
+  font-size: var(--t-xs);
+  color: var(--c-text-muted);
+}
+
 /* -- statistics ---------------------------------------------------------- */
 
 .stat { padding: var(--s-3) var(--s-4); background: var(--c-surface);

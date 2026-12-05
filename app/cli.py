@@ -383,20 +383,25 @@ def cmd_seed_demo(args: argparse.Namespace) -> int:
              EventType.PRICE_CHANGE, Sentiment.NEGATIVE, True,
              "A fictional fuel price change, here to show how a high-urgency alert looks.",
              ("petrol", "up", 2, "PKR_per_litre", 251.5, 253.5)),
+            # The before-and-after pair on these is what lets the Phase 8
+            # estimator do anything with them. A demo whose every cost card
+            # says "we cannot estimate this" would misrepresent the product
+            # rather than show it.
             ("DEMO: State Bank holds the policy rate at 11pc", Topic.INTEREST_RATE_SBP,
              Urgency.MEDIUM, EventType.RATE_DECISION, Sentiment.NEUTRAL, True,
-             "A fictional monetary policy decision. No figure here is real.", None),
+             "A fictional monetary policy decision. No figure here is real.",
+             ("policy_rate", "unchanged", None, "percent", 11.0, 11.0)),
             ("DEMO: Cement prices up Rs30 a bag in Punjab", Topic.COMMODITY_PRICES,
              Urgency.HIGH, EventType.PRICE_CHANGE, Sentiment.NEGATIVE, True,
              "A fictional commodity move, for the construction industry.",
-             ("cement", "up", 30, "PKR_per_bag", None, None)),
+             ("cement", "up", 30, "PKR_per_bag", 1180, 1210)),
             ("DEMO: Protest closes the M-2 near Sheikhupura", Topic.ROAD_CLOSURE_PROTEST,
              Urgency.HIGH, EventType.PROTEST_CLOSURE, Sentiment.NEGATIVE, True,
              "A fictional road closure, to show a local disruption alert.", None),
             ("DEMO: Rupee closes at 310.50 against the dollar", Topic.EXCHANGE_RATE,
              Urgency.MEDIUM, EventType.PRICE_CHANGE, Sentiment.NEUTRAL, True,
              "A fictional exchange rate close.",
-             ("usd_pkr", "up", None, "PKR_per_USD", None, 310.5)),
+             ("usd_pkr", "up", None, "PKR_per_USD", 308.75, 310.5)),
             ("DEMO: A story judged not relevant", Topic.OTHER, Urgency.LOW,
              EventType.OTHER, Sentiment.NEUTRAL, False,
              "Here to show what an article marked not relevant looks like.", None),
@@ -599,6 +604,65 @@ def cmd_preview_email(args: argparse.Namespace) -> int:
     return 0
 
 
+# -- Phase 8: the impact estimator -------------------------------------------
+
+
+def cmd_estimate(args: argparse.Namespace) -> int:
+    """Work out cost estimates for recent matches, and show what came back.
+
+    Prints the refusals as well as the answers, and that is the point of the
+    command: a run where nine estimates in ten say "we cannot estimate this"
+    is a profile question nobody is answering or a formula that is too strict,
+    and neither is visible from the figure that *did* come out.
+    """
+    from app.db import session_scope
+    from app.impact.engine import run_estimates
+    from app.models.content import Article
+    from app.models.impact import ImpactEstimate
+    from sqlalchemy import desc, select
+
+    with session_scope() as db:
+        written = run_estimates(db, limit=args.limit)
+
+    print(f"{written} estimate(s) written.
+")
+
+    with session_scope() as db:
+        rows = db.execute(
+            select(ImpactEstimate, Article)
+            .join(Article, Article.id == ImpactEstimate.article_id)
+            .order_by(desc(ImpactEstimate.id))
+            .limit(args.show)
+        ).all()
+
+        if not rows:
+            print("Nothing to show. Run `match` first, and check a user has a profile.")
+            return 0
+
+        for estimate, article in rows:
+            print(f"#{estimate.id}  user {estimate.user_id}  {estimate.topic}")
+            print(f"  {article.display_title[:90]}")
+            if not estimate.estimated:
+                print(f"  no estimate: {estimate.unestimable_reason}")
+            else:
+                if estimate.impact_low_pkr is not None:
+                    print(
+                        f"  Rs {float(estimate.impact_low_pkr):,.0f} to "
+                        f"Rs {float(estimate.impact_high_pkr):,.0f} a month"
+                    )
+                if estimate.impact_low_pct is not None:
+                    print(
+                        f"  {float(estimate.impact_low_pct) * 100:.2f}% to "
+                        f"{float(estimate.impact_high_pct) * 100:.2f}% of monthly cost"
+                    )
+                print(f"  confidence: {estimate.confidence}  horizon: {estimate.time_horizon}")
+                print(f"  {estimate.explanation}")
+                for line in estimate.assumptions or []:
+                    print(f"    assumed: {line}")
+            print()
+    return 0
+
+
 def _any_matches(db, user_id: int, limit: int = 8):
     """Recent matches whether or not they have been emailed, for previewing."""
     from sqlalchemy import select
@@ -692,6 +756,13 @@ def main(argv: list[str] | None = None) -> int:
     test_email = sub.add_parser("test-email", help="send one real message to prove delivery works")
     test_email.add_argument("to", help="the address to send to")
     test_email.set_defaults(func=cmd_test_email)
+
+    estimate = sub.add_parser(
+        "estimate", help="work out what recent matches cost the users they matched"
+    )
+    estimate.add_argument("--limit", type=int, default=200, help="matches in this pass")
+    estimate.add_argument("--show", type=int, default=10, help="how many results to print")
+    estimate.set_defaults(func=cmd_estimate)
 
     preview = sub.add_parser("preview-email", help="write sample emails to files for proof-reading")
     preview.add_argument("--out", default="var/email-preview", help="where to write them")

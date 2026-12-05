@@ -63,7 +63,11 @@
 {%- endmacro %}
 
 
-{% macro field(name, label, type='text', value='', hint=None, error=None, required=false, placeholder='', autocomplete=None) -%}
+{% macro field(name, label, type='text', value='', hint=None, error=None, required=false, placeholder='', autocomplete=None, min=None, max=None, step=None, inputmode=None) -%}
+  {#- min/max/step are for the numeric fields the cost estimator needs. They
+      are a convenience, never a guarantee: every one of these values is
+      clamped again on the server, because the columns behind them carry CHECK
+      constraints and a hand-edited form must not be able to produce a 500. -#}
   <div class="field">
     <label class="field__label" for="{{ name }}">
       {{ label }}{% if required %} <span class="subtle" aria-hidden="true">*</span>{% endif %}
@@ -72,6 +76,10 @@
            value="{{ value }}"
            {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
            {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+           {% if min is not none %}min="{{ min }}"{% endif %}
+           {% if max is not none %}max="{{ max }}"{% endif %}
+           {% if step is not none %}step="{{ step }}"{% endif %}
+           {% if inputmode %}inputmode="{{ inputmode }}"{% endif %}
            {% if required %}required{% endif %}
            {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
     {% if error %}
@@ -139,6 +147,127 @@
   {% if fact.evidence %}
     <p class="evidence">“{{ fact.evidence }}”</p>
   {% endif %}
+{%- endmacro %}
+
+
+{% macro impact(estimate) -%}
+  {#
+    The Business Impact Estimator's answer.
+
+    Four rules are built into this macro rather than left to the page, because
+    a page that forgets one of them publishes a number that reads as a fact:
+
+      1. The figure is always a range. It never collapses to a midpoint, even
+         when the two ends round to the same thing.
+      2. The assumptions are always shown, in full, above the fold — not
+         behind a "details" toggle. An estimate without its assumptions is
+         not honest, and nobody opens the toggle.
+      3. The confidence is always shown, and low confidence is marked as a
+         warning rather than left for the reader to infer.
+      4. The footnote is part of the component. It says what this is and what
+         it is not, and no page can leave it off.
+
+    When there is no estimate, the reason is shown instead — and the reason is
+    written to tell the reader which question to go and answer.
+  #}
+  {% if not estimate or not estimate.estimated %}
+    {{ notice(estimate.unestimable_reason if estimate and estimate.unestimable_reason
+              else 'We cannot estimate what this one costs you.', 'warning') }}
+    {% if estimate and estimate.unestimable_reason and 'settings' in estimate.unestimable_reason %}
+      <p class="small" style="margin-block-start: var(--s-3);">
+        <a href="/settings#costs">Fill that in now</a> — it takes a minute and it
+        applies to every alert after this one.
+      </p>
+    {% endif %}
+  {% else %}
+    {% set low = estimate.impact_low_pkr %}
+    {% set high = estimate.impact_high_pkr %}
+    {#- Which way round it reads is decided by whichever figure we actually
+        have. An interest-rate estimate for somebody who has not told us their
+        turnover has rupees and no share of cost; the exchange-rate one for the
+        same person has the share and no rupees. -#}
+    {% set sign_low = low if low is not none else estimate.impact_low_pct %}
+    {% set sign_high = high if high is not none else estimate.impact_high_pct %}
+    {% set costs = (sign_low or 0) + (sign_high or 0) > 0 %}
+    {% set nothing = (sign_low == 0 and sign_high == 0) %}
+
+    <div class="impact">
+      {% if nothing %}
+        <p class="impact__lead">What this changes for you</p>
+        <p class="impact__range">Nothing</p>
+      {% elif low is not none and high is not none %}
+        <p class="impact__lead">{{ 'This may add' if costs else 'This may save you' }}</p>
+        <p class="impact__range impact__range--{{ 'cost' if costs else 'saving' }}">
+          {{ low | abs | rupees }} – {{ high | abs | rupees }}
+          <span class="small muted" style="font-weight: 400;">a month</span>
+        </p>
+      {% else %}
+        {#- No revenue figure, so rupees are impossible and the share is not. -#}
+        <p class="impact__lead">{{ 'This may add' if costs else 'This may save you' }}</p>
+        <p class="impact__range impact__range--{{ 'cost' if costs else 'saving' }}">
+          {{ estimate.impact_low_pct | cost_share }} – {{ estimate.impact_high_pct | cost_share }}
+          <span class="small muted" style="font-weight: 400;">of your monthly costs</span>
+        </p>
+      {% endif %}
+
+      {% if not nothing and low is not none and estimate.impact_low_pct is not none %}
+        <p class="impact__scale">
+          That is {{ estimate.impact_low_pct | cost_share }} to
+          {{ estimate.impact_high_pct | cost_share }} of your monthly costs.
+        </p>
+      {% endif %}
+
+      <div class="row" style="margin-block-start: var(--s-3);">
+        {% if estimate.confidence %}
+          {{ badge(estimate.confidence.value ~ ' confidence',
+                   tone_for_confidence(estimate.confidence.value)) }}
+        {% endif %}
+        {% if estimate.time_horizon %}{{ badge(estimate.time_horizon) }}{% endif %}
+        {% if estimate.effect_channel %}{{ badge(estimate.effect_channel) }}{% endif %}
+      </div>
+
+      {% if estimate.explanation %}
+        <p class="impact__why">{{ estimate.explanation }}</p>
+      {% endif %}
+
+      {% if estimate.assumptions %}
+        <div class="impact__assumptions">
+          <h3>What we assumed</h3>
+          <ul>
+            {% for line in estimate.assumptions %}<li>{{ line }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      {% if estimate.suggested_actions %}
+        <div class="impact__actions">
+          <h3>What you could do</h3>
+          <ul>
+            {% for line in estimate.suggested_actions %}<li>{{ line }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      <p class="impact__footnote">
+        Estimate based on your profile and public data, not financial advice.
+        The figures above were read out of the article; the arithmetic that turns
+        them into this range is ours, and it is shown in full.
+        <a href="/settings#costs">Change what we assume about your business</a>.
+      </p>
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+
+{% macro impact_line(estimate, article) -%}
+  {#- One estimate in a single line, for the dashboard. Still a range. -#}
+  <a class="row row--between" href="/alerts/{{ article.id }}"
+     style="gap: var(--s-3); padding: var(--s-2) 0; text-decoration: none;">
+    <span class="small truncate">{{ article.display_title | shorten(70) }}</span>
+    <span class="nowrap tabular {{ 'strong' if estimate.impact_low_pkr else '' }}">
+      {{ estimate.impact_low_pkr | abs | rupees }} – {{ estimate.impact_high_pkr | abs | rupees }}
+    </span>
+  </a>
 {%- endmacro %}
 
 

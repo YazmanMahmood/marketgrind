@@ -22,13 +22,19 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.design.tokens import COLOURS, DARK_COLOURS
+from app.impact.coefficients import Coefficients, defaults_for
+from app.impact.engine import as_row
+from app.impact.formulas import FactView, Outcome, fuel
+from app.impact.profile import exposure_of
 from app.models.content import Article, ExtractedFact
 from app.models.enums import (
     AnalysisStatus,
+    BusinessSize,
     Category,
     Direction,
     EventType,
     Language,
+    RevenueRange,
     Sentiment,
     SourceMethod,
     SourceStatus,
@@ -37,6 +43,7 @@ from app.models.enums import (
     Urgency,
 )
 from app.models.source import Source
+from app.models.user import BusinessProfile
 from app.web.templates import templates
 
 router = APIRouter(tags=["design"], include_in_schema=False)
@@ -104,6 +111,53 @@ def _sample_article(
     return article
 
 
+def _sample_profile() -> BusinessProfile:
+    """A fictional but complete business, for the estimate component.
+
+    Obviously made up, like everything else on this page, and never written to
+    the database -- the style guide has to work on a laptop with no Postgres.
+    """
+    return BusinessProfile(
+        id=1,
+        user_id=1,
+        industry="construction",
+        size=BusinessSize.SMALL,
+        revenue_range=RevenueRange.R5M_25M,
+        monthly_revenue_pkr=Decimal("12000000"),
+        pct_raw_materials=Decimal("45"),
+        pct_fuel_transport=Decimal("18"),
+        pct_energy=Decimal("8"),
+        pct_labour=Decimal("22"),
+        pct_other=Decimal("7"),
+        pct_imported_materials=Decimal("30"),
+        pct_usd_exposure=Decimal("15"),
+        has_foreign_debt=False,
+        main_materials="Cement, steel rebar, diesel.",
+    )
+
+
+def _sample_estimates(facts: list[ExtractedFact]):
+    """Two estimates, both produced by the real formulas.
+
+    Not hand-written. A style guide showing a made-up sample of the one
+    component whose entire job is honesty would be an odd thing to ship, and
+    it would stop matching the moment the arithmetic changed. These run the
+    same code path a user's alert does, minus the database.
+    """
+    coefficients = Coefficients(defaults_for(Topic.FUEL, "construction"))
+    exposure = exposure_of(_sample_profile(), coefficients)
+    views = [FactView.of(fact) for fact in facts]
+
+    answered = fuel(views, exposure, coefficients)
+    answered.assumptions = [*exposure.assumptions, *answered.assumptions]
+
+    refused = Outcome.cannot(
+        "We cannot estimate the cost of this one: the article gives no figure "
+        "to work from."
+    )
+    return as_row(answered, Topic.FUEL), as_row(refused, Topic.FUEL)
+
+
 @router.get("/style-guide", response_class=HTMLResponse)
 def style_guide(request: Request) -> HTMLResponse:
     articles = [
@@ -165,11 +219,15 @@ def style_guide(request: Request) -> HTMLResponse:
         ),
     ]
 
+    sample_estimate, unestimable = _sample_estimates(facts)
+
     return templates.TemplateResponse(
         request,
         "styleguide.html",
         {
             "user": None,
+            "sample_estimate": sample_estimate,
+            "unestimable": unestimable,
             "csrf_token": "",
             "active": None,
             "articles": articles,

@@ -632,3 +632,148 @@ def open_incidents(db: Session) -> list[Incident]:
             .order_by(desc(Incident.opened_at))
         )
     )
+
+
+# -- the impact estimator ----------------------------------------------------
+
+
+@dataclass
+class CoefficientRow:
+    """One tunable dial, with whether it still matches what the code ships."""
+
+    row: object
+    default_low: float | None
+    default_high: float | None
+
+    @property
+    def edited(self) -> bool:
+        if self.default_low is None:
+            return False
+        return (
+            float(self.row.value_low) != self.default_low
+            or float(self.row.value_high) != self.default_high
+        )
+
+    @property
+    def unknown(self) -> bool:
+        """True for a row the code has no default for -- usually a dial that
+        was removed in a later version and left behind in the database."""
+        return self.default_low is None
+
+
+def impact_coefficients(db: Session) -> list[CoefficientRow]:
+    """Every coefficient, in a sensible reading order, against its default.
+
+    The default is carried alongside so the page can mark what an admin has
+    changed. Without that, a retuned system looks exactly like a fresh one and
+    nobody can tell which numbers have been touched.
+    """
+    from app.impact.coefficients import DEFAULTS
+    from app.models.impact import ImpactCoefficient
+
+    shipped = {
+        (item.topic.value, item.key, item.industry): item for item in DEFAULTS
+    }
+    rows = db.scalars(
+        select(ImpactCoefficient).order_by(
+            ImpactCoefficient.topic, ImpactCoefficient.key, ImpactCoefficient.industry
+        )
+    ).all()
+
+    out = []
+    for row in rows:
+        default = shipped.get((row.topic.value, row.key, row.industry))
+        out.append(
+            CoefficientRow(
+                row=row,
+                default_low=default.low if default else None,
+                default_high=default.high if default else None,
+            )
+        )
+    return out
+
+
+def missing_coefficients(db: Session) -> list:
+    """Dials the code uses that have no row to edit.
+
+    They still work -- the loader falls back to the shipped default -- but an
+    admin cannot retune what is not there, so the page says which migration is
+    outstanding rather than leaving a silent gap.
+    """
+    from app.impact.coefficients import DEFAULTS
+    from app.models.impact import ImpactCoefficient
+
+    present = {
+        (row.topic.value, row.key, row.industry)
+        for row in db.scalars(select(ImpactCoefficient))
+    }
+    return [
+        item
+        for item in DEFAULTS
+        if (item.topic.value, item.key, item.industry) not in present
+    ]
+
+
+@dataclass
+class EstimateSummary:
+    """How the estimator is doing, counted from rows it actually wrote."""
+
+    total: int = 0
+    estimated: int = 0
+    unestimable: int = 0
+    by_reason: list[tuple[str, int]] = field(default_factory=list)
+    by_topic: list[tuple[str, int]] = field(default_factory=list)
+    by_confidence: list[tuple[str, int]] = field(default_factory=list)
+
+    @property
+    def estimable_share(self) -> float:
+        return (self.estimated / self.total) if self.total else 0.0
+
+
+def estimate_summary(db: Session, days: int = 7) -> EstimateSummary:
+    """What the estimator managed to answer, and what stopped it.
+
+    `by_reason` is the one worth watching. A reason that dominates the list is
+    either a formula that is too strict or a profile question people are not
+    answering -- and both are fixable, but only if the counts are visible.
+    """
+    from app.models.impact import ImpactEstimate
+
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
+    base = select(ImpactEstimate).where(ImpactEstimate.created_at >= since).subquery()
+
+    summary = EstimateSummary()
+    summary.total = _count(db, select(func.count()).select_from(base))
+    summary.estimated = _count(
+        db, select(func.count()).select_from(base).where(base.c.estimated.is_(True))
+    )
+    summary.unestimable = summary.total - summary.estimated
+
+    summary.by_reason = [
+        (reason or "unspecified", count)
+        for reason, count in db.execute(
+            select(base.c.unestimable_reason, func.count())
+            .where(base.c.estimated.is_(False))
+            .group_by(base.c.unestimable_reason)
+            .order_by(desc(func.count()))
+            .limit(10)
+        ).all()
+    ]
+    summary.by_topic = [
+        (topic, count)
+        for topic, count in db.execute(
+            select(base.c.topic, func.count())
+            .group_by(base.c.topic)
+            .order_by(desc(func.count()))
+        ).all()
+    ]
+    summary.by_confidence = [
+        (confidence or "none", count)
+        for confidence, count in db.execute(
+            select(base.c.confidence, func.count())
+            .where(base.c.estimated.is_(True))
+            .group_by(base.c.confidence)
+            .order_by(desc(func.count()))
+        ).all()
+    ]
+    return summary

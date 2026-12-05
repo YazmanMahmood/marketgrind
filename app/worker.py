@@ -55,6 +55,12 @@ MATCH_INTERVAL_MINUTES = 5
 # a slow mail provider cannot hold up the matching pass.
 IMMEDIATE_INTERVAL_MINUTES = 10
 
+# How often cost estimates are worked out for new matches. Nothing depends on
+# this for correctness -- opening an alert computes the estimate anyway -- so
+# it exists only to make sure the figure is already there when the page loads
+# rather than being calculated while somebody waits.
+ESTIMATE_INTERVAL_MINUTES = 5
+
 
 def heartbeat() -> None:
     HEARTBEAT_FILE.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
@@ -208,6 +214,17 @@ def match_articles() -> None:
     _job("match", lambda db: run_matching(db).matches_created)
 
 
+def estimate_impact() -> None:
+    """Work out what recent matches cost the users they matched.
+
+    Runs after matching and before the immediate alerts, so an urgent article
+    has its estimate ready by the time the email goes out.
+    """
+    from app.impact.engine import run_estimates
+
+    _job("estimate", run_estimates)
+
+
 def send_immediate() -> None:
     """Email high-urgency matches at once.
 
@@ -293,6 +310,18 @@ def build_scheduler() -> BlockingScheduler:
         coalesce=True,
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=4),
+    )
+    scheduler.add_job(
+        estimate_impact,
+        trigger="interval",
+        minutes=ESTIMATE_INTERVAL_MINUTES,
+        id="estimate",
+        name="Estimate business impact",
+        coalesce=True,
+        max_instances=1,
+        # After matching: there is nothing to estimate until something has
+        # matched somebody.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=5),
     )
     scheduler.add_job(
         send_immediate,

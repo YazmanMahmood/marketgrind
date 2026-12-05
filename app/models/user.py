@@ -129,6 +129,14 @@ class BusinessProfile(TimestampMixin, Base):
     pct_usd_exposure: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
     has_foreign_debt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
+    # Outstanding borrowings, in rupees. Null means "not told us", which is a
+    # different thing from zero and is treated differently: zero means an SBP
+    # decision costs this business nothing, and null means we decline to say.
+    # Nothing else in the schema can stand in for it -- a cost mix says what a
+    # business spends, not what it owes -- so without this the interest-rate
+    # formula has no honest answer at all.
+    borrowings_pkr: Mapped[float | None] = mapped_column(Numeric(18, 2))
+
     main_products: Mapped[str | None] = mapped_column(Text)
     main_materials: Mapped[str | None] = mapped_column(Text)
     onboarding_completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -150,13 +158,25 @@ class BusinessProfile(TimestampMixin, Base):
 
     @property
     def cost_mix_total(self) -> float:
-        """Should be near 100. The estimator reports it among its assumptions."""
+        """Should be near 100. The estimator reports it among its assumptions.
+
+        Each part is coerced rather than added directly. The column defaults
+        are applied on INSERT, so a profile that has been built in Python but
+        not yet flushed has nulls in them -- and a settings page that raises a
+        TypeError because the row has not reached the database yet would be a
+        silly way to lose a form.
+        """
         return float(
-            self.pct_raw_materials
-            + self.pct_fuel_transport
-            + self.pct_energy
-            + self.pct_labour
-            + self.pct_other
+            sum(
+                float(value or 0)
+                for value in (
+                    self.pct_raw_materials,
+                    self.pct_fuel_transport,
+                    self.pct_energy,
+                    self.pct_labour,
+                    self.pct_other,
+                )
+            )
         )
 
 

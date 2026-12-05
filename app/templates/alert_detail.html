@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/ui.html" import badge, urgency_badge, figure, card, notice %}
+{% from "components/ui.html" import badge, urgency_badge, figure, card, notice, impact %}
 
 {% block title %}{{ item.article.display_title | shorten(60) }} · MarketGrind{% endblock %}
 {% block container_class %}container--narrow{% endblock %}
@@ -63,24 +63,14 @@
   {% endif %}
 
   {#
-    The impact estimate is Phase 8. Saying so is better than an empty space:
-    the reader can see the feature is coming rather than wondering whether
-    something failed to load.
+    The estimate. Shown only for the topics that have a formula — on a SECP
+    circular there is nothing to compute, and an empty "what this costs you"
+    card would read as something having failed rather than as an honest limit.
   #}
-  {% if article.effective_topic and article.effective_topic.value in (
-       'fuel', 'exchange_rate', 'import_duty_customs', 'tax_fbr',
-       'interest_rate_sbp', 'commodity_prices') %}
-    {% call card('What this costs you') %}
-      {% if article.facts %}
-        <p class="small muted">
-          The cost estimator arrives shortly. It will work out a range from the figures above
-          and your own business profile — in plain arithmetic, never a guess — and it will
-          say "we cannot estimate this" whenever a figure it needs is missing.
-        </p>
-      {% else %}
-        {{ notice('We cannot estimate the cost of this one: the article gives no figure to
-                   work from.', 'warning') }}
-      {% endif %}
+  {% if estimate %}
+    {% call card('What this costs you',
+                 'Worked out from the figures above and your own business profile.') %}
+      {{ impact(estimate) }}
     {% endcall %}
   {% endif %}
 

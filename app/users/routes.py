@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.impact import engine as impact
 from app.logging import get_logger
 from app.models.enums import BusinessSize, RevenueRange, Topic, Urgency
 from app.models.user import (
@@ -389,7 +390,19 @@ def alert_detail(
         return _page(request, "not_found.html", user, "alerts", status_code=404)
 
     feed.mark_read(db, item)
-    return _page(request, "alert_detail.html", user, "alerts", item=item)
+
+    # Computed here rather than only on the worker, for two reasons: the
+    # worker may not have reached this article yet, and the user may have
+    # edited their profile since it did -- in which case a stored estimate
+    # that contradicts the profile they are looking at would be worse than
+    # none. `estimate_for` returns the stored row when it is still valid and
+    # works it out again when it is not.
+    estimate = (
+        impact.estimate_for(db, user, item.article)
+        if impact.quantifiable(item.article.effective_topic)
+        else None
+    )
+    return _page(request, "alert_detail.html", user, "alerts", item=item, estimate=estimate)
 
 
 @router.post("/alerts/{article_id}/save")
@@ -585,6 +598,58 @@ async def save_profile(
     return RedirectResponse("/settings?msg=Saved.&tone=success", status_code=303)
 
 
+@router.post("/settings/costs")
+async def save_cost_profile(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """The answers the Business Impact Estimator works from.
+
+    Kept as its own form, separate from "your business", because it is the one
+    place in the product where filling a field in visibly buys the user
+    something: every box answered here turns a "we cannot estimate this" into
+    a number. Mixing it into the profile form would hide that.
+
+    Nothing is required and nothing is validated beyond being a number in
+    range. A cost mix that adds up to 95 is accepted and the shortfall is
+    reported in the estimate's assumptions -- see app/impact/profile.py. A
+    form that refuses to save until the percentages total exactly a hundred is
+    a form people abandon.
+    """
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
+
+    profile.pct_raw_materials = _percent(form.get("pct_raw_materials"), profile.pct_raw_materials)
+    profile.pct_fuel_transport = _percent(
+        form.get("pct_fuel_transport"), profile.pct_fuel_transport
+    )
+    profile.pct_energy = _percent(form.get("pct_energy"), profile.pct_energy)
+    profile.pct_labour = _percent(form.get("pct_labour"), profile.pct_labour)
+    profile.pct_other = _percent(form.get("pct_other"), profile.pct_other)
+    profile.pct_imported_materials = _percent(
+        form.get("pct_imported_materials"), profile.pct_imported_materials
+    )
+    profile.pct_usd_exposure = _percent(form.get("pct_usd_exposure"), profile.pct_usd_exposure)
+
+    profile.monthly_revenue_pkr = _money(form.get("monthly_revenue_pkr"))
+    profile.borrowings_pkr = _money(form.get("borrowings_pkr"))
+    profile.has_foreign_debt = form.get("has_foreign_debt") == "on"
+
+    if profile.id is None:
+        profile.onboarding_completed_at = dt.datetime.now(dt.UTC)
+        db.add(profile)
+
+    db.commit()
+    return RedirectResponse(
+        "/settings?msg=Saved.+Your+cost+estimates+will+use+this+from+now+on.&tone=success",
+        status_code=303,
+    )
+
+
 @router.post("/settings/password")
 async def change_password(
     request: Request,
@@ -679,6 +744,46 @@ def _enum(value, enum_cls, default):
         return enum_cls(str(value))
     except (ValueError, TypeError):
         return default
+
+
+def _percent(value, current=0) -> float:
+    """A percentage from a form, clamped to 0-100.
+
+    Clamped rather than rejected because the column has a CHECK constraint on
+    it, and a hand-edited form sending 500 should produce a sensible number
+    rather than a 500 page. An empty box keeps what was there, so a user who
+    fills in half the form does not wipe the other half.
+    """
+    text = str(value if value is not None else "").strip()
+    if not text:
+        return float(current or 0)
+    try:
+        return max(0.0, min(100.0, float(text)))
+    except ValueError:
+        return float(current or 0)
+
+
+def _money(value) -> float | None:
+    """A rupee figure from a form, or None when it was left blank.
+
+    None is meaningful here and is not the same as zero: "we have not asked
+    you what you owe" and "you owe nothing" produce different estimates, and
+    the estimator says which one it is looking at.
+
+    Commas and a leading Rs are accepted, because that is how people type
+    money, and refusing "1,500,000" would be the form being difficult.
+    """
+    text = str(value if value is not None else "").strip()
+    text = text.replace(",", "").replace("Rs", "").replace("rs", "").strip()
+    if not text:
+        return None
+    try:
+        amount = float(text)
+    except ValueError:
+        return None
+    # The column is NUMERIC(18, 2); anything beyond that is a typo, not a
+    # business, and would be a database error rather than a form error.
+    return max(0.0, min(amount, 9_999_999_999_999.0))
 
 
 def _int(value, default: int, low: int, high: int) -> int:
