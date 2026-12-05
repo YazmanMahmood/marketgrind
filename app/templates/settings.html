@@ -249,6 +249,116 @@
     </form>
   {% endcall %}
 
+  <!-- ------------------------------------------------ our reading of you -->
+  {#
+    The model's reading of this business, shown so it can be corrected.
+    Nothing here affects what the user is sent until they tick a box and press
+    Accept — which is the brief's rule that AI-generated information must be
+    reviewed, made structural rather than promised.
+  #}
+  {% call card('Our reading of your business',
+               'Generated from what you told us. Nothing here is used until you accept it.') %}
+    <div class="stack" id="brief">
+      {% if not brief %}
+        <p class="small muted">
+          We can read your answers back to you — what we think you depend on, what is worth
+          watching, and the risks that follow. You correct anything we get wrong, and only
+          what you accept changes your alerts.
+        </p>
+        {% if groq_ready %}
+          <form method="post" action="/profile/brief">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn--secondary">Read my business back to me</button>
+          </form>
+        {% else %}
+          {{ notice('This needs an analysis key, which is not set on this deployment.', 'info') }}
+        {% endif %}
+      {% else %}
+        {% if brief.awaiting_review %}
+          {{ notice('This is our reading, not a fact about you. Tick what is right and
+                     ignore the rest — nothing changes until you do.', 'warning',
+                    'Awaiting your review') }}
+        {% endif %}
+
+        {% if brief.summary %}
+          <p style="line-height: var(--lh-normal);">{{ brief.summary }}</p>
+        {% endif %}
+
+        <form method="post" action="/profile/brief/accept" class="stack">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+          {% if brief.commodities %}
+            <div>
+              <p class="field__label">Things we think you buy</p>
+              <div class="row" style="gap: var(--s-2);">
+                {% for item in brief.commodities %}
+                  <label class="checkbox" style="border: 1px solid var(--c-border);
+                         border-radius: var(--radius); padding: var(--s-1) var(--s-3);">
+                    <input type="checkbox" name="commodities" value="{{ item }}">
+                    <span class="small">{{ item }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+              <p class="field__hint">Accepted ones are added to what you buy, so a price move
+                in them reaches you.</p>
+            </div>
+          {% endif %}
+
+          {% if brief.keywords %}
+            <div>
+              <p class="field__label">Terms we think are worth watching</p>
+              <div class="row" style="gap: var(--s-2);">
+                {% for item in brief.keywords %}
+                  <label class="checkbox" style="border: 1px solid var(--c-border);
+                         border-radius: var(--radius); padding: var(--s-1) var(--s-3);">
+                    <input type="checkbox" name="keywords" value="{{ item }}">
+                    <span class="small">{{ item }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+
+          <div class="row">
+            <button class="btn btn--primary">Accept what I ticked</button>
+            <button class="btn btn--ghost" formaction="/profile/brief">Read it again</button>
+          </div>
+        </form>
+
+        {% if brief.risks or brief.opportunities %}
+          <div class="grid grid--2" style="margin-block-start: var(--s-4);">
+            {% for title, items, tone in [('Risks we see', brief.risks, 'danger'),
+                                          ('Openings we see', brief.opportunities, 'success')] %}
+              {% if items %}
+                <div>
+                  <p class="field__label">{{ title }}</p>
+                  <ul class="stack stack--tight" style="padding-inline-start: var(--s-5);">
+                    {% for item in items %}
+                      <li class="small">
+                        <strong>{{ item.title }}</strong>
+                        <span class="muted">{{ item.why }}</span>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+          <p class="tiny subtle">
+            Risks and openings are our reading of what you told us, not reports of anything
+            that has happened. Everything elsewhere in MarketGrind comes from a published
+            article; these two lists do not.
+          </p>
+        {% endif %}
+
+        <p class="tiny subtle">
+          Generated {{ brief.generated_at | ago }}{% if brief.model %} by {{ brief.model }}{% endif %}.
+          {% if brief.reviewed_at %}Reviewed {{ brief.reviewed_at | ago }}.{% endif %}
+        </p>
+      {% endif %}
+    </div>
+  {% endcall %}
+
   <!-- ---------------------------------------------------------- password -->
   {% call card('Password') %}
     <form method="post" action="/settings/password" class="stack">

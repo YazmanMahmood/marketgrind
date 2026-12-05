@@ -18,6 +18,7 @@ with ours should be able to correct it in settings rather than argue with a
 language model.
 """
 
+from app.business import assistant, profiler
 from app.business.industries import (
     INDUSTRIES,
     Industry,
@@ -28,6 +29,8 @@ from app.business.industries import (
 
 __all__ = [
     "INDUSTRIES",
+    "assistant",
+    "profiler",
     "Industry",
     "dependencies_for",
     "industry_by_slug",

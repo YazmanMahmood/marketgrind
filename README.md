@@ -36,6 +36,7 @@ See [Build phases](#build-phases).
 - [What the first live run changed](#what-the-first-live-run-changed)
 - [Fetching the article](#fetching-the-article)
 - [Competitor intelligence](#competitor-intelligence)
+- [The intelligence layer](#the-intelligence-layer)
 - [Configuration](#configuration)
 - [External services and their limits](#external-services-and-their-limits)
 - [Rules this project follows](#rules-this-project-follows)
@@ -451,6 +452,60 @@ The developments it then found were read from real articles:
 Asked about a market report that mentioned a watched company only as *"Maple
 Leaf Cement and Fauji Cement contributed another 216-point drag"*, it returned
 nothing — correctly. A share price moving is not something a company did.
+
+## The intelligence layer
+
+Groq is used for six jobs, not one, and each has its own file, its own JSON
+schema and its own validation. All of them begin with the same charter
+(`app/analysis/charter.py`), version-controlled in one place: a system prompt
+pasted into six services drifts into six different products.
+
+| Service | File | What it may not do |
+|---|---|---|
+| Event classification and fact extraction | `analysis/pipeline.py` | Report a figure that is not in the article — `verify.py` drops it |
+| Translation | `analysis/translate.py` | — |
+| Competitor discovery | `competitors/discovery.py` | Say anything about a proposed company beyond name and sector |
+| Development extraction | `competitors/timeline.py` | Claim an action without a sentence from the article |
+| Business profiler | `business/profiler.py` | Change anything until a person reviews it |
+| Assistant | `business/assistant.py` | Answer from anything but this user's own retrieved rows |
+
+**The profiler reads a business back to itself.** It takes the registration
+answers and produces a summary, dependencies, commodities, keywords, risks and
+openings. The brief's rule is that this must be reviewed rather than assumed,
+and that is structural: the output lands in `business_briefs` and nothing in
+the system reads it. Matching reads `monitoring_keywords` and
+`main_materials`, columns a person owns, and a brief's suggestions reach them
+only when somebody ticks a box. **An unreviewed brief that is wrong costs the
+reader nothing.**
+
+It is also the one place a model is allowed to reason without a source,
+because the claims are about the business the user has just described and the
+user *is* the source. Risks and openings are labelled as our reading wherever
+they appear.
+
+**The assistant answers from retrieval, never from memory.** Every question
+triggers a database read scoped to the asking user; the model gets those rows
+and is told to answer from them alone. Section 11's tenant rule is enforced in
+`retrieve()`, where every query carries `user_id` — not in the prompt, because
+no wording stops a model using context it was handed. The way to keep one
+company's data out of another's answer is never to put it in the request.
+
+Three real answers from the first run, which is the whole argument for the
+design:
+
+> **"How are fuel prices affecting my business?"**
+> *"The government raised petrol to Rs313/L (+Rs2) and cut diesel to Rs341/L
+> (−Rs1) … Because fuel and transport account for 18% of your total costs …
+> a net monthly saving of Rs2,444–Rs3,802"* — citing alerts [1][7][11], and
+> quoting a figure the application calculated rather than one it produced.
+
+> **"What is Lucky Cement's market share and annual revenue?"**
+> *"Not stated in the source."* — confidence flagged low.
+
+The second is the one that matters. A chat box is the easiest surface in this
+product to break the rules on: it invites a general-knowledge answer, and a
+general-knowledge answer about a Pakistani company's revenue looks exactly
+like a real one.
 
 ## The admin portal
 

@@ -436,3 +436,61 @@ class Session(Base):
     user_agent: Mapped[str | None] = mapped_column(String(300))
 
     user: Mapped[User] = relationship()
+
+
+class BusinessBrief(TimestampMixin, Base):
+    """The model's reading of a business, before anybody has agreed to it.
+
+    The brief's rule for this is explicit: *show the generated profile to the
+    user for review and correction; do not silently assume AI-generated
+    information is correct.* That is enforced here rather than hoped for.
+
+    Nothing in this table affects what a user is sent. Matching reads
+    `business_profiles.monitoring_keywords` and `main_materials` -- the
+    columns a person owns. A brief's keywords and commodities reach those
+    columns only when somebody presses Accept, and `reviewed_at` records that
+    they did. Until then this is a draft the product is showing its working
+    on, and an unreviewed brief that is wrong costs the reader nothing.
+
+    One row per user. A regenerated brief replaces the previous one, because a
+    history of drafts nobody reviewed is not worth the storage.
+    """
+
+    __tablename__ = "business_briefs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+
+    # -- what it read --------------------------------------------------------
+    summary: Mapped[str | None] = mapped_column(Text)
+    sub_industry: Mapped[str | None] = mapped_column(String(120))
+    business_model: Mapped[str | None] = mapped_column(String(200))
+    # Lists of plain strings: what this business depends on, what it buys, and
+    # terms worth watching. Suggestions, until accepted.
+    dependencies: Mapped[list | None] = mapped_column(JSONB)
+    commodities: Mapped[list | None] = mapped_column(JSONB)
+    keywords: Mapped[list | None] = mapped_column(JSONB)
+    # [{"title": ..., "why": ...}]. Reasoning about a business, not claims
+    # about the world, which is the one thing a model can do here without
+    # evidence -- and it is labelled as our reading wherever it is shown.
+    risks: Mapped[list | None] = mapped_column(JSONB)
+    opportunities: Mapped[list | None] = mapped_column(JSONB)
+
+    # -- provenance ----------------------------------------------------------
+    model: Mapped[str | None] = mapped_column(String(120))
+    charter_version: Mapped[str | None] = mapped_column(String(20))
+    generated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Null means nobody has looked at it yet. Nothing here is acted on until
+    # this is set.
+    reviewed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the user actually took, so a second generation does not re-ask
+    # about something they already accepted or declined.
+    accepted: Mapped[dict | None] = mapped_column(JSONB)
+
+    user: Mapped[User] = relationship()
+
+    @property
+    def awaiting_review(self) -> bool:
+        return self.generated_at is not None and self.reviewed_at is None

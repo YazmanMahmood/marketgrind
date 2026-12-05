@@ -155,6 +155,22 @@ class Band:
         return abs(self.high - self.low) / middle
 
 
+def money_range(low, high) -> tuple[float, float]:
+    """Two ends of a money band as (smaller, larger), signs dropped.
+
+    A saving is a negative band, so dropping the sign reverses its ends.
+    Printed in stored order it reads "Rs 3,800 to Rs 2,400", which looks like
+    a mistake and undermines the figure beside it.
+
+    This lives here, in one place, because that bug has now been fixed three
+    times in three different renderings of the same band -- the alert card,
+    the dashboard line, and the text handed to the assistant. The fourth
+    caller should not have to rediscover it.
+    """
+    first, second = abs(float(low or 0)), abs(float(high or 0))
+    return (first, second) if first <= second else (second, first)
+
+
 @dataclass(frozen=True)
 class FactView:
     """One extracted fact, flattened to plain types.

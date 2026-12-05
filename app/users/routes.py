@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.impact import engine as impact
 from app.logging import get_logger
@@ -38,6 +39,7 @@ from app.models.user import (
     UserTopic,
 )
 from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
+from app.business import assistant, profiler
 from app.competitors import discovery, timeline
 from app.business.industries import industry_by_slug
 from app.sources.normalize import normalize_company
@@ -635,6 +637,107 @@ async def remove_company(
     return RedirectResponse("/companies?msg=Removed.", status_code=303)
 
 
+# -- the assistant -----------------------------------------------------------
+
+
+@router.get("/ask", response_class=HTMLResponse)
+def ask_page(
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    return _page(
+        request, "assistant.html", user, "ask",
+        answer=None, question=None,
+        suggestions=assistant.SUGGESTED_QUESTIONS,
+    )
+
+
+@router.post("/ask", response_class=HTMLResponse)
+async def ask(
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    """Answer one question from this user's own data.
+
+    A POST rather than a GET with a query string, deliberately: the question
+    is a business owner describing their own worries, and that does not belong
+    in a URL, a browser history or a server log line.
+    """
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/ask?msg=That+form+had+expired.&tone=warning",
+                                status_code=303)
+
+    question = str(form.get("question", ""))
+    return _page(
+        request, "assistant.html", user, "ask",
+        answer=assistant.ask(db, user, question),
+        question=question,
+        suggestions=assistant.SUGGESTED_QUESTIONS,
+    )
+
+
+# -- the business brief ------------------------------------------------------
+
+
+@router.post("/profile/brief")
+async def generate_brief(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Ask for a reading of this business. It arrives as a draft to review."""
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning",
+                                status_code=303)
+
+    row = profiler.refresh(db, user)
+    if row is None:
+        return RedirectResponse(
+            "/settings?msg=We+could+not+produce+a+reading+just+now.&tone=warning#brief",
+            status_code=303,
+        )
+    return RedirectResponse(
+        "/settings?msg=Here+is+our+reading.+Correct+anything+that+is+wrong.#brief",
+        status_code=303,
+    )
+
+
+@router.post("/profile/brief/accept")
+async def accept_brief(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Take the parts of the brief the user agreed with.
+
+    The only path by which anything the model said about a business reaches
+    what that business is sent -- and it runs with exactly the boxes they
+    ticked, never with the whole list.
+    """
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning",
+                                status_code=303)
+
+    row = profiler.existing(db, user)
+    if row is None:
+        return RedirectResponse("/settings", status_code=303)
+
+    profiler.accept(
+        db, user, row,
+        keywords=request_list(form, "keywords"),
+        commodities=request_list(form, "commodities"),
+    )
+    return RedirectResponse(
+        "/settings?msg=Saved.+We+will+use+those+from+now+on.&tone=success#brief",
+        status_code=303,
+    )
+
+
 # -- settings ----------------------------------------------------------------
 
 
@@ -668,6 +771,8 @@ def settings_page(
         other_cities=[c for c in chosen_cities if c not in COMMON_CITIES],
         sessions=sessions.active_for(db, user.id),
         this_session=session_id_of(request),
+        brief=profiler.existing(db, user),
+        groq_ready=bool(get_settings().groq_api_key.get_secret_value()),
     )
 
 

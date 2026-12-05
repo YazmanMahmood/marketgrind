@@ -36,6 +36,7 @@ from app.models.monitoring import (
 )
 from app.models.source import Source, SourceFetchLog
 from app.models.user import (
+    BusinessBrief,
     BusinessProfile,
     CompanyAlias,
     CompanyDevelopment,
@@ -61,6 +62,7 @@ __all__ = [
     "Source",
     "SourceFetchLog",
     # users
+    "BusinessBrief",
     "BusinessProfile",
     "CompanyAlias",
     "CompanyDevelopment",
