@@ -248,6 +248,66 @@ class RevenueRange(StrEnum):
     UNDISCLOSED = "undisclosed"
 
 
+class CompanyRelationship(StrEnum):
+    """What a watched company is to this business.
+
+    A competitor, a customer and a supplier all deserve watching and none of
+    them deserves the same treatment: a competitor winning a contract is a
+    threat, a customer winning one is a prospect, and a supplier winning one
+    may be a delivery slipping. Stored so the interface can say which.
+    """
+
+    COMPETITOR = "competitor"
+    CUSTOMER = "customer"
+    SUPPLIER = "supplier"
+    OTHER = "other"
+
+
+class WatchStatus(StrEnum):
+    """Whether this company is actually being watched, and who put it there.
+
+    SUGGESTED is the important one. A name the model proposed is not a
+    competitor; it is a question we are asking the user. It never counts
+    towards a watchlist, never matches an article, and never appears anywhere
+    that would read as a claim -- until a person confirms it.
+    """
+
+    SUGGESTED = "suggested"   # the model proposed it; nobody has agreed yet
+    CONFIRMED = "confirmed"   # a person said yes, or added it themselves
+    REJECTED = "rejected"     # a person said no. Kept, so we stop asking.
+
+
+class DevelopmentKind(StrEnum):
+    """What a company was reported to have done.
+
+    Every one of these is read out of an article and carries the sentence it
+    came from. There is no category here for "we inferred it".
+    """
+
+    PROJECT = "project"             # a new project, contract or tender won
+    EXPANSION = "expansion"         # new plant, branch, market, capacity
+    PRODUCT = "product"             # a new or withdrawn product or service
+    PRICING = "pricing"             # a stated price or price change
+    HIRING = "hiring"               # recruitment, layoffs, key appointments
+    PARTNERSHIP = "partnership"     # a deal, joint venture or acquisition
+    FINANCIAL = "financial"         # results, funding, listing
+    REGULATORY = "regulatory"       # a ruling, penalty or licence
+    OTHER = "other"
+
+
+class Verification(StrEnum):
+    """How much weight a stored claim carries.
+
+    The distinction the brief insists on and the one this product lives by. A
+    REPORTED claim has a sentence from a named publication behind it. An
+    ASSESSED one is the model's reading of that sentence and is labelled as
+    such wherever it is shown. Nothing is stored that is neither.
+    """
+
+    REPORTED = "reported"   # an article said it; we hold the sentence
+    ASSESSED = "assessed"   # the model's judgement about reported material
+
+
 class IncidentKind(StrEnum):
     """What broke. Each one has a detector in Phase 9."""
 

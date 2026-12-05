@@ -38,6 +38,7 @@ from app.models.source import Source, SourceFetchLog
 from app.models.user import (
     BusinessProfile,
     CompanyAlias,
+    CompanyDevelopment,
     Session,
     TrackedCompany,
     User,
@@ -62,6 +63,7 @@ __all__ = [
     # users
     "BusinessProfile",
     "CompanyAlias",
+    "CompanyDevelopment",
     "Session",
     "TrackedCompany",
     "User",

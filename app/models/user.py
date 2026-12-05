@@ -13,7 +13,9 @@ import datetime as dt
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
+    Index,
     ForeignKey,
     Integer,
     Numeric,
@@ -26,7 +28,16 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, vocab
-from app.models.enums import BusinessSize, BusinessType, RevenueRange, Topic
+from app.models.enums import (
+    BusinessSize,
+    BusinessType,
+    CompanyRelationship,
+    DevelopmentKind,
+    RevenueRange,
+    Topic,
+    Verification,
+    WatchStatus,
+)
 
 
 class User(TimestampMixin, Base):
@@ -248,7 +259,14 @@ class UserCity(Base):
 
 
 class TrackedCompany(TimestampMixin, Base):
-    """A competitor, customer or supplier this user watches."""
+    """A competitor, customer or supplier this user watches.
+
+    `status` carries the rule that keeps this feature honest. A name the model
+    proposed is SUGGESTED: a question we are asking, not a competitor. It is
+    never counted in a watchlist, never matched against an article and never
+    shown anywhere that would read as a claim, until a person confirms it. A
+    rejected name is kept rather than deleted, so we stop proposing it.
+    """
 
     __tablename__ = "tracked_companies"
 
@@ -262,8 +280,38 @@ class TrackedCompany(TimestampMixin, Base):
     normalized_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     psx_symbol: Mapped[str | None] = mapped_column(String(20))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    # How many articles mentioned it, kept as a counter so watchlist pages do
-    # not have to count rows on every render.
+
+    # -- what it is, and whether anybody has agreed it belongs here ---------
+    relationship_type: Mapped[CompanyRelationship] = mapped_column(
+        vocab(CompanyRelationship, "company_relationship"),
+        nullable=False,
+        default=CompanyRelationship.COMPETITOR,
+    )
+    status: Mapped[WatchStatus] = mapped_column(
+        vocab(WatchStatus, "watch_status"),
+        nullable=False,
+        default=WatchStatus.CONFIRMED,
+        index=True,
+    )
+    # Why the model proposed it, in its own words, shown beside the question.
+    # A suggestion a user cannot evaluate is a suggestion they will ignore.
+    suggestion_note: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # -- what we know about it ----------------------------------------------
+    # Only ever filled in by a person, or from an article that said so. There
+    # is no column here that the model is free to populate from memory.
+    website: Mapped[str | None] = mapped_column(String(300))
+    sector: Mapped[str | None] = mapped_column(String(120))
+    head_office: Mapped[str | None] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(Text)
+    # A cache that nothing ever filled. It was added as an optimisation for
+    # watchlist pages and no code path ever incremented it, so every row read
+    # zero however often a company appeared -- which on a page reads as "never
+    # in the news" rather than "not counted". The competitor pages now count
+    # through `matches` instead. Kept, not dropped, because dropping a column
+    # is a one-way door and this one is about to be filled in properly; until
+    # then nothing reads it.
     mention_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_mentioned_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -271,8 +319,76 @@ class TrackedCompany(TimestampMixin, Base):
     aliases: Mapped[list["CompanyAlias"]] = relationship(
         back_populates="company", cascade="all, delete-orphan"
     )
+    developments: Mapped[list["CompanyDevelopment"]] = relationship(
+        back_populates="company", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (UniqueConstraint("user_id", "normalized_name"),)
+
+    @property
+    def is_watched(self) -> bool:
+        """Whether this name counts as something the user actually watches."""
+        return self.status == WatchStatus.CONFIRMED and self.enabled
+
+
+class CompanyDevelopment(TimestampMixin, Base):
+    """Something a watched company was reported to have done.
+
+    Every row has an article behind it and the sentence it was read from. That
+    is not a convention, it is the whole design: there is no way to write a
+    row here without a source, because `article_id` is not nullable and
+    `evidence` is what the interface shows under the claim.
+
+    `verification` separates the two kinds of statement this table holds. A
+    REPORTED development is what the article said. An ASSESSED one is the
+    model's reading of it -- "this looks like capacity expansion" -- and is
+    labelled as an assessment wherever it appears. Nothing is stored that is
+    neither, and nothing about revenue, market share or valuation is stored at
+    all unless the article printed the figure.
+    """
+
+    __tablename__ = "company_developments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tracked_company_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_companies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Not nullable, deliberately. A development with no article behind it
+    # cannot be written, which is a stronger guarantee than a prompt.
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("articles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    kind: Mapped[DevelopmentKind] = mapped_column(
+        vocab(DevelopmentKind, "development_kind"), nullable=False, index=True
+    )
+    verification: Mapped[Verification] = mapped_column(
+        vocab(Verification, "development_verification"),
+        nullable=False,
+        default=Verification.REPORTED,
+    )
+    # One line, in the product's own words. Never the publisher's.
+    headline: Mapped[str] = mapped_column(String(300), nullable=False)
+    # The sentence from the article that supports it. Shown with the claim.
+    evidence: Mapped[str | None] = mapped_column(Text)
+    # Where it happened, and when it takes effect, when the article says.
+    location: Mapped[str | None] = mapped_column(String(120))
+    occurred_on: Mapped[dt.date | None] = mapped_column(Date)
+    # Any figure the article printed, with its unit. Never computed, never
+    # estimated: if the article gave no number, this stays empty.
+    amount: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    amount_unit: Mapped[str | None] = mapped_column(String(40))
+
+    company: Mapped[TrackedCompany] = relationship(back_populates="developments")
+
+    __table_args__ = (
+        # One development per company per article per kind. A second pass over
+        # the same article must not double the timeline.
+        UniqueConstraint(
+            "tracked_company_id", "article_id", "kind", name="uq_development_scope"
+        ),
+        Index("ix_company_developments_timeline", "tracked_company_id", "occurred_on"),
+    )
 
 
 class CompanyAlias(Base):

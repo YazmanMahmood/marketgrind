@@ -57,6 +57,11 @@ ANALYSE_BATCH_SIZE = 20
 # high-urgency article is rarely more than a few minutes from being emailed.
 MATCH_INTERVAL_MINUTES = 5
 
+# How many company-article pairs are read per pass. One Groq call each, so
+# this is the main lever on what competitor intelligence costs.
+COMPETITOR_BATCH_SIZE = 8
+COMPETITOR_INTERVAL_MINUTES = 15
+
 # How often high-urgency matches are emailed. Separate from matching so that
 # a slow mail provider cannot hold up the matching pass.
 IMMEDIATE_INTERVAL_MINUTES = 10
@@ -244,6 +249,18 @@ def estimate_impact() -> None:
     _job("estimate", run_estimates)
 
 
+def read_competitors() -> None:
+    """Read what articles said the companies a user watches have done.
+
+    After analysis, because it needs the article body and the company names
+    the model pulled out of it. Capped per pass: this is a Groq call per
+    company per article, and the free tier is 8,000 tokens a minute.
+    """
+    from app.competitors.timeline import refresh
+
+    _job("competitors", lambda db: refresh(db, limit=COMPETITOR_BATCH_SIZE))
+
+
 def send_immediate() -> None:
     """Email high-urgency matches at once.
 
@@ -354,6 +371,18 @@ def build_scheduler() -> BlockingScheduler:
         # After matching: there is nothing to estimate until something has
         # matched somebody.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=5),
+    )
+    scheduler.add_job(
+        read_competitors,
+        trigger="interval",
+        minutes=COMPETITOR_INTERVAL_MINUTES,
+        id="competitors",
+        name="Read competitor developments",
+        coalesce=True,
+        max_instances=1,
+        # Well after analysis: there is nothing to read until articles have
+        # been analysed and their companies extracted.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=8),
     )
     scheduler.add_job(
         send_immediate,

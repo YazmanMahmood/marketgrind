@@ -515,19 +515,122 @@ def test_a_translated_alert_shows_both_headlines(user: User, source: Source) -> 
     assert "The original headline" in html
 
 
+def _company_row(**overrides):
+    from app.competitors.timeline import CompanyRow
+    from app.models.enums import CompanyRelationship, WatchStatus
+
+    company = TrackedCompany(
+        id=1, user_id=7, name="Lucky Cement", normalized_name="lucky cement",
+        enabled=True, mention_count=3, last_mentioned_at=NOW,
+        status=WatchStatus.CONFIRMED,
+        relationship_type=CompanyRelationship.COMPETITOR,
+    )
+    defaults = {"company": company, "mentions": 3, "developments": 0, "latest": None}
+    defaults.update(overrides)
+    return CompanyRow(**defaults)
+
+
+def _companies_page(**overrides) -> str:
+    context = {
+        "companies": [_company_row()], "suggestions": [], "developments": [],
+        "groq_ready": True,
+    }
+    context.update(overrides)
+    return render("companies.html", None, active="companies", **context)
+
+
 def test_the_companies_page_renders(user: User) -> None:
-    tracked = [
-        TrackedCompany(id=1, user_id=7, name="Lucky Cement", normalized_name="lucky cement",
-                       enabled=True, mention_count=3, last_mentioned_at=NOW)
-    ]
-    html = render("companies.html", user, active="companies", companies=tracked)
+    html = _companies_page()
     assert "Lucky Cement" in html
     assert "3 mentions" in html
 
 
 def test_the_companies_page_renders_when_empty(user: User) -> None:
-    html = render("companies.html", user, active="companies", companies=[])
-    assert "Not tracking anything yet" in html
+    html = _companies_page(companies=[])
+    assert "Not watching anyone yet" in html
+
+
+def test_a_suggestion_is_shown_as_a_question_not_a_competitor(user: User) -> None:
+    """The resolution of "suggest competitors" against "do not invent
+    competitors": a proposed name is asked about, never asserted."""
+    from app.models.enums import WatchStatus
+
+    suggested = TrackedCompany(
+        id=2, user_id=7, name="Maple Leaf Cement", normalized_name="maple leaf cement",
+        status=WatchStatus.SUGGESTED, sector="cement",
+        suggestion_note="Cement producer operating in Punjab.",
+    )
+    html = _companies_page(companies=[], suggestions=[suggested])
+
+    assert "Are these your competitors?" in html
+    assert "Maple Leaf Cement" in html
+    assert "Cement producer operating in Punjab." in html
+    assert "Not a competitor" in html, "there must be a way to say no"
+    assert "We have made no claim about any of them" in html
+
+
+def test_the_comparison_has_no_column_we_cannot_evidence(user: User) -> None:
+    """No revenue, market share or pricing column. A column invites a value,
+    and we have no source for any of them."""
+    html = _companies_page()
+    comparison = html[html.index("Side by side"):html.index("Manage")]
+
+    for forbidden in ("Revenue", "Market share", "Headcount", "Valuation"):
+        assert forbidden not in comparison, f"{forbidden} has no evidence behind it"
+    assert "rather leave a column out" in comparison
+
+
+def test_a_development_is_shown_with_the_sentence_it_came_from(
+    user: User, source: Source
+) -> None:
+    """Every claim about a company carries its evidence and its source."""
+    from app.models.enums import DevelopmentKind, Verification
+    from app.models.user import CompanyDevelopment
+
+    development = CompanyDevelopment(
+        id=1, tracked_company_id=1, article_id=42, kind=DevelopmentKind.EXPANSION,
+        verification=Verification.REPORTED,
+        headline="Commissioning a new line at Pezu",
+        evidence="The company put the cost of the expansion at Rs 42 billion.",
+        occurred_on=dt.date(2026, 12, 1),
+    )
+    html = _companies_page(
+        developments=[(development, _company_row().company, make_article(source))]
+    )
+
+    assert "Commissioning a new line at Pezu" in html
+    assert "put the cost of the expansion at Rs 42 billion" in html
+    assert "Business Recorder" in html
+
+
+def test_an_assessment_is_labelled_as_one(user: User, source: Source) -> None:
+    """The brief's rule: distinguish verified facts from AI assessments."""
+    from app.models.enums import DevelopmentKind, Verification
+    from app.models.user import CompanyDevelopment
+
+    development = CompanyDevelopment(
+        id=1, tracked_company_id=1, article_id=42, kind=DevelopmentKind.EXPANSION,
+        verification=Verification.ASSESSED,
+        headline="Capacity growth suggests confidence in demand",
+        evidence="A spokesperson said the line would add 3.1 million tonnes.",
+        occurred_on=dt.date(2026, 12, 1),
+    )
+    html = _companies_page(
+        developments=[(development, _company_row().company, make_article(source))]
+    )
+    assert "our reading" in html
+
+
+def test_the_company_page_says_what_it_does_not_know(user: User) -> None:
+    """"Data unavailable" rather than a guess, which is the whole difference
+    between a competitor profile and a guess with a logo on it."""
+    html = render(
+        "company_detail.html", None, active="companies",
+        company=_company_row().company, developments=[],
+    )
+    assert "Not recorded" in html
+    assert "Nothing reported yet" in html
+    assert "no revenue, headcount or market-share row" in html
 
 
 def test_the_settings_page_renders(user: User) -> None:

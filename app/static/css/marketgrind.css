@@ -738,6 +738,35 @@ hr { border: 0; border-top: 1px solid var(--c-border); margin: var(--s-5) 0; }
   overflow: hidden;
 }
 
+/* -- competitor timeline -------------------------------------------------- */
+
+.development { padding-block: var(--s-3); border-block-end: 1px solid var(--c-border); }
+.development:last-child { border-block-end: 0; }
+
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline__item {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: var(--s-4);
+  padding-block: var(--s-4);
+  border-block-end: 1px solid var(--c-border);
+}
+.timeline__item:last-child { border-block-end: 0; }
+.timeline__when {
+  font-size: var(--t-xs);
+  color: var(--c-text-subtle);
+  font-variant-numeric: tabular-nums;
+  padding-block-start: 0.15rem;
+}
+.timeline__headline {
+  margin-block-start: var(--s-2);
+  line-height: var(--lh-snug);
+}
+
+@media (max-width: 36rem) {
+  .timeline__item { grid-template-columns: 1fr; gap: var(--s-1); }
+}
+
 /* -- statistics ---------------------------------------------------------- */
 
 .stat { padding: var(--s-3) var(--s-4); background: var(--c-surface);

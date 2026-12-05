@@ -1,57 +1,198 @@
-{% extends "base.html" %}
-{% from "components/ui.html" import field, empty, card, badge %}
+{#
+  Competitor intelligence.
 
-{% block title %}Companies · MarketGrind{% endblock %}
-{% block container_class %}container--narrow{% endblock %}
+  Two things on this page are load-bearing and easy to get wrong.
+
+  A *suggestion* is a question, shown as a question, with the model's reason
+  beside it and two buttons. It is not a competitor until somebody says so,
+  and nothing on the rest of the page counts it.
+
+  A *development* is what an article said a company did, with the sentence it
+  was read from and a link to the publication. Where an article never said
+  anything, the row says "Not reported" — never an inference dressed as a
+  fact. A competitor profile with invented detail is worse than an empty one.
+#}
+{% extends "base.html" %}
+{% from "components/ui.html" import field, empty, card, badge, icon, notice %}
+
+{% block title %}Competitors · MarketGrind{% endblock %}
 
 {% block content %}
 <div class="stack stack--loose">
 
   <header>
-    <h1>Companies you track</h1>
+    <h1>Competitors</h1>
     <p class="muted" style="margin-block-start: var(--s-2);">
-      Suppliers, customers, competitors. When one of them is named in the news, you hear
-      about it — and the alert says which company it was.
+      Competitors, suppliers and customers. When one is named in the news you hear about it,
+      and we record what the article said they did — with the sentence it came from.
     </p>
   </header>
 
+  <!-- ====================================================== suggestions -->
+  {% if suggestions %}
+    {% call card('Are these your competitors?',
+                 'Suggested from your industry and city. Nothing is watched until you say so.') %}
+      <div class="stack stack--tight">
+        {% for company in suggestions %}
+          <div class="row row--between" style="gap: var(--s-3); align-items: flex-start;">
+            <div>
+              <strong>{{ company.name }}</strong>
+              {% if company.sector %}{{ badge(company.sector) }}{% endif %}
+              {% if company.suggestion_note %}
+                <div class="small muted">{{ company.suggestion_note }}</div>
+              {% endif %}
+            </div>
+            <div class="row nowrap">
+              <form method="post" action="/companies/{{ company.id }}/confirm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn--secondary btn--sm">Watch</button>
+              </form>
+              <form method="post" action="/companies/{{ company.id }}/dismiss">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn--ghost btn--sm">Not a competitor</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <p class="tiny subtle" style="margin-block-start: var(--s-3);">
+        These are names our analysis proposed from your industry and location.
+        We have made no claim about any of them:
+        not their size, their customers, nor what they have been doing.
+        Everything shown after you confirm one comes from a published article.
+      </p>
+    {% endcall %}
+  {% endif %}
+
+  <!-- ============================================================= add -->
   <form method="post" action="/companies" class="card">
     <div class="card__body stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ field('name', 'Add companies',
                placeholder='Lucky Cement, Pakistan State Oil',
                hint='Separate several with commas. Write the name as a newspaper would.') }}
-      <button class="btn btn--primary">Add</button>
+      <div class="row">
+        <button class="btn btn--primary">Add</button>
+        {% if groq_ready %}
+          <button class="btn btn--secondary" formaction="/companies/suggest">
+            Suggest some for me
+          </button>
+        {% endif %}
+      </div>
     </div>
   </form>
 
+  <!-- ======================================================== watchlist -->
   {% if not companies %}
-    {{ empty('Not tracking anything yet.',
-             'Add a supplier or a competitor above and we will watch for them.') }}
+    {{ empty('Not watching anyone yet.',
+             'Add a competitor or a supplier above and we will watch the news for them.') }}
   {% else %}
-    <div class="card">
-      <div class="card__body">
+
+    <!-- comparison: only the columns we have evidence for -->
+    {% call card('Side by side', 'Only what an article has actually said. Nothing inferred.') %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Relationship</th>
+              <th>Sector</th>
+              <th class="end">Mentions</th>
+              <th class="end">Developments</th>
+              <th>Most recent</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in companies %}
+              <tr>
+                <td>
+                  <a href="/companies/{{ row.company.id }}">{{ row.company.name }}</a>
+                </td>
+                <td class="small muted">{{ row.company.relationship_type.value }}</td>
+                <td class="small muted">
+                  {% if row.company.sector %}{{ row.company.sector }}
+                  {% else %}<span class="subtle">Not recorded</span>{% endif %}
+                </td>
+                <td class="end tabular">{{ row.mentions }}</td>
+                <td class="end tabular">{{ row.developments }}</td>
+                <td class="small">
+                  {% if row.latest %}
+                    {{ row.latest.headline | shorten(60) }}
+                    <span class="tiny subtle">{{ row.latest.occurred_on }}</span>
+                  {% else %}
+                    <span class="subtle">Nothing reported</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="tiny subtle" style="margin-block-start: var(--s-3);">
+        There is no revenue, market share or pricing column because we have no evidence for
+        them. We would rather leave a column out than fill it with a figure nobody published.
+      </p>
+    {% endcall %}
+
+    <!-- recent activity across all watched companies -->
+    {% if developments %}
+      {% call card('What they have been doing', 'Each line is what an article said, with the sentence it came from.') %}
         <div class="stack stack--tight">
-          {% for company in companies %}
-            <div class="row row--between">
-              <div>
-                <strong>{{ company.name }}</strong>
-                {% if company.mention_count %}
-                  {{ badge(company.mention_count ~ ' mention' ~ ('' if company.mention_count == 1 else 's'), 'info') }}
+          {% for development, company, article in developments %}
+            <div class="development">
+              <div class="row" style="gap: var(--s-2);">
+                <strong class="small">{{ company.name }}</strong>
+                {{ badge(development.kind.value, 'brand') }}
+                {% if development.verification.value == 'assessed' %}
+                  {{ badge('our reading', 'warning') }}
                 {% endif %}
-                {% if company.last_mentioned_at %}
-                  <div class="tiny subtle">last seen {{ company.last_mentioned_at | ago }}</div>
-                {% endif %}
+                <span class="tiny subtle">{{ development.occurred_on }}</span>
               </div>
-              <form method="post" action="/companies/{{ company.id }}/remove">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="btn btn--ghost btn--sm">Remove</button>
-              </form>
+              <p class="small" style="margin-block-start: var(--s-1);">
+                {{ development.headline }}
+                {% if development.amount %}
+                  <span class="tabular">({{ development.amount }} {{ development.amount_unit }})</span>
+                {% endif %}
+              </p>
+              {% if development.evidence %}
+                <p class="evidence">“{{ development.evidence }}”</p>
+              {% endif %}
+              <p class="tiny subtle">
+                <a href="/alerts/{{ article.id }}">{{ article.source.name if article.source else 'source' }}</a>
+                · {{ (article.published_at or article.fetched_at) | karachi }}
+              </p>
             </div>
           {% endfor %}
         </div>
+      {% endcall %}
+    {% else %}
+      {{ notice('Nothing reported yet about the companies you watch. This fills in as
+                 articles naming them come through — we never write a line here without an
+                 article behind it.', 'info') }}
+    {% endif %}
+
+    <!-- manage -->
+    {% call card('Manage') %}
+      <div class="stack stack--tight">
+        {% for row in companies %}
+          <div class="row row--between">
+            <div>
+              <a href="/companies/{{ row.company.id }}">{{ row.company.name }}</a>
+              {% if row.mentions %}
+                {{ badge(row.mentions ~ ' mention' ~ ('' if row.mentions == 1 else 's'), 'info') }}
+              {% else %}
+                <span class="tiny subtle">nothing yet</span>
+              {% endif %}
+            </div>
+            <form method="post" action="/companies/{{ row.company.id }}/remove">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn--ghost btn--sm">Remove</button>
+            </form>
+          </div>
+        {% endfor %}
       </div>
-    </div>
+    {% endcall %}
+
   {% endif %}
 
 </div>

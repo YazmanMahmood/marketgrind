@@ -22,7 +22,14 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.impact import engine as impact
 from app.logging import get_logger
-from app.models.enums import BusinessSize, BusinessType, RevenueRange, Topic, Urgency
+from app.models.enums import (
+    BusinessSize,
+    BusinessType,
+    RevenueRange,
+    Topic,
+    Urgency,
+    WatchStatus,
+)
 from app.models.user import (
     BusinessProfile,
     TrackedCompany,
@@ -31,6 +38,7 @@ from app.models.user import (
     UserTopic,
 )
 from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
+from app.competitors import discovery, timeline
 from app.business.industries import industry_by_slug
 from app.sources.normalize import normalize_company
 from app.users import feed, overview
@@ -312,6 +320,18 @@ async def save_onboarding(request: Request, user: User = Depends(require_user),
     db.commit()
     log.info("onboarding finished", extra={"user_id": user.id, "industry": industry})
 
+    # Propose some competitors now that we know what they do. They arrive as
+    # questions on the competitors page, not as a watchlist -- and a failure
+    # here must never block somebody finishing registration, which is why
+    # `refresh` swallows a missing key and returns zero.
+    try:
+        discovery.refresh(db, user)
+    except Exception as exc:  # noqa: BLE001 - discovery is a help, not a gate
+        log.warning(
+            "competitor discovery failed at onboarding",
+            extra={"user_id": user.id, "detail": f"{type(exc).__name__}: {exc}"[:200]},
+        )
+
     return RedirectResponse(
         "/dashboard?msg=You+are+set+up.+Alerts+will+start+arriving.&tone=success",
         status_code=303,
@@ -440,14 +460,136 @@ def companies(
     user: User = Depends(require_onboarded),
     db: Session = Depends(get_db),
 ):
-    tracked = list(
-        db.scalars(
-            select(TrackedCompany)
-            .where(TrackedCompany.user_id == user.id)
-            .order_by(TrackedCompany.name)
-        )
+    from app.config import get_settings
+
+    return _page(
+        request,
+        "companies.html",
+        user,
+        "companies",
+        companies=timeline.summary_rows(db, user),
+        suggestions=discovery.pending(db, user),
+        developments=timeline.recent_for_user(db, user),
+        groq_ready=bool(get_settings().groq_api_key.get_secret_value()),
     )
-    return _page(request, "companies.html", user, "companies", companies=tracked)
+
+
+@router.get("/companies/{company_id}", response_class=HTMLResponse)
+def company_detail(
+    company_id: int,
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    """One company, and what the news has said about it."""
+    company = _own_company(db, user, company_id)
+    if company is None:
+        # The same answer as for an id that never existed, so the watchlist
+        # cannot be used to find out who other people are watching.
+        return _page(request, "not_found.html", user, "companies", status_code=404)
+
+    return _page(
+        request,
+        "company_detail.html",
+        user,
+        "companies",
+        company=company,
+        developments=timeline.for_company(db, company),
+    )
+
+
+@router.post("/companies/suggest")
+async def suggest_companies(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Ask for names to propose. They arrive as questions, not competitors."""
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/companies?msg=That+form+had+expired.&tone=warning",
+                                status_code=303)
+
+    added = discovery.refresh(db, user)
+    if not added:
+        return RedirectResponse(
+            "/companies?msg=Nothing+new+to+suggest.&tone=info", status_code=303
+        )
+    return RedirectResponse(
+        f"/companies?msg={added}+to+look+at.+Nothing+is+watched+until+you+say+so.",
+        status_code=303,
+    )
+
+
+@router.post("/companies/{company_id}/confirm")
+async def confirm_company(
+    company_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/companies", status_code=303)
+
+    company = _own_company(db, user, company_id)
+    if company is None:
+        return RedirectResponse("/companies", status_code=303)
+
+    discovery.decide(db, company, confirmed=True)
+    return RedirectResponse(
+        f"/companies?msg=Now+watching+{company.name}.&tone=success", status_code=303
+    )
+
+
+@router.post("/companies/{company_id}/dismiss")
+async def dismiss_company(
+    company_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Say no to a suggestion.
+
+    The row is kept rather than deleted, so the name is never proposed again.
+    Asking twice is how a feature teaches people to ignore it.
+    """
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/companies", status_code=303)
+
+    company = _own_company(db, user, company_id)
+    if company is None:
+        return RedirectResponse("/companies", status_code=303)
+
+    discovery.decide(db, company, confirmed=False)
+    return RedirectResponse("/companies?msg=We+will+not+suggest+that+again.",
+                            status_code=303)
+
+
+@router.post("/companies/{company_id}/details")
+async def save_company_details(
+    company_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """What the user knows about a company. Only ever filled in by them."""
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse(f"/companies/{company_id}", status_code=303)
+
+    company = _own_company(db, user, company_id)
+    if company is None:
+        return RedirectResponse("/companies", status_code=303)
+
+    company.sector = str(form.get("sector", "")).strip()[:120] or None
+    company.head_office = str(form.get("head_office", "")).strip()[:120] or None
+    company.website = str(form.get("website", "")).strip()[:300] or None
+    company.notes = str(form.get("notes", "")).strip()[:4000] or None
+    db.commit()
+    return RedirectResponse(f"/companies/{company_id}?msg=Saved.&tone=success",
+                            status_code=303)
 
 
 @router.post("/companies")
@@ -737,6 +879,20 @@ def safe_next(url: str | None, fallback: str = "/dashboard") -> str:
     return url
 
 
+def _own_company(db: Session, user: User, company_id: int) -> TrackedCompany | None:
+    """A company, if it belongs to this user.
+
+    Every competitor route goes through here. Without the ownership check,
+    anyone could read or edit anyone's watchlist by guessing an id -- and a
+    watchlist is a list of who a business considers a rival, which is not a
+    thing to leak.
+    """
+    company = db.get(TrackedCompany, company_id)
+    if company is None or company.user_id != user.id:
+        return None
+    return company
+
+
 def _split(value) -> list[str]:
     """Comma or newline separated free text into a clean list."""
     if not value:
@@ -916,6 +1072,9 @@ def _add_companies(db: Session, user: User, names: list[str]) -> int:
                 user_id=user.id,
                 name=name.strip()[:200],
                 normalized_name=normalised[:200],
+                # Somebody typed it, which is what confirmed means. Only a
+                # name the model proposed starts life as a question.
+                status=WatchStatus.CONFIRMED,
             )
         )
         added += 1
