@@ -270,43 +270,142 @@ def test_an_empty_form_still_produces_a_working_account() -> None:
         assert len(topics) >= 4, f"{slug} would start with an near-empty feed"
 
 
+def make_overview(user: User, **overrides):
+    """An Overview the way the route would hand it to the template."""
+    from app.business.industries import dependencies_for
+    from app.users.overview import Overview
+
+    base = {"dependencies": dependencies_for(user.profile), "can_price": True}
+    base.update(overrides)
+    return Overview(**base)
+
+
+def make_overview_item(article: Article, estimate=None, **match_kwargs):
+    from app.users.overview import Item
+
+    item = make_item(article, **match_kwargs)
+    return Item(article=article, match=item.match, estimate=estimate)
+
+
 def test_the_dashboard_renders_with_alerts(user: User, source: Source) -> None:
-    today = feed.Today(
-        urgent=[make_item(make_article(source))],
-        rest=[make_item(make_article(source, id=43, urgency=Urgency.LOW,
-                                     title="Cement demand steady in November"))],
-        total_today=2, unread_count=2,
+    overview = make_overview(
+        user,
+        risks=[make_overview_item(make_article(source))],
+        recent=[make_overview_item(make_article(source))],
+        total_items=2, urgent_count=1, specific_count=1,
     )
-    html = render("dashboard.html", user, active="dashboard", today=today,
+    html = render("dashboard.html", user, active="dashboard", overview=overview,
                   greeting="Good morning", unread=2)
 
     assert "Good morning, Imran" in html
-    assert "Needs your attention" in html
+    assert "What needs your attention" in html
     assert "Govt raises petrol price" in html
+
+
+def test_the_dashboard_leads_with_what_changed(user: User, source: Source) -> None:
+    """The brief's thirty-second test: a reader must see what moved, whether
+    it is about them, and what it may cost, without scrolling into prose."""
+    estimate = ImpactEstimate(
+        user_id=7, article_id=42, topic=Topic.FUEL, estimated=True,
+        impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal("9600"),
+        impact_low_pct=Decimal("0.0007"), impact_high_pct=Decimal("0.0011"),
+    )
+    overview = make_overview(
+        user,
+        risks=[make_overview_item(make_article(source), estimate)],
+        total_items=1, urgent_count=1, specific_count=1, priced_count=1,
+        exposure_low=6200.0, exposure_high=9600.0,
+    )
+    html = render("dashboard.html", user, active="dashboard", overview=overview,
+                  greeting="Good morning", unread=0)
+
+    assert "Needs attention" in html
+    assert "Cost exposure" in html
+    assert "Rs 6,200" in html
+    assert "you follow fuel" in html.lower(), "every card says why it reached you"
 
 
 def test_an_empty_dashboard_is_reassuring_not_broken(user: User) -> None:
     """A new account sees this, and "quiet" must not read as "it failed"."""
-    html = render("dashboard.html", user, active="dashboard", today=feed.Today(),
-                  greeting="Good morning", unread=0)
+    html = render("dashboard.html", user, active="dashboard",
+                  overview=make_overview(user), greeting="Good morning", unread=0)
 
-    assert "Quiet so far" in html
+    assert "Nothing yet" in html
     assert "usually good news" in html
-    assert "Review what you follow" in html
+    assert "Review what you watch" in html
 
 
-def test_the_dashboard_shows_figures_with_a_caveat(user: User, source: Source) -> None:
-    fact = ExtractedFact(
-        id=1, article_id=42, commodity="petrol", direction=Direction.UP,
-        magnitude=Decimal("2"), unit="PKR_per_litre", new_value=Decimal("253.50"),
-        evidence="Petrol rose by Rs2 per litre to Rs253.50.",
+def test_the_dashboard_charts_only_what_this_business_depends_on(
+    user: User, source: Source
+) -> None:
+    """A logistics company is shown diesel, not the cement index. Charting
+    everything we happen to hold is how a dashboard becomes a terminal."""
+    from app.users.overview import Indicator
+
+    overview = make_overview(
+        user,
+        recent=[make_overview_item(make_article(source))],
+        total_items=1,
+        indicators=[
+            Indicator(
+                commodity="petrol", unit="PKR per litre", because="petrol",
+                points=[(dt.date(2026, 11, 1), 250.0), (dt.date(2026, 12, 1), 253.5)],
+            )
+        ],
     )
-    today = feed.Today(rest=[make_item(make_article(source))], latest_figures=[fact])
-    html = render("dashboard.html", user, active="dashboard", today=today,
+    html = render("dashboard.html", user, active="dashboard", overview=overview,
                   greeting="Good morning", unread=0)
 
-    assert "253.50" in html
-    assert "found in the article it came from" in html
+    assert "petrol" in html
+    assert "253.5" in html
+    assert "<path d=" in html, "the series should be drawn, not just listed"
+    assert "+1.4%" in html
+
+
+def test_a_single_reading_is_not_drawn_as_a_trend(user: User, source: Source) -> None:
+    """One figure is a dot. Drawing it as a flat line asserts a stability the
+    data does not show."""
+    from app.users.overview import Indicator
+
+    overview = make_overview(
+        user,
+        recent=[make_overview_item(make_article(source))], total_items=1,
+        indicators=[Indicator(commodity="petrol", unit="PKR per litre",
+                              points=[(dt.date(2026, 12, 1), 253.5)])],
+    )
+    html = render("dashboard.html", user, active="dashboard", overview=overview,
+                  greeting="Good morning", unread=0)
+
+    assert "not enough for a trend" in html
+    assert "<path d=" not in html
+
+
+def test_the_dashboard_says_what_is_missing_rather_than_inventing_it(
+    user: User, source: Source
+) -> None:
+    """Clear empty states, and a way to act on them."""
+    overview = make_overview(
+        user, recent=[make_overview_item(make_article(source))],
+        total_items=1, can_price=False,
+    )
+    html = render("dashboard.html", user, active="dashboard", overview=overview,
+                  greeting="Good morning", unread=0)
+
+    assert "/settings#costs" in html
+    assert "no price history yet" in html
+
+
+def test_the_exposure_figure_explains_that_it_is_a_sum(user: User, source: Source) -> None:
+    """A total across events is a direction, not an invoice, and the page has
+    to say so where somebody reads the number."""
+    overview = make_overview(
+        user, recent=[make_overview_item(make_article(source))],
+        total_items=1, priced_count=2, exposure_low=5000.0, exposure_high=9000.0,
+    )
+    html = render("dashboard.html", user, active="dashboard", overview=overview,
+                  greeting="Good morning", unread=0)
+
+    assert "a direction, not an invoice" in html
 
 
 def test_the_alerts_page_renders(user: User, source: Source) -> None:
@@ -620,40 +719,82 @@ def test_the_settings_page_explains_why_the_questions_are_worth_answering(
     assert "makes an estimate possible that was not before" in html
 
 
-def test_a_dashboard_with_estimates_lists_them_without_adding_them_up(
-    user: User, source: Source
-) -> None:
-    """Two papers reporting the same OGRA revision are two alerts, not two
-    costs. A total is the obvious thing to put on a dashboard and it would
-    charge the reader twice."""
-    from app.models.impact import ImpactEstimate
+def test_one_change_reported_by_three_outlets_is_counted_once(user: User) -> None:
+    """The guarantee the old pair of dashboard tests protected, moved to where
+    the summing now happens.
 
-    article = make_article(source)
-    estimate = ImpactEstimate(
-        user_id=7, article_id=42, topic=Topic.FUEL, estimated=True,
-        impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal("9600"),
-        impact_low_pct=Decimal("0.0007"), impact_high_pct=Decimal("0.0011"),
-    )
-    today = feed.Today(
-        rest=[make_item(article)],
-        estimates=[(estimate, article)],
-        can_estimate=True,
-    )
-    html = render(
-        "dashboard.html", user, active="dashboard", today=today,
-        greeting="Good morning", unread=0,
-    )
-    assert "What this may cost you" in html
-    assert "Rs 6,200" in html
-    assert "They are not added up" in html
+    Three papers covering one OGRA revision produce three estimates of the
+    same rupees. Adding them up would tell a reader their diesel bill moved
+    three times as far as it did.
+    """
+    from app.users.overview import Item, distinct_changes
+
+    def priced(article_id: int, story_id: int | None, amount: str = "9600"):
+        article = Article(
+            id=article_id, source_id=1, url=f"https://x.invalid/{article_id}",
+            url_canonical="c", url_hash=f"h{article_id}", title="Petrol up Rs2",
+            title_key="k", published_at=NOW, fetched_at=NOW, story_id=story_id,
+            original_language=Language.ENGLISH,
+            translation_status=TranslationStatus.NOT_NEEDED,
+            analysis_status=AnalysisStatus.DONE, analysis_attempts=1,
+            topic=Topic.FUEL, urgency=Urgency.HIGH,
+        )
+        estimate = ImpactEstimate(
+            user_id=7, article_id=article_id, topic=Topic.FUEL, estimated=True,
+            impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal(amount),
+        )
+        return Item(article=article, match=make_item(article).match, estimate=estimate)
+
+    three_reports = distinct_changes([priced(1, 10), priced(2, 10), priced(3, 10)])
+    assert len(three_reports) == 1, "three reports of one revision counted three times"
 
 
-def test_a_dashboard_with_no_cost_profile_offers_to_do_more(
-    user: User, source: Source
-) -> None:
-    today = feed.Today(rest=[make_item(make_article(source))], can_estimate=False)
-    html = render(
-        "dashboard.html", user, active="dashboard", today=today,
-        greeting="Good morning", unread=0,
-    )
-    assert "/settings#costs" in html
+def test_two_genuinely_different_changes_are_both_counted(user: User) -> None:
+    """The other half. Deduplicating too eagerly would hide a real cost."""
+    from app.users.overview import Item, distinct_changes
+
+    def priced(article_id: int, story_id: int, topic: Topic, amount: str):
+        article = Article(
+            id=article_id, source_id=1, url=f"https://x.invalid/{article_id}",
+            url_canonical="c", url_hash=f"h{article_id}", title="A change",
+            title_key="k", published_at=NOW, fetched_at=NOW, story_id=story_id,
+            original_language=Language.ENGLISH,
+            translation_status=TranslationStatus.NOT_NEEDED,
+            analysis_status=AnalysisStatus.DONE, analysis_attempts=1,
+            topic=topic, urgency=Urgency.MEDIUM,
+        )
+        estimate = ImpactEstimate(
+            user_id=7, article_id=article_id, topic=topic, estimated=True,
+            impact_low_pkr=Decimal("1000"), impact_high_pkr=Decimal(amount),
+        )
+        return Item(article=article, match=make_item(article).match, estimate=estimate)
+
+    both = distinct_changes([
+        priced(1, 10, Topic.FUEL, "9600"),
+        priced(2, 11, Topic.COMMODITY_PRICES, "4400"),
+    ])
+    assert len(both) == 2
+
+
+def test_an_article_with_no_story_still_deduplicates_on_its_figure(user: User) -> None:
+    """Not every article joins a story. Two estimates of the same amount on
+    the same topic in one week are one change reported twice."""
+    from app.users.overview import Item, distinct_changes
+
+    def priced(article_id: int):
+        article = Article(
+            id=article_id, source_id=1, url=f"https://x.invalid/{article_id}",
+            url_canonical="c", url_hash=f"h{article_id}", title="Petrol up",
+            title_key="k", published_at=NOW, fetched_at=NOW, story_id=None,
+            original_language=Language.ENGLISH,
+            translation_status=TranslationStatus.NOT_NEEDED,
+            analysis_status=AnalysisStatus.DONE, analysis_attempts=1,
+            topic=Topic.FUEL, urgency=Urgency.HIGH,
+        )
+        estimate = ImpactEstimate(
+            user_id=7, article_id=article_id, topic=Topic.FUEL, estimated=True,
+            impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal("9600"),
+        )
+        return Item(article=article, match=make_item(article).match, estimate=estimate)
+
+    assert len(distinct_changes([priced(1), priced(2)])) == 1

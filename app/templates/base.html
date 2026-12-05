@@ -56,11 +56,20 @@
 
       {% if user %}
         <nav class="nav" aria-label="Main">
+          {#
+            Only sections that exist and do something. The brief lists nine;
+            five of them are built, and a navigation item leading to an empty
+            page is a worse answer than no navigation item -- it promises a
+            feature and delivers a disappointment on every visit.
+
+            Supply Chain, Forecasts and Reports are deliberately absent until
+            there is something behind them.
+          #}
           {% for href, label, key in [
-            ('/dashboard', 'Today', 'dashboard'),
-            ('/alerts', 'Alerts', 'alerts'),
-            ('/companies', 'Companies', 'companies'),
-            ('/settings', 'Settings', 'settings'),
+            ('/dashboard', 'Overview', 'dashboard'),
+            ('/alerts', 'Market intelligence', 'alerts'),
+            ('/companies', 'Competitors', 'companies'),
+            ('/settings', 'Business profile', 'settings'),
           ] %}
             <a class="nav__link" href="{{ href }}"
                {% if active == key %}aria-current="page"{% endif %}>{{ label }}</a>

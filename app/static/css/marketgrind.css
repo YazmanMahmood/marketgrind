@@ -581,6 +581,163 @@ hr { border: 0; border-top: 1px solid var(--c-border); margin: var(--s-5) 0; }
   color: var(--c-text-muted);
 }
 
+/* -- the overview: indicators, trends and events ------------------------- */
+
+/*
+ * Restraint is the brief here. Neutral surface, one accent, a hairline
+ * border, and the only colour that carries meaning is the one on a number
+ * that has moved. No gradients, no glass, no glow: a person checking what
+ * fuel did this week is reading, not being impressed.
+ */
+
+.icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+/* A row of the figures that answer "what changed". */
+.kpi {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+.kpi__tile {
+  padding: var(--s-4);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+}
+.kpi__label {
+  font-size: var(--t-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-subtle);
+}
+.kpi__value {
+  margin-block-start: var(--s-2);
+  font-size: var(--t-2xl);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.kpi__hint {
+  margin-block-start: var(--s-1);
+  font-size: var(--t-xs);
+  color: var(--c-text-muted);
+}
+.kpi__value--danger { color: var(--c-danger-text); }
+.kpi__value--success { color: var(--c-success-text); }
+
+/* One price series. */
+.trend {
+  padding: var(--s-4);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+}
+.trend__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.trend__name {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  text-transform: capitalize;
+}
+.trend__change {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+}
+.trend__change--danger { color: var(--c-danger-text); }
+.trend__change--success { color: var(--c-success-text); }
+.trend__change--plain { color: var(--c-text-muted); }
+.trend__value {
+  margin-block-start: var(--s-1);
+  font-size: var(--t-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.trend__unit {
+  font-size: var(--t-xs);
+  font-weight: 400;
+  color: var(--c-text-muted);
+}
+.trend__chart {
+  display: block;
+  width: 100%;
+  height: 3rem;
+  margin-block-start: var(--s-3);
+  overflow: visible;
+}
+.trend__line--danger { color: var(--c-danger); }
+.trend__line--success { color: var(--c-success); }
+.trend__line--plain { color: var(--c-text-subtle); }
+.trend__foot {
+  margin-block-start: var(--s-2);
+  font-size: var(--t-xs);
+  color: var(--c-text-subtle);
+}
+
+/* One event, as it appears on the overview. */
+.event {
+  padding: var(--s-4) 0;
+  border-block-end: 1px solid var(--c-border);
+}
+.event:last-child { border-block-end: 0; }
+.event__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-xs);
+  color: var(--c-text-muted);
+}
+.event__title {
+  margin-block-start: var(--s-2);
+  font-size: var(--t-base);
+  line-height: var(--lh-snug);
+}
+.event__title a { color: inherit; text-decoration: none; }
+.event__title a:hover { text-decoration: underline; }
+.event__summary {
+  margin-block-start: var(--s-1);
+  font-size: var(--t-sm);
+  color: var(--c-text-muted);
+  line-height: var(--lh-snug);
+}
+.event__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin-block-start: var(--s-3);
+}
+.event__why { font-size: var(--t-xs); color: var(--c-text-subtle); }
+.event__money {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.event__money--cost { color: var(--c-danger-text); }
+.event__money--saving { color: var(--c-success-text); }
+.event__money--none { color: var(--c-text-subtle); font-weight: 400; }
+
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* -- statistics ---------------------------------------------------------- */
 
 .stat { padding: var(--s-3) var(--s-4); background: var(--c-surface);

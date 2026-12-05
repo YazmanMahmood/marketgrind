@@ -33,7 +33,7 @@ from app.models.user import (
 from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
 from app.business.industries import industry_by_slug
 from app.sources.normalize import normalize_company
-from app.users import feed
+from app.users import feed, overview
 from app.web import sessions
 from app.web.deps import (
     csrf_token_for,
@@ -332,7 +332,7 @@ def dashboard(
         "dashboard.html",
         user,
         "dashboard",
-        today=feed.today(db, user),
+        overview=overview.build(db, user),
         greeting=feed.greeting(),
         unread=feed.unread_count(db, user),
     )

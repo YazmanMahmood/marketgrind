@@ -1,7 +1,25 @@
-{% extends "base.html" %}
-{% from "components/ui.html" import alert_card, stat, badge, empty, card, notice, impact_line %}
+{#
+  The overview.
 
-{% block title %}Today · MarketGrind{% endblock %}
+  It answers five questions, in this order, and nothing on the page exists for
+  any other purpose:
+
+      what changed                the indicator row and the trend charts
+      does it affect me           every card carries the reason it reached you
+      what could it cost          a range, never a single figure
+      who is moving               tracked companies that were in the news
+      what should I do            on the alert itself, where there is room
+
+  Every number here is counted or computed from a row the pipeline wrote.
+  Where there is nothing, the page says what is missing and how to fix it --
+  an empty state that explains itself is worth more than a chart of invented
+  data, and is the only honest option.
+#}
+{% extends "base.html" %}
+{% from "components/ui.html" import badge, card, empty, event_card, icon,
+                                    impact_line, notice, trend %}
+
+{% block title %}Overview · MarketGrind{% endblock %}
 
 {% block content %}
 <div class="stack stack--loose">
@@ -9,130 +27,174 @@
   <header>
     <h1>{{ greeting }}{% if user.full_name %}, {{ user.full_name.split()[0] }}{% endif %}.</h1>
     <p class="muted" style="margin-block-start: var(--s-2);">
-      {% if today.urgent %}
-        {{ today.urgent | length }} thing{{ '' if today.urgent | length == 1 else 's' }}
-        need{{ 's' if today.urgent | length == 1 else '' }} your attention{% if today.rest %},
-        and {{ today.rest | length }} more worth knowing about{% endif %}.
-      {% elif today.rest %}
-        {{ today.rest | length }} thing{{ '' if today.rest | length == 1 else 's' }}
-        worth knowing about. Nothing urgent.
+      {% if overview.total_items %}
+        {{ overview.total_items }} development{{ '' if overview.total_items == 1 else 's' }}
+        in the last seven days{% if overview.specific_count %},
+        {{ overview.specific_count }} of them about
+        {{ overview.dependencies.industry.label | lower }} or something you buy{% endif %}.
       {% else %}
-        Nothing in the last 24 hours.
+        Nothing has reached you in the last seven days.
       {% endif %}
     </p>
   </header>
 
-  {% if not today.has_anything %}
+  <!-- ===================================================== A. indicators -->
+  {% if overview.total_items %}
+    <section class="kpi">
+      <div class="kpi__tile">
+        <div class="kpi__label">Needs attention</div>
+        <div class="kpi__value {{ 'kpi__value--danger' if overview.urgent_count }}">
+          {{ overview.urgent_count }}</div>
+        <div class="kpi__hint">taking effect within days</div>
+      </div>
 
-    {{ empty('Quiet so far.',
-             'Nothing has matched what you follow in the last 24 hours. That is usually good news — but if it stays quiet for days, you may be following too little.') }}
+      <div class="kpi__tile">
+        <div class="kpi__label">About your business</div>
+        <div class="kpi__value">{{ overview.specific_count }}</div>
+        <div class="kpi__hint">your trade, your inputs or a company you track</div>
+      </div>
+
+      <div class="kpi__tile">
+        <div class="kpi__label">Cost exposure</div>
+        <div class="kpi__value {{ 'kpi__value--danger' if overview.has_exposure }}">
+          {% if overview.has_exposure %}
+            {{ overview.exposure_low | rupees }}
+          {% else %}—{% endif %}
+        </div>
+        <div class="kpi__hint">
+          {% if overview.has_exposure %}
+            to {{ overview.exposure_high | rupees }} a month, added up across
+            {{ overview.priced_count }} priced change{{ '' if overview.priced_count == 1 else 's' }}
+          {% else %}
+            nothing priced yet
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="kpi__tile">
+        <div class="kpi__label">Savings found</div>
+        <div class="kpi__value {{ 'kpi__value--success' if overview.opportunities }}">
+          {{ overview.opportunities | length }}</div>
+        <div class="kpi__hint">changes that work in your favour</div>
+      </div>
+
+      <div class="kpi__tile">
+        <div class="kpi__label">Companies in the news</div>
+        <div class="kpi__value">
+          {{ overview.competitor_moves | selectattr('1') | list | length }}</div>
+        <div class="kpi__hint">of {{ overview.competitor_moves | length }} you track</div>
+      </div>
+    </section>
+
+    {% if overview.has_exposure %}
+      <p class="tiny subtle" style="margin-block-start: calc(var(--s-4) * -1);">
+        Cost exposure adds up the distinct changes above — several outlets reporting one
+        price revision are counted once. It is a direction, not an invoice.
+        Open any alert for the arithmetic behind a single figure.
+      </p>
+    {% endif %}
+  {% endif %}
+
+  {% if not overview.has_anything %}
+
+    {{ empty('Nothing yet.',
+             'Nothing has matched your business in the last seven days.
+              That is usually good news, but if it stays quiet you may be watching too little.') }}
     <p class="center">
-      <a class="btn btn--secondary" href="/settings">Review what you follow</a>
+      <a class="btn btn--secondary" href="/settings">Review what you watch</a>
     </p>
 
   {% else %}
 
-    {% if today.urgent %}
+    {% if not overview.can_price %}
+      {{ notice('Tell us roughly how your monthly costs are split and we will put a rupee
+                 figure on each of these instead of saying we cannot.', 'info',
+                 'We could be doing more with this') }}
+      <p class="small"><a href="/settings#costs">Fill in your cost profile {{ icon('arrow-right') }}</a></p>
+    {% endif %}
+
+    <!-- =================================================== B. what it costs -->
+    {% if overview.risks %}
       <section class="stack">
-        <h2 style="color: var(--c-danger-text);">Needs your attention</h2>
-        <div class="stack stack--tight">
-          {% for item in today.urgent %}
-            {{ alert_card(item.article) }}
-          {% endfor %}
-        </div>
+        <h2>What needs your attention</h2>
+        <div class="card"><div class="card__body" style="padding-block: 0;">
+          {% for item in overview.risks %}{{ event_card(item) }}{% endfor %}
+        </div></div>
       </section>
     {% endif %}
 
-    {% if today.latest_figures %}
+    <!-- ================================================= C. opportunities -->
+    {% if overview.opportunities %}
       <section class="stack">
-        <h2>What changed</h2>
-        <div class="grid grid--4">
-          {% for fact in today.latest_figures %}
-            {% set direction = fact.direction.value if fact.direction else none %}
-            {{ stat(
-                 (fact.commodity or 'figure').replace('_', ' '),
-                 (fact.new_value if fact.new_value is not none else fact.magnitude),
-                 ((direction ~ ' ' ~ fact.magnitude) if direction and fact.magnitude is not none
-                   else (fact.unit or '')).replace('_', ' ')
-               ) }}
-          {% endfor %}
+        <h2>Working in your favour</h2>
+        <div class="card"><div class="card__body" style="padding-block: 0;">
+          {% for item in overview.opportunities %}{{ event_card(item) }}{% endfor %}
+        </div></div>
+      </section>
+    {% endif %}
+
+    <!-- ================================================== D. market trends -->
+    <section class="stack">
+      <h2>What you depend on</h2>
+      {% if overview.indicators %}
+        <div class="grid grid--2">
+          {% for indicator in overview.indicators %}{{ trend(indicator) }}{% endfor %}
         </div>
         <p class="tiny subtle">
-          Every figure here was found in the article it came from. Open an alert to see the
-          sentence it was read from.
+          Only the figures your business depends on, and only prices that were printed in an
+          article and checked against its text before being stored. Nothing here is modelled
+          or interpolated — a gap in the line is a week nobody published a figure.
         </p>
-      </section>
-    {% endif %}
+      {% else %}
+        {{ notice('We have no price history yet for what you buy. It builds up as articles
+                   naming those figures come through — a fortnight is usually enough for a
+                   fuel line.', 'info') }}
+      {% endif %}
+    </section>
 
-    {#
-      Individual estimates, listed. Never a total: two outlets covering one
-      OGRA revision are two articles, and adding their estimates together
-      would charge the reader for the same fuel rise twice. The sum is the
-      obvious thing to put here and it would be wrong.
-    #}
-    {% if today.estimates %}
+    <!-- ============================================== E. companies you track -->
+    {% if overview.competitor_moves %}
       <section class="stack">
-        <h2>What this may cost you</h2>
+        <h2>Companies you track</h2>
         <div class="card"><div class="card__body">
           <div class="stack stack--tight">
-            {% for estimate, article in today.estimates %}
-              {{ impact_line(estimate, article) }}
+            {% for company, count, article in overview.competitor_moves %}
+              <div class="row row--between">
+                <div>
+                  <span>{{ company.name }}</span>
+                  {% if article %}
+                    <div class="tiny subtle">
+                      <a href="/alerts/{{ article.id }}">{{ article.display_title | shorten(70) }}</a>
+                    </div>
+                  {% endif %}
+                </div>
+                {% if count %}
+                  {{ badge(count ~ ' mention' ~ ('' if count == 1 else 's'), 'info') }}
+                {% else %}
+                  <span class="tiny subtle nowrap">nothing this week</span>
+                {% endif %}
+              </div>
             {% endfor %}
           </div>
         </div></div>
-        <p class="tiny subtle">
-          Each is a range for that one piece of news, worked out from your own cost
-          profile. They are not added up — two papers reporting the same price change
-          are two alerts, not two costs. Estimates, not financial advice.
+        <p class="small"><a href="/companies">Manage the companies you track {{ icon('arrow-right') }}</a></p>
+      </section>
+    {% endif %}
+
+    <!-- ================================================ F. everything else -->
+    {% if overview.recent %}
+      <section class="stack">
+        <h2>Everything else</h2>
+        <div class="card"><div class="card__body" style="padding-block: 0;">
+          {% for item in overview.recent %}{{ event_card(item) }}{% endfor %}
+        </div></div>
+        <p class="small center" style="margin-block-start: var(--s-3);">
+          <a href="/alerts">See everything</a>{% if unread %} · {{ unread }} unread{% endif %}
         </p>
       </section>
-    {% elif not today.can_estimate %}
-      {{ notice('Tell us roughly how your monthly costs are split and we will work out
-                 what each of these is worth to you, in rupees.', 'info',
-                 'We could be doing more with this') }}
-      <p class="small"><a href="/settings#costs">Fill in your cost profile →</a></p>
-    {% endif %}
-
-    {% if today.rest %}
-      <section class="stack">
-        <h2>Also today</h2>
-        <div class="stack stack--tight">
-          {% for item in today.rest %}
-            {{ alert_card(item.article) }}
-          {% endfor %}
-        </div>
-      </section>
     {% endif %}
 
   {% endif %}
-
-  {% if today.company_mentions %}
-    <section class="stack">
-      <h2>Companies you track</h2>
-      <div class="card"><div class="card__body">
-        <div class="stack stack--tight">
-          {% for company, count in today.company_mentions %}
-            <div class="row row--between">
-              <span>{{ company.name }}</span>
-              {% if count %}
-                {{ badge(count ~ ' mention' ~ ('' if count == 1 else 's') ~ ' today', 'info') }}
-              {% else %}
-                <span class="tiny subtle">nothing today</span>
-              {% endif %}
-            </div>
-          {% endfor %}
-        </div>
-      </div></div>
-      <p class="small">
-        <a href="/companies">Manage the companies you track →</a>
-      </p>
-    </section>
-  {% endif %}
-
-  <p class="small muted center">
-    <a href="/alerts">See everything</a>
-    {% if unread %} · {{ unread }} unread{% endif %}
-  </p>
 
 </div>
 {% endblock %}

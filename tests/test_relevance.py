@@ -329,3 +329,20 @@ def test_a_dependency_shown_to_the_reader_carries_no_stray_punctuation() -> None
     assert "diesel" in dependencies.commodities
     assert "diesel." not in dependencies.commodities
     assert dependencies.mentions_commodity("diesel") == "diesel"
+
+
+# -- the overview does not pad itself ----------------------------------------
+
+
+def test_one_commodity_gets_one_chart() -> None:
+    """A single fuel revision arrives as "diesel", "high speed diesel" and
+    "HSD". Charting three lines tells a reader they depend on three things
+    when they depend on one."""
+    from app.users.overview import canonical_commodity
+
+    assert canonical_commodity("high speed diesel") == "diesel"
+    assert canonical_commodity("HSD") == "diesel"
+    assert canonical_commodity("High-Speed Diesel") == "diesel"
+    assert canonical_commodity("usd_pkr") == "usd/pkr"
+    assert canonical_commodity("cement") == "cement", "unknown names pass through"
+    assert canonical_commodity(None) == ""

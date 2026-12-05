@@ -140,6 +140,38 @@ def _explain_match(match) -> str:
     return explain_match(match)
 
 
+def sparkline(points, width: int = 240, height: int = 48) -> str:
+    """A price series as an SVG path, computed in Python.
+
+    No charting library, and no data copied into JavaScript. The reader is on
+    a phone on a Pakistani mobile connection; a 300 KB chart bundle to draw
+    forty points is the wrong trade, and the same argument that keeps the rest
+    of this stylesheet hand-written applies here.
+
+    Returns the `d` attribute of a path, scaled into the box. An empty string
+    when there are fewer than two points, because one point is a dot and
+    drawing it as a flat line would assert a stability the data does not show.
+    """
+    values = [float(value) for _, value in points]
+    if len(values) < 2:
+        return ""
+
+    low, high = min(values), max(values)
+    span = high - low
+    step = width / (len(values) - 1)
+    # A perfectly flat series would divide by zero; it is drawn down the
+    # middle, which is what it is.
+    def y_for(value: float) -> float:
+        if span == 0:
+            return height / 2
+        return height - ((value - low) / span) * height
+
+    parts = [f"M 0 {y_for(values[0]):.1f}"]
+    for index, value in enumerate(values[1:], start=1):
+        parts.append(f"L {index * step:.1f} {y_for(value):.1f}")
+    return " ".join(parts)
+
+
 def rupees(value: Any) -> str:
     """A rupee figure, rounded and written the way it is read in Pakistan.
 
@@ -242,5 +274,6 @@ templates.env.globals.update(
         # Why an alert reached this reader. A global rather than a filter so
         # that every page wording it uses the same sentence.
         "explain_match": _explain_match,
+        "sparkline": sparkline,
     }
 )
