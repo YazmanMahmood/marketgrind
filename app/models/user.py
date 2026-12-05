@@ -22,10 +22,11 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, vocab
-from app.models.enums import BusinessSize, RevenueRange, Topic
+from app.models.enums import BusinessSize, BusinessType, RevenueRange, Topic
 
 
 class User(TimestampMixin, Base):
@@ -139,6 +140,40 @@ class BusinessProfile(TimestampMixin, Base):
 
     main_products: Mapped[str | None] = mapped_column(Text)
     main_materials: Mapped[str | None] = mapped_column(Text)
+
+    # -- business identity --------------------------------------------------
+    # What the business calls itself, which decides what we lead with. A
+    # startup and a family trading firm can be the same size and want
+    # completely different things from this product.
+    business_type: Mapped[BusinessType | None] = mapped_column(
+        vocab(BusinessType, "business_type")
+    )
+    # In the owner's own words. The single most useful free-text field we have:
+    # it is what a reader would say if asked "what do you do", and it carries
+    # detail no dropdown reaches.
+    description: Mapped[str | None] = mapped_column(Text)
+    # Where the business actually is. Distinct from user_cities, which is
+    # everywhere it operates: a Lahore firm with a Karachi warehouse has one
+    # home and two cities.
+    primary_city: Mapped[str | None] = mapped_column(String(120), index=True)
+
+    website: Mapped[str | None] = mapped_column(String(300))
+    registration_no: Mapped[str | None] = mapped_column(String(80))
+    year_established: Mapped[int | None] = mapped_column(SmallInteger)
+    employee_count: Mapped[int | None] = mapped_column(Integer)
+
+    # -- operations ---------------------------------------------------------
+    # The industry-specific answers, keyed by the field names in
+    # app/business/industries.py. JSON because the questions differ per
+    # industry and adding one must not mean a migration -- these are read for
+    # context and for keyword matching, never for arithmetic. Anything a rupee
+    # figure depends on has its own typed column above.
+    operations: Mapped[dict | None] = mapped_column(JSONB)
+
+    # Extra terms this user asked us to watch for, comma separated. Theirs,
+    # not ours: a tender keyword or a customer's name that no taxonomy covers.
+    monitoring_keywords: Mapped[str | None] = mapped_column(Text)
+
     onboarding_completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="profile")

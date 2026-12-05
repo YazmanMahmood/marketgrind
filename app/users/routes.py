@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.impact import engine as impact
 from app.logging import get_logger
-from app.models.enums import BusinessSize, RevenueRange, Topic, Urgency
+from app.models.enums import BusinessSize, BusinessType, RevenueRange, Topic, Urgency
 from app.models.user import (
     BusinessProfile,
     TrackedCompany,
@@ -30,6 +30,8 @@ from app.models.user import (
     UserCity,
     UserTopic,
 )
+from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
+from app.business.industries import industry_by_slug
 from app.sources.normalize import normalize_company
 from app.users import feed
 from app.web import sessions
@@ -54,26 +56,15 @@ router = APIRouter(tags=["app"], include_in_schema=False)
 #: matters, and a rule demanding a symbol just produces "Password1!".
 MIN_PASSWORD_LENGTH = 12
 
-#: Industries offered at onboarding. The brief's four audiences first, then
-#: the sectors that actually turn up in Pakistani business news.
-INDUSTRIES = [
-    "construction",
-    "manufacturing",
-    "import and distribution",
-    "trading",
-    "textile",
-    "cement",
-    "steel",
-    "automotive",
-    "pharmaceuticals",
-    "food and FMCG",
-    "logistics and transport",
-    "agriculture",
-    "energy",
-    "technology",
-    "retail",
-    "other",
-]
+#: Industries offered at onboarding. The list now lives in
+#: app/business/industries.py, because the choice has to carry more than a
+#: label: each one brings the commodities that trade depends on, the topics
+#: that move its costs, and the operations questions worth asking. A bare list
+#: of strings was why answering the industry question bought the user nothing.
+#:
+#: Kept as a module-level name because the settings page and the tests both
+#: import it.
+INDUSTRIES = [industry.slug for industry in INDUSTRY_TABLE]
 
 #: Offered as checkboxes at onboarding, and editable afterwards. Free text as
 #: well, because somebody in Hub or Nooriabad should not have to pick Karachi.
@@ -257,10 +248,11 @@ def welcome(request: Request, user: User = Depends(require_user)):
         request,
         "onboarding.html",
         user,
-        industries=INDUSTRIES,
+        industries=INDUSTRY_TABLE,
         cities=COMMON_CITIES,
         topics=list(Topic),
         sizes=list(BusinessSize),
+        types=list(BusinessType),
         revenues=list(RevenueRange),
         errors={},
         profile=user.profile,
@@ -280,27 +272,41 @@ async def save_onboarding(request: Request, user: User = Depends(require_user),
             request,
             "onboarding.html",
             user,
-            industries=INDUSTRIES,
+            industries=INDUSTRY_TABLE,
             cities=COMMON_CITIES,
             topics=list(Topic),
             sizes=list(BusinessSize),
+            types=list(BusinessType),
             revenues=list(RevenueRange),
             errors={"industry": "Pick the closest one. You can change it later."},
             profile=user.profile,
         )
 
     profile = user.profile or BusinessProfile(user_id=user.id)
-    profile.industry = industry[:80]
+    _save_identity(profile, form, industry)
     profile.size = _enum(form.get("size"), BusinessSize, BusinessSize.SMALL)
     profile.revenue_range = _enum(form.get("revenue_range"), RevenueRange, RevenueRange.UNDISCLOSED)
-    profile.main_products = str(form.get("main_products", "")).strip()[:2000] or None
-    profile.main_materials = str(form.get("main_materials", "")).strip()[:2000] or None
     profile.onboarding_completed_at = dt.datetime.now(dt.UTC)
     if profile.id is None:
         db.add(profile)
 
-    _replace_topics(db, user, request_list(form, "topics"))
-    _replace_cities(db, user, request_list(form, "cities") + _split(form.get("other_cities")))
+    # Nothing ticked is not the same as nothing wanted. Somebody who told us
+    # they run a haulage firm has already said a great deal about what matters
+    # to them, so the industry's own topics stand in until they say otherwise
+    # -- otherwise a finished form earns an empty dashboard, which is the
+    # worst first week this product could offer.
+    chosen = request_list(form, "topics")
+    if not chosen:
+        chosen = [topic.value for topic in industry_by_slug(industry).topics]
+
+    _replace_topics(db, user, chosen)
+    _replace_cities(
+        db,
+        user,
+        request_list(form, "cities")
+        + _split(form.get("other_cities"))
+        + _split(form.get("primary_city")),
+    )
     _add_companies(db, user, _split(form.get("companies")))
 
     db.commit()
@@ -744,6 +750,67 @@ def _enum(value, enum_cls, default):
         return enum_cls(str(value))
     except (ValueError, TypeError):
         return default
+
+
+def _save_identity(profile, form, industry: str) -> None:
+    """The business identity and operations answers, from either form.
+
+    Shared by onboarding and settings so the two cannot drift -- a field saved
+    on one page and silently dropped on the other is the kind of bug a user
+    discovers by losing work.
+
+    Everything except the industry is optional, and an empty box clears the
+    field rather than being ignored: a user who deletes their website meant to
+    delete it.
+    """
+    profile.industry = industry[:80]
+    profile.business_type = _enum_or_none(form.get("business_type"), BusinessType)
+    profile.description = str(form.get("description", "")).strip()[:2000] or None
+    profile.primary_city = str(form.get("primary_city", "")).strip()[:120] or None
+    profile.website = str(form.get("website", "")).strip()[:300] or None
+    profile.registration_no = str(form.get("registration_no", "")).strip()[:80] or None
+    profile.year_established = _int_or_none(form.get("year_established"), 1800, 2100)
+    profile.employee_count = _int_or_none(form.get("employee_count"), 0, 1_000_000)
+    profile.main_products = str(form.get("main_products", "")).strip()[:2000] or None
+    profile.main_materials = str(form.get("main_materials", "")).strip()[:2000] or None
+    profile.monitoring_keywords = (
+        str(form.get("monitoring_keywords", "")).strip()[:1000] or None
+    )
+
+    # Only the questions this industry actually asks are read, so a user who
+    # switches from logistics to retail does not carry a stale fleet size
+    # around in their profile for ever.
+    asked = {field for field, _, _ in industry_by_slug(industry).questions}
+    answers = {}
+    for field in asked:
+        value = str(form.get(field, "")).strip()[:500]
+        if value:
+            answers[field] = value
+    profile.operations = answers or None
+
+
+def _enum_or_none(value, enum_cls):
+    if not value:
+        return None
+    try:
+        return enum_cls(str(value))
+    except (ValueError, TypeError):
+        return None
+
+
+def _int_or_none(value, low: int, high: int) -> int | None:
+    """A bounded integer, or None when the box was left empty.
+
+    Bounded because these reach the database: a year of 20260 is a typo, and
+    an employee count of a billion is somebody testing the form.
+    """
+    text = str(value if value is not None else "").strip()
+    if not text:
+        return None
+    try:
+        return max(low, min(high, int(float(text))))
+    except ValueError:
+        return None
 
 
 def _percent(value, current=0) -> float:

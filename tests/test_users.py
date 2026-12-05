@@ -217,27 +217,57 @@ def test_the_register_page_shows_field_errors(user: User) -> None:
     assert 'value="taken@company.pk"' in html, "a failed form must not lose what was typed"
 
 
-def test_onboarding_renders_and_says_it_can_be_changed(user: User) -> None:
-    html = render(
-        "onboarding.html", user,
-        industries=INDUSTRIES, cities=COMMON_CITIES, topics=list(Topic),
-        sizes=list(BusinessSize), revenues=list(RevenueRange),
-        errors={}, profile=None,
+def _onboarding(profile=None) -> str:
+    from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
+    from app.models.enums import BusinessType
+
+    return render(
+        "onboarding.html", None,
+        industries=INDUSTRY_TABLE, cities=COMMON_CITIES, topics=list(Topic),
+        sizes=list(BusinessSize), types=list(BusinessType),
+        revenues=list(RevenueRange), errors={}, profile=profile,
     )
+
+
+def test_onboarding_renders_and_says_it_can_be_changed() -> None:
+    html = _onboarding()
     assert "Tell us about your business" in html
     assert "changed later in settings" in html, "fear of permanence is what stops people"
-    assert "construction" in html
+    assert "Construction and real estate" in html
 
 
-def test_onboarding_starts_with_sensible_topics_ticked(user: User) -> None:
-    """An empty form is a form nobody completes. Fuel, the rupee and input
-    prices affect nearly every business here."""
-    html = render(
-        "onboarding.html", user,
-        industries=INDUSTRIES, cities=COMMON_CITIES, topics=list(Topic),
-        sizes=list(BusinessSize), revenues=list(RevenueRange), errors={}, profile=None,
-    )
-    assert html.count("checked") >= 3
+def test_onboarding_asks_only_the_questions_this_industry_would_recognise() -> None:
+    """A retailer asked about cement learns that the product does not
+    understand them, which is a worse first impression than asking nothing.
+
+    Every industry's questions are in the markup; Alpine shows one set. The
+    guarantee under test is that they are scoped at all -- that a question is
+    tied to the industry that asks it rather than shown to everybody.
+    """
+    html = _onboarding()
+    assert "x-show=\"industry === 'logistics'\"" in html
+    assert "x-show=\"industry === 'retail'\"" in html
+    assert "Fleet size" in html and "Product categories" in html
+    # The fleet question must sit inside the logistics block, not loose.
+    fleet = html.index("Fleet size")
+    logistics = html.index("x-show=\"industry === 'logistics'\"")
+    retail = html.index("x-show=\"industry === 'retail'\"")
+    assert logistics < fleet < retail, "the fleet question escaped its industry"
+
+
+def test_an_empty_form_still_produces_a_working_account() -> None:
+    """An empty form was previously avoided by pre-ticking boxes. The topics
+    are now filled in from the industry instead, which is better: a haulier
+    gets fuel and road closures rather than whatever we guessed suited
+    everybody.
+
+    This is the guarantee, tested where it now lives.
+    """
+    from app.business.industries import industry_by_slug
+
+    for slug in ("logistics", "construction", "retail", "technology"):
+        topics = industry_by_slug(slug).topics
+        assert len(topics) >= 4, f"{slug} would start with an near-empty feed"
 
 
 def test_the_dashboard_renders_with_alerts(user: User, source: Source) -> None:

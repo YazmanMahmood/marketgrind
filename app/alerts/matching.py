@@ -1,16 +1,27 @@
 """Deciding which articles reach which users.
 
-Four ways an article can match somebody:
+Ways an article can match somebody:
 
-  topic    they follow fuel, and this is about fuel
-  company  they track Lucky Cement, and Lucky Cement is named in it
-  city     they are in Lahore, and this is a road closure in Lahore
-  search   a saved search with alerts turned on (Phase 11)
+  company     they track Lucky Cement, and Lucky Cement is named in it
+  dependency  it names something they buy -- cement, for a builder
+  city        they are in Lahore, and this is a road closure in Lahore
+  industry    it is about their sector, as the model labelled it
+  keyword     it matches a term they asked us to watch
+  topic       they follow fuel, and this is about fuel
+  search      a saved search with alerts turned on (Phase 11)
 
 The reason is stored with every match, because the interface shows it.
 "Matched: you track Lucky Cement" is worth far more than an unexplained item
 in a feed, and it is also how a user works out which of their settings is
 making too much noise.
+
+**Dependency and industry are what make the feed personal.** Before they
+existed, matching asked only "did this reader tick this topic", so a haulier
+and a cement importer who had both ticked "commodity prices" received
+byte-identical feeds -- and the industry question at sign-up bought them
+nothing. The model already labels every article with the sectors it affects
+and the commodities it names; neither was ever compared against the reader's
+own trade. `app/business/industries.py` is that comparison.
 
 Two rules shape the code:
 
@@ -35,7 +46,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.logging import get_logger
-from app.models.content import Article, ArticleCity, ArticleCompany
+from app.models.content import (
+    Article,
+    ArticleCity,
+    ArticleCompany,
+    ArticleIndustry,
+    ExtractedFact,
+)
 from app.models.enums import AnalysisStatus, MatchReason, PipelineStage
 from app.models.matching import Match
 from app.models.monitoring import PipelineEvent
@@ -88,14 +105,29 @@ class UserInterests:
     #: explanation shows. They wrote "Lucky Cement"; telling them we matched
     #: "lucky" would be worse than useless.
     companies: dict[str, str] = field(default_factory=dict)
+    #: What this business buys and which sector is its own, from
+    #: app/business/industries.py plus whatever they told us.
+    dependencies: object | None = None
 
     @property
     def follows_anything(self) -> bool:
-        return bool(self.topics or self.cities or self.companies)
+        """Whether there is any basis at all for sending this user something.
+
+        A finished profile counts, even with nothing ticked. Somebody who told
+        us they run a haulage firm has said plenty about what matters to them,
+        and answering a form only to receive nothing is the worst first week
+        this product could offer.
+        """
+        if self.topics or self.cities or self.companies:
+            return True
+        return bool(self.dependencies and self.dependencies.commodities)
 
 
 def load_interests(db: Session, user: User) -> UserInterests:
+    from app.business.industries import dependencies_for
+
     interests = UserInterests(user_id=user.id)
+    interests.dependencies = dependencies_for(user.profile)
 
     interests.topics = {
         row.topic.value
@@ -128,11 +160,16 @@ def reason_for(
     interests: UserInterests,
     article_companies: set[str],
     article_cities: set[str],
+    article_commodities: set[str] | None = None,
+    article_labels: set[str] | None = None,
 ) -> tuple[MatchReason, str] | None:
     """Why this article matches this user, or None.
 
-    Most specific first. A company match explains itself better than "you
-    follow the fuel topic", so it wins when both are true.
+    Most specific first, and "specific" means *how well the reason explains
+    itself to the reader*. "You track Lucky Cement" is unanswerable. "Cement,
+    which you buy" is nearly as good. "You follow commodity prices" is the
+    weakest of the three and so comes last -- it is the reason that tells a
+    reader least about why this particular article reached them.
     """
     overlap = article_companies & set(interests.companies)
     if overlap:
@@ -141,9 +178,35 @@ def reason_for(
         chosen = sorted(overlap)[0]
         return MatchReason.COMPANY, interests.companies[chosen]
 
+    dependencies = interests.dependencies
+
+    # Something they buy, named in the article. This is the match that makes a
+    # cement price rise reach a builder and not a software house, however the
+    # two of them have ticked their topics.
+    if dependencies is not None:
+        for commodity in sorted(article_commodities or ()):
+            hit = dependencies.mentions_commodity(commodity)
+            if hit:
+                return MatchReason.DEPENDENCY, hit
+
     city_overlap = article_cities & interests.cities
     if city_overlap:
         return MatchReason.CITY, sorted(city_overlap)[0].title()
+
+    # Their own sector, as the model labelled the article.
+    if dependencies is not None:
+        for label in sorted(article_labels or ()):
+            if dependencies.covers_label(label):
+                return MatchReason.INDUSTRY, dependencies.industry.label
+
+    # A term they asked us to watch. Checked against the headline only: body
+    # text wanders, and a keyword buried in paragraph nine is not what the
+    # piece is about.
+    if dependencies is not None and dependencies.keywords:
+        headline = (article.display_title or "").lower()
+        for keyword in sorted(dependencies.keywords):
+            if len(keyword) >= 3 and keyword in headline:
+                return MatchReason.KEYWORD, keyword
 
     topic = article.effective_topic
     if topic and topic.value in interests.topics:
@@ -190,8 +253,15 @@ def active_users(db: Session) -> list[User]:
     )
 
 
-def entities_of(db: Session, article: Article) -> tuple[set[str], set[str]]:
-    """The normalised companies and lowercased cities named in an article."""
+def entities_of(
+    db: Session, article: Article
+) -> tuple[set[str], set[str], set[str], set[str]]:
+    """Everything named in an article that a reader could be matched on.
+
+    Companies, cities, the commodities the figures are about, and the sectors
+    the model said it affects. The last two were already being written on
+    every article and read by nobody.
+    """
     companies = {
         normalize_company(row.name)
         for row in db.scalars(
@@ -203,7 +273,21 @@ def entities_of(db: Session, article: Article) -> tuple[set[str], set[str]]:
         for row in db.scalars(select(ArticleCity).where(ArticleCity.article_id == article.id))
         if row.city
     }
-    return {c for c in companies if c}, cities
+    commodities = {
+        row.commodity.strip().lower()
+        for row in db.scalars(
+            select(ExtractedFact).where(ExtractedFact.article_id == article.id)
+        )
+        if row.commodity
+    }
+    labels = {
+        row.industry.strip().lower()
+        for row in db.scalars(
+            select(ArticleIndustry).where(ArticleIndustry.article_id == article.id)
+        )
+        if row.industry
+    }
+    return {c for c in companies if c}, cities, commodities, labels
 
 
 def run_matching(db: Session, limit: int = 500) -> MatchStats:
@@ -231,10 +315,12 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
         if not article.effective_relevant:
             continue
 
-        article_companies, article_cities = entities_of(db, article)
+        companies, cities, commodities, labels = entities_of(db, article)
 
         for item in interests:
-            outcome = reason_for(article, item, article_companies, article_cities)
+            outcome = reason_for(
+                article, item, companies, cities, commodities, labels
+            )
             if outcome is None:
                 continue
 

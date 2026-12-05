@@ -293,3 +293,28 @@ def greeting(when: dt.datetime | None = None) -> str:
     if local.hour < 17:
         return "Good afternoon"
     return "Good evening"
+
+
+def explain_match(match) -> str:
+    """Why this article reached this reader, in words they can act on.
+
+    In Python rather than in the template because it is shown on more than one
+    page, because it is worth a test, and because a `.get(..., 'it matched
+    your settings')` buried in Jinja is exactly where a new match reason goes
+    unnoticed and every alert starts explaining itself with the fallback.
+
+    The wording is deliberately second person and specific. "This is about
+    cement, which you buy" is an explanation; "matched: dependency" is a log
+    line.
+    """
+    value = match.matched_value or ""
+    reason = getattr(match.reason, "value", match.reason)
+    return {
+        "company": f"you track {value}",
+        "dependency": f"it is about {value}, which you buy",
+        "city": f"it affects {value}, where you operate",
+        "industry": f"it affects {value.lower()}, which is your sector",
+        "keyword": f"you asked us to watch for “{value}”",
+        "topic": f"you follow {value}",
+        "saved_search": "it matches your saved search",
+    }.get(reason, "it matched your settings")

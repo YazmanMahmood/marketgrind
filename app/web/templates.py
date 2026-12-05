@@ -132,6 +132,14 @@ def pct(part: Any, whole: Any, places: int = 1) -> str:
     return f"{part / whole * 100:.{places}f}%"
 
 
+def _explain_match(match) -> str:
+    """Imported lazily: app.users.feed imports the model layer, and the
+    template environment is built before that is wanted."""
+    from app.users.feed import explain_match
+
+    return explain_match(match)
+
+
 def rupees(value: Any) -> str:
     """A rupee figure, rounded and written the way it is read in Pakistan.
 
@@ -231,5 +239,8 @@ templates.env.globals.update(
         "tone_for_direction": tone_for_direction,
         "tone_for_sentiment": tone_for_sentiment,
         "tone_for_confidence": tone_for_confidence,
+        # Why an alert reached this reader. A global rather than a filter so
+        # that every page wording it uses the same sentence.
+        "explain_match": _explain_match,
     }
 )

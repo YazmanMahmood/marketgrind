@@ -1,0 +1,331 @@
+"""Does a business actually get *its own* news?
+
+This is the test file for the product's central claim. Before it existed,
+`business_profiles.industry` was collected at registration and read in one
+place -- picking an impact coefficient -- and `article_industries` was written
+by the model on every article and read by nothing. Two businesses in different
+trades who had ticked the same topics received byte-identical feeds.
+
+So the assertions here are mostly of the form "these two businesses must NOT
+see the same thing". A test that only checks a builder sees cement news would
+have passed throughout the period when everybody saw cement news.
+
+The brief names five businesses to verify. They are the fixtures below, and
+every one of them is checked: construction, logistics, manufacturing, retail,
+and a startup that answered almost nothing.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from app.alerts.matching import UserInterests, reason_for
+from app.business.industries import (
+    INDUSTRIES,
+    dependencies_for,
+    industry_by_slug,
+    label_for,
+)
+from app.models.content import Article
+from app.models.enums import (
+    AnalysisStatus,
+    BusinessSize,
+    BusinessType,
+    Language,
+    MatchReason,
+    RevenueRange,
+    Topic,
+    TranslationStatus,
+    Urgency,
+)
+from app.models.user import BusinessProfile
+
+NOW = dt.datetime.now(dt.UTC)
+
+
+# -- the five businesses the brief asks for ----------------------------------
+
+
+def profile_for(slug: str, **overrides) -> BusinessProfile:
+    defaults = dict(
+        id=1, user_id=1, industry=slug, size=BusinessSize.SMALL,
+        business_type=BusinessType.SMALL,
+        revenue_range=RevenueRange.R5M_25M, onboarding_completed_at=NOW,
+    )
+    defaults.update(overrides)
+    return BusinessProfile(**defaults)
+
+
+BUSINESSES = {
+    "construction": profile_for(
+        "construction",
+        description="We cast precast concrete panels for housing schemes.",
+        main_materials="Cement, steel rebar, sand.",
+        primary_city="Lahore",
+    ),
+    "logistics": profile_for(
+        "logistics",
+        description="We run thirty prime movers between Karachi and Lahore.",
+        main_materials="Diesel, tyres.",
+        primary_city="Karachi",
+    ),
+    "manufacturing": profile_for(
+        "manufacturing",
+        description="We injection-mould plastic housings for appliances.",
+        main_materials="Polymer, resin, electricity.",
+        primary_city="Faisalabad",
+    ),
+    "retail": profile_for(
+        "retail",
+        description="Two electronics shops and an online storefront.",
+        main_materials="Electronics, appliances.",
+        primary_city="Islamabad",
+    ),
+    # The brief's fifth case: a startup that skipped nearly everything.
+    "startup": profile_for(
+        "technology", business_type=BusinessType.STARTUP,
+        revenue_range=RevenueRange.UNDISCLOSED,
+        main_materials=None, main_products=None, description=None,
+    ),
+}
+
+
+def interests_for(key: str, topics: set[str] | None = None) -> UserInterests:
+    """A user who has ticked whatever topics are passed, and nothing else.
+
+    Topics default to the same two for every business, which is the point: if
+    the feed still differs, it differs because of the trade rather than
+    because of what they ticked.
+    """
+    profile = BUSINESSES[key]
+    item = UserInterests(user_id=1)
+    item.topics = topics if topics is not None else {"commodity_prices", "fuel"}
+    item.dependencies = dependencies_for(profile)
+    return item
+
+
+def make_article(title: str = "Cement prices rise", topic: Topic = Topic.COMMODITY_PRICES):
+    article = Article(
+        id=1, source_id=1, url="https://example.invalid/a", url_canonical="x",
+        url_hash="h", title=title, title_key="k", published_at=NOW, fetched_at=NOW,
+        original_language=Language.ENGLISH,
+        translation_status=TranslationStatus.NOT_NEEDED,
+        analysis_status=AnalysisStatus.DONE, analysis_attempts=1,
+        relevant=True, topic=topic, urgency=Urgency.MEDIUM,
+    )
+    return article
+
+
+def match(key, article, companies=None, cities=None, commodities=None, labels=None,
+          topics=None):
+    return reason_for(
+        article, interests_for(key, topics),
+        companies or set(), cities or set(),
+        commodities or set(), labels or set(),
+    )
+
+
+# -- the bug this package exists to fix --------------------------------------
+
+
+def test_two_trades_with_identical_topics_do_not_get_identical_feeds() -> None:
+    """The regression that matters. Both have ticked commodity prices; only
+    one of them buys cement."""
+    article = make_article("Cement prices up Rs30 a bag")
+
+    builder = match("construction", article, commodities={"cement"}, labels={"construction"})
+    haulier = match("logistics", article, commodities={"cement"}, labels={"construction"})
+
+    assert builder is not None
+    assert builder[0] == MatchReason.DEPENDENCY
+    assert builder[1] == "cement"
+
+    # The haulier still matches, because they did tick the topic -- but on the
+    # weakest reason, which is what pushes it down their feed rather than
+    # leading with it.
+    assert haulier is not None
+    assert haulier[0] == MatchReason.TOPIC
+    assert builder[0] != haulier[0], "the two trades were told the same story the same way"
+
+
+def test_a_software_house_is_not_shown_cement() -> None:
+    """The brief's rule, stated plainly: never show construction data to a
+    company that has nothing to do with construction."""
+    article = make_article("Cement prices up Rs30 a bag")
+    assert match("startup", article, commodities={"cement"}, labels={"construction"},
+                 topics=set()) is None
+
+
+def test_a_haulier_is_shown_diesel_without_having_ticked_anything() -> None:
+    """Somebody who told us they run lorries has already said what matters to
+    them. Requiring them to tick "fuel" as well is the form asking twice."""
+    article = make_article("Diesel up Rs2 a litre", Topic.FUEL)
+    outcome = match("logistics", article, commodities={"diesel"}, topics=set())
+
+    assert outcome is not None
+    assert outcome[0] == MatchReason.DEPENDENCY
+    assert outcome[1] == "diesel"
+
+
+@pytest.mark.parametrize(
+    "key,commodity",
+    [
+        ("construction", "cement"),
+        ("logistics", "diesel"),
+        ("manufacturing", "polymer"),
+        ("retail", "electronics"),
+    ],
+)
+def test_each_trade_is_matched_on_what_it_actually_buys(key: str, commodity: str) -> None:
+    article = make_article(f"{commodity} prices move")
+    outcome = match(key, article, commodities={commodity}, topics=set())
+    assert outcome is not None, f"{key} was not matched on {commodity}"
+    assert outcome[0] == MatchReason.DEPENDENCY
+
+
+@pytest.mark.parametrize(
+    "key,foreign",
+    [
+        ("construction", "polymer"),
+        ("logistics", "cement"),
+        ("retail", "fertiliser"),
+        ("manufacturing", "wheat"),
+    ],
+)
+def test_no_trade_is_matched_on_what_it_does_not_buy(key: str, foreign: str) -> None:
+    """The other half, and the half that was broken."""
+    article = make_article(f"{foreign} prices move")
+    assert match(key, article, commodities={foreign}, topics=set()) is None
+
+
+# -- the reasons, in the order they explain themselves -----------------------
+
+
+def test_a_company_the_reader_tracks_beats_every_other_reason() -> None:
+    """"You track Lucky Cement" is unanswerable; nothing explains better."""
+    item = interests_for("construction")
+    item.companies = {"lucky cement": "Lucky Cement"}
+    outcome = reason_for(
+        make_article(), item, {"lucky cement"}, {"lahore"}, {"cement"}, {"construction"}
+    )
+    assert outcome == (MatchReason.COMPANY, "Lucky Cement")
+
+
+def test_a_dependency_beats_the_topic_that_also_matched() -> None:
+    """"Cement, which you buy" tells the reader more than "you follow
+    commodity prices", so it is the one shown."""
+    outcome = match("construction", make_article(), commodities={"cement"})
+    assert outcome[0] == MatchReason.DEPENDENCY
+
+
+def test_the_industry_label_matches_when_no_commodity_does() -> None:
+    """A sector story with no price in it -- "construction slows in Punjab" --
+    still belongs to a builder."""
+    article = make_article("Construction activity slows across Punjab", Topic.OTHER)
+    outcome = match("construction", article, labels={"construction"}, topics=set())
+    assert outcome == (MatchReason.INDUSTRY, "Construction and real estate")
+
+
+def test_a_users_own_keyword_is_matched_on_the_headline() -> None:
+    profile = profile_for("other", monitoring_keywords="gwadar, dry port")
+    item = UserInterests(user_id=1)
+    item.dependencies = dependencies_for(profile)
+    article = make_article("New dry port approved near Quetta", Topic.OTHER)
+
+    outcome = reason_for(article, item, set(), set(), set(), set())
+    assert outcome == (MatchReason.KEYWORD, "dry port")
+
+
+def test_a_keyword_buried_in_the_body_is_not_a_match() -> None:
+    """Checked against the headline only. A term in paragraph nine is not what
+    the piece is about, and matching on it is how a watchlist becomes noise."""
+    profile = profile_for("other", monitoring_keywords="gwadar")
+    item = UserInterests(user_id=1)
+    item.dependencies = dependencies_for(profile)
+
+    outcome = reason_for(make_article("Rupee closes flat"), item, set(), set(), set(), set())
+    assert outcome is None
+
+
+# -- the table itself --------------------------------------------------------
+
+
+def test_every_industry_has_dependencies_and_topics() -> None:
+    """An industry with neither would silently produce an empty feed for
+    everybody who picked it."""
+    for industry in INDUSTRIES:
+        assert industry.topics, f"{industry.slug} has no topics"
+        assert industry.label
+        if industry.slug not in ("other", "financial_services"):
+            assert industry.commodities, f"{industry.slug} depends on nothing"
+
+
+def test_an_unknown_industry_falls_back_rather_than_raising() -> None:
+    """Called while rendering a page. A profile naming an industry we have
+    since renamed must not take the dashboard down with it."""
+    assert industry_by_slug("tile manufacturing in hub").slug == "other"
+    assert industry_by_slug(None).slug == "other"
+    assert industry_by_slug("").slug == "other"
+
+
+def test_a_users_own_words_survive_an_unknown_industry() -> None:
+    """Somebody who typed their own trade should see their own trade, not
+    "Other"."""
+    assert label_for("ceramic tiles") == "ceramic tiles"
+    assert label_for("logistics") == "Logistics and transportation"
+
+
+def test_the_old_free_text_industry_names_still_resolve() -> None:
+    """Profiles written before the taxonomy existed used these. They must not
+    all collapse to the fallback and lose their dependencies."""
+    assert industry_by_slug("transport").slug == "logistics"
+    assert industry_by_slug("textile").slug == "textile"
+
+
+def test_a_profile_that_answered_nothing_still_depends_on_something() -> None:
+    """The brief's fifth business. A startup that skipped every optional box
+    must still see fuel and the rupee, which reach every business here."""
+    dependencies = dependencies_for(BUSINESSES["startup"])
+    assert Topic.EXCHANGE_RATE in dependencies.topics
+    assert dependencies.industry.slug == "technology"
+
+
+def test_a_missing_profile_does_not_crash_the_matcher() -> None:
+    dependencies = dependencies_for(None)
+    assert dependencies.topics
+    assert dependencies.mentions_commodity("cement") is None
+
+
+def test_what_a_user_typed_is_added_to_the_industry_defaults() -> None:
+    """Somebody who lists diesel has told us something extra about themselves,
+    not corrected our reading of their trade."""
+    profile = profile_for("retail", main_materials="Diesel, generators.")
+    dependencies = dependencies_for(profile)
+    assert dependencies.mentions_commodity("diesel") == "diesel"
+    assert dependencies.mentions_commodity("electronics") == "electronics"
+
+
+def test_commodity_matching_survives_the_models_wording() -> None:
+    """The model writes "high speed diesel" where a user writes "diesel", and
+    "palm oil" where a profile says "cooking oil". Substring either way round,
+    because requiring the two to agree exactly would drop most real matches."""
+    dependencies = dependencies_for(BUSINESSES["logistics"])
+    assert dependencies.mentions_commodity("high speed diesel") == "diesel"
+    assert dependencies.mentions_commodity("  DIESEL  ") == "diesel"
+    assert dependencies.mentions_commodity("cement") is None
+    assert dependencies.mentions_commodity(None) is None
+    assert dependencies.mentions_commodity("") is None
+
+
+def test_a_dependency_shown_to_the_reader_carries_no_stray_punctuation() -> None:
+    """These values are shown verbatim: "it is about diesel., which you buy"
+    is what a reader saw before this, because people end a list of materials
+    with a full stop like human beings rather than like a form."""
+    profile = profile_for("construction", main_materials="Cement, steel rebar, diesel.")
+    dependencies = dependencies_for(profile)
+
+    assert "diesel" in dependencies.commodities
+    assert "diesel." not in dependencies.commodities
+    assert dependencies.mentions_commodity("diesel") == "diesel"

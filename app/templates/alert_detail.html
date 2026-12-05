@@ -86,11 +86,7 @@
 
   <p class="small muted">
     You are seeing this because
-    {{ {'company': 'you track ' ~ item.match.matched_value,
-        'city': 'it affects ' ~ item.match.matched_value,
-        'topic': 'you follow ' ~ item.match.matched_value,
-        'saved_search': 'it matches your saved search'
-       }.get(item.match.reason.value, 'it matched your settings') }}.
+    {{ explain_match(item.match) }}.
     <a href="/settings">Change what you follow</a>.
   </p>
 

@@ -169,11 +169,20 @@ class Language(StrEnum):
 
 
 class MatchReason(StrEnum):
-    """Why an article was shown to a user. Explains the alert in the UI."""
+    """Why an article was shown to a user. Explains the alert in the UI.
+
+    INDUSTRY and DEPENDENCY are what stop two businesses that happen to follow
+    the same topics receiving identical feeds. A cement price move is a
+    *dependency* match for a builder and nothing at all for a software house,
+    even though both may have ticked "commodity prices".
+    """
 
     TOPIC = "topic"
     COMPANY = "company"
     CITY = "city"
+    INDUSTRY = "industry"        # the article is about this reader's sector
+    DEPENDENCY = "dependency"    # it names something this reader buys
+    KEYWORD = "keyword"          # it matches a term they asked us to watch
     SAVED_SEARCH = "saved_search"
 
 
@@ -202,6 +211,22 @@ class Confidence(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
+
+class BusinessType(StrEnum):
+    """What kind of business this is, in the owner's own terms.
+
+    Separate from BusinessSize, which counts people. A two-person startup and a
+    two-person family trading firm are the same size and want different things:
+    the first wants funding, regulation and competitor moves, the second wants
+    the price of what it buys. Asking costs one tap and changes what we lead
+    with.
+    """
+
+    STARTUP = "startup"
+    SMALL = "small_business"
+    MEDIUM = "medium_business"
+    OTHER = "other"
 
 
 class BusinessSize(StrEnum):

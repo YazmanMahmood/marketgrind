@@ -669,6 +669,12 @@ hr { border: 0; border-top: 1px solid var(--c-border); margin: var(--s-5) 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* == 6. utilities ========================================================= */
+
+/* Alpine hides these once it has booted. Without the rule the whole set of
+   industry-specific questions flashes on screen before the right one is
+   chosen, which on a slow connection is most of the time somebody spends
+   looking at the page. */
+[x-cloak] { display: none !important; }
 /* Deliberately short. A long utility list is a stylesheet pretending not to
    be one; anything used more than twice should become a component above. */
 
