@@ -777,3 +777,78 @@ def estimate_summary(db: Session, days: int = 7) -> EstimateSummary:
         ).all()
     ]
     return summary
+
+
+# -- article bodies ----------------------------------------------------------
+
+
+@dataclass
+class BodyCoverage:
+    """How many recent articles we actually have the text of.
+
+    The most important number on the pipeline page, and the one that was
+    missing while the product was quietly analysing headlines. An article
+    without a body can be summarised and categorised perfectly well -- which
+    is why the failure looked like success for three phases -- but it can
+    never yield a figure, so this is the ceiling on how much of the Business
+    Impact Estimator can ever fire.
+    """
+
+    counts: dict[str, int] = field(default_factory=dict)
+    worst_sources: list[tuple[str, int, int]] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return sum(self.counts.values())
+
+    @property
+    def done(self) -> int:
+        return self.counts.get("done", 0)
+
+    @property
+    def share(self) -> float:
+        return (self.done / self.total) if self.total else 0.0
+
+    @property
+    def waiting(self) -> int:
+        return self.counts.get("pending", 0)
+
+
+def body_coverage(db: Session, days: int = 7) -> BodyCoverage:
+    """Body extraction, counted, with the sources doing worst at it.
+
+    `worst_sources` is (name, articles, with a body). A publisher at zero is
+    one whose pages we cannot read at all -- a paywall, or a site that renders
+    its text in JavaScript -- and that is a decision for a person, not
+    something to keep retrying.
+    """
+    from app.models.content import Article
+
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
+    coverage = BodyCoverage()
+
+    rows = db.execute(
+        select(Article.body_status, func.count(Article.id))
+        .where(Article.fetched_at >= since)
+        .group_by(Article.body_status)
+    ).all()
+    coverage.counts = {
+        str(getattr(status, "value", status)): count for status, count in rows
+    }
+
+    per_source = db.execute(
+        select(
+            Source.name,
+            func.count(Article.id),
+            func.count(Article.id).filter(Article.body_status == "DONE"),
+        )
+        .join(Article, Article.source_id == Source.id)
+        .where(Article.fetched_at >= since)
+        .group_by(Source.name)
+        .order_by(func.count(Article.id).desc())
+    ).all()
+    coverage.worst_sources = sorted(
+        ((name, total, done) for name, total, done in per_source),
+        key=lambda row: (row[2] / row[1] if row[1] else 0, -row[1]),
+    )[:8]
+    return coverage

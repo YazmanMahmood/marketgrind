@@ -127,6 +127,25 @@ class SourceStatus(StrEnum):
     UNSUPPORTED = "unsupported"  # verified: no usable feed or page
 
 
+class ExtractionStatus(StrEnum):
+    """Whether we have the article's own text, and if not, why not.
+
+    An RSS feed gives a headline and a link, never the article. The figures a
+    business needs -- the Rs2 on a litre of petrol, the duty in a new SRO --
+    live in the body, so the body has to be fetched separately. This records
+    how that went, per article, because "we are analysing headlines" is a
+    failure that looks exactly like success: summaries still come back, topics
+    are still right, and no figure is ever found.
+    """
+
+    PENDING = "pending"          # collected; the page has not been fetched yet
+    DONE = "done"                # body extracted and stored
+    EMPTY = "empty"              # fetched, but nothing usable came out of it
+    FAILED = "failed"            # network or HTTP error; retryable
+    DISALLOWED = "disallowed"    # robots.txt says no. Never retried.
+    SKIPPED = "skipped"          # deliberately not fetched; see body_error
+
+
 class AnalysisStatus(StrEnum):
     """Where an article is in the pipeline."""
 
@@ -227,6 +246,7 @@ class PipelineStage(StrEnum):
     COLLECTED = "collected"
     DEDUPED = "deduped"
     PREFILTERED_OUT = "prefiltered_out"
+    EXTRACTED = "extracted"
     ANALYSED = "analysed"
     ANALYSIS_FAILED = "analysis_failed"
     RELEVANT = "relevant"

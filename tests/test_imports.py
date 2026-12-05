@@ -57,7 +57,7 @@ def test_the_command_line_builds_its_parser() -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        "verify-sources", "sync-sources", "collect", "test-groq", "analyse",
+        "verify-sources", "sync-sources", "collect", "extract", "test-groq", "analyse",
         "review", "create-admin", "seed-demo", "match", "send", "test-email",
         "preview-email", "estimate",
     ],

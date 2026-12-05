@@ -154,6 +154,41 @@ def cmd_test_groq(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_extract(args: argparse.Namespace) -> int:
+    """Fetch the article text behind collected headlines.
+
+    Prints the breakdown rather than just a count, because the interesting
+    number is not how many succeeded -- it is how many came back empty, which
+    is what a paywall or a JavaScript-rendered page looks like from here.
+    """
+    from app.db import session_scope
+    from app.sources.extract import coverage, run_extraction
+
+    with session_scope() as db:
+        stats = run_extraction(db, budget=args.limit)
+    print(stats.summary_line())
+
+    if stats.by_source:
+        print()
+        print("Stored, by source:")
+        for slug, count in sorted(stats.by_source.items(), key=lambda kv: -kv[1]):
+            print(f"  {count:4}  {slug}")
+
+    with session_scope() as db:
+        counts = coverage(db)
+    total = sum(counts.values()) or 1
+    print()
+    print("Articles collected in the last 7 days:")
+    for status, count in sorted(counts.items(), key=lambda kv: -kv[1]):
+        print(f"  {count:5}  {status:11} {count / total * 100:5.1f}%")
+    print()
+    print(
+        "Only articles with a body can produce a figure, so the 'done' share"
+    )
+    print("is the ceiling on how much of the impact estimator can ever fire.")
+    return 0
+
+
 def cmd_analyse(args: argparse.Namespace) -> int:
     """Run one analysis pass over pending articles."""
     from app.analysis.groq_client import GroqNotConfigured
@@ -337,6 +372,7 @@ def cmd_seed_demo(args: argparse.Namespace) -> int:
         AnalysisStatus,
         Category,
         EventType,
+        ExtractionStatus,
         Language,
         Sentiment,
         SourceMethod,
@@ -424,6 +460,11 @@ def cmd_seed_demo(args: argparse.Namespace) -> int:
                 fetched_at=published + dt.timedelta(minutes=5),
                 original_language=Language.ENGLISH,
                 translation_status=TranslationStatus.NOT_NEEDED,
+                # Demo URLs are on a reserved domain that can never
+                # resolve, so the extractor must never queue them: it
+                # would spend two attempts each proving that.
+                body_status=ExtractionStatus.SKIPPED,
+                body_error="demo data; there is no page to fetch",
                 analysis_status=AnalysisStatus.DONE,
                 analysed_at=published + dt.timedelta(minutes=8),
                 relevant=relevant,
@@ -721,6 +762,12 @@ def main(argv: list[str] | None = None) -> int:
     analyse = sub.add_parser("analyse", help="analyse pending articles with Groq")
     analyse.add_argument("--limit", type=int, default=40, help="articles in this pass")
     analyse.set_defaults(func=cmd_analyse)
+
+    extract = sub.add_parser(
+        "extract", help="fetch the article text behind collected headlines"
+    )
+    extract.add_argument("--limit", type=int, default=60, help="articles in this pass")
+    extract.set_defaults(func=cmd_extract)
 
     review = sub.add_parser(
         "review", help="print recently analysed articles, summaries and figures"

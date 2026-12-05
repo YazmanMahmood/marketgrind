@@ -22,6 +22,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -35,6 +36,7 @@ from app.models.enums import (
     Category,
     Direction,
     EventType,
+    ExtractionStatus,
     Language,
     Sentiment,
     Topic,
@@ -126,6 +128,24 @@ class Article(TimestampMixin, Base):
         index=True,
     )
 
+    # -- the article's own text ---------------------------------------------
+    # An RSS feed hands over a headline and a link, never the article. The
+    # body has to be fetched from the publisher's page afterwards, politely
+    # and on a budget, and this is the record of how that went.
+    #
+    # It is on the article rather than on ArticleContent deliberately: the
+    # article row carries pipeline state and the content row carries text, and
+    # a failed fetch has state but no text to hang it on.
+    body_status: Mapped[ExtractionStatus] = mapped_column(
+        vocab(ExtractionStatus, "article_body_status"),
+        nullable=False,
+        default=ExtractionStatus.PENDING,
+        index=True,
+    )
+    body_attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    # Why it is not DONE, in words, for the admin page.
+    body_error: Mapped[str | None] = mapped_column(String(200))
+
     # -- analysis ----------------------------------------------------------
     analysis_status: Mapped[AnalysisStatus] = mapped_column(
         vocab(AnalysisStatus, "article_analysis_status"),
@@ -194,7 +214,24 @@ class Article(TimestampMixin, Base):
         Index("ix_articles_relevant_published", "relevant", "published_at"),
         # The worker's queue query: what still needs analysing, oldest first.
         Index("ix_articles_analysis_queue", "analysis_status", "fetched_at"),
+        # The extractor's queue: what still needs its body fetched.
+        Index("ix_articles_body_queue", "body_status", "fetched_at"),
     )
+
+    @property
+    def has_body(self) -> bool:
+        """Whether analysis will see the article or only its headline."""
+        return self.body_status == ExtractionStatus.DONE
+
+    @property
+    def body_settled(self) -> bool:
+        """Whether the extractor has finished with this article either way.
+
+        Analysis waits for this. Sending an article to the model while its
+        body is still on the way would spend the call on a headline and mark
+        the article done, so the body would arrive to no purpose.
+        """
+        return self.body_status != ExtractionStatus.PENDING
 
     @property
     def display_title(self) -> str:

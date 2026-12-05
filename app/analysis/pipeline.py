@@ -41,6 +41,7 @@ from app.models.content import (
 )
 from app.models.enums import (
     AnalysisStatus,
+    ExtractionStatus,
     Language,
     LlmPurpose,
     PipelineStage,
@@ -101,6 +102,13 @@ def pending_articles(db: Session, limit: int = DEFAULT_BATCH_SIZE) -> list[Artic
     Credibility order matters when a pass is cut short by a rate limit: we
     would rather have spent the quota on the State Bank than on a tech blog.
     Within that, oldest first, so nothing is starved.
+
+    Articles whose body is still being fetched are held back. Analysing one
+    early would spend a Groq call on a headline and then mark the article
+    done, so the text would arrive minutes later with nothing left to do --
+    which is precisely the state the whole system was in before extraction
+    existed. An article the extractor has *given up* on is not held back: it
+    is analysed on its headline, because a thinner alert beats none.
     """
     from app.models.source import Source
 
@@ -111,6 +119,7 @@ def pending_articles(db: Session, limit: int = DEFAULT_BATCH_SIZE) -> list[Artic
             .where(
                 Article.analysis_status == AnalysisStatus.PENDING,
                 Article.analysis_attempts < MAX_ANALYSIS_ATTEMPTS,
+                Article.body_status != ExtractionStatus.PENDING,
             )
             .order_by(Source.tier_rank, Source.credibility.desc(), Article.fetched_at)
             .limit(limit)

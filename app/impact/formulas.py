@@ -84,6 +84,21 @@ FX_COMMODITIES = (
     "interbank rate",
 )
 
+#: Units that identify what a figure is about when the commodity name does
+#: not. A real Business Recorder story came back with `commodity` empty and
+#: `unit` "PKR_per_USD" -- the model had named the article's subject in the
+#: evidence sentence and left the field blank, which is a perfectly reasonable
+#: reading of "the local unit closed at 276.35". Matching on the name alone
+#: threw that fact away and told the reader we had no exchange rate to work
+#: from, with the rate sitting right there in the row.
+UNIT_IDENTIFIES: dict[str, tuple[str, ...]] = {
+    "pkr_per_usd": FX_COMMODITIES,
+    "pkr/usd": FX_COMMODITIES,
+    "usd_pkr": FX_COMMODITIES,
+    "pkr_per_litre": FUEL_COMMODITIES,
+    "pkr_per_liter": FUEL_COMMODITIES,
+}
+
 #: What counts as the policy rate.
 RATE_COMMODITIES = (
     "policy_rate",
@@ -303,15 +318,21 @@ def pick(
     with one, and the reader would be told we could not estimate something we
     plainly could.
     """
+    def usable(fact: FactView) -> bool:
+        change = change_of(fact)
+        if change is None:
+            return False
+        return not (needs and getattr(change, needs) is None)
+
     for name in names:
         for fact in facts:
-            if name not in fact.commodity:
-                continue
-            change = change_of(fact)
-            if change is None:
-                continue
-            if needs and getattr(change, needs) is None:
-                continue
+            if name in fact.commodity and usable(fact):
+                return fact
+
+    # Nothing matched by name. A fact whose unit can only mean one thing is
+    # still this formula's fact, even with the commodity field left empty.
+    for fact in facts:
+        if not fact.commodity and UNIT_IDENTIFIES.get(fact.unit) == names and usable(fact):
             return fact
     return None
 
@@ -377,13 +398,21 @@ def confidence_for(*, exact_change: bool, band: Band, profile_complete: bool) ->
 
 
 def _percent(value: float) -> str:
-    """A fraction as a readable percentage: 0.038 -> '3.8%'."""
+    """A fraction as a readable percentage: 0.038 -> '3.8%'.
+
+    A real move can be far smaller than two decimal places. The rupee closing
+    a hundredth of a rupee up is a 0.0036% move, and printing that as "0.00%"
+    reads as a bug in the sentence "the rupee strengthened 0.00%". Saying it
+    is below the threshold is both true and legible.
+    """
     scaled = abs(value) * 100
     if scaled >= 10:
         return f"{scaled:.0f}%"
     if scaled >= 1:
         return f"{scaled:.1f}%"
-    return f"{scaled:.2f}%"
+    if scaled >= 0.01:
+        return f"{scaled:.2f}%"
+    return "by less than 0.01%"
 
 
 def _share(value: float) -> str:

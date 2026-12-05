@@ -188,3 +188,28 @@ def test_the_batch_pass_also_picks_up_estimates_made_by_an_old_formula(db) -> No
     impact_engine.run_estimates(db)
     sql = " ".join(db.statements)
     assert "formula_version" in sql, sql
+
+
+def test_the_extraction_queue_compiles_for_postgres(db) -> None:
+    """The body-fetch queue: pending or retryable, within the window, most
+    credible source first."""
+    from app.sources.extract import needs_body
+
+    needs_body(db)
+    assert db.statements
+
+
+def test_the_coverage_query_compiles(db) -> None:
+    """How much of the corpus we actually have the text of -- the ceiling on
+    how much of the estimator can ever fire."""
+    from app.sources.extract import coverage
+
+    coverage(db)
+    assert db.statements
+
+
+def test_the_analysis_queue_compiles_and_waits_for_the_body(db) -> None:
+    from app.analysis.pipeline import pending_articles
+
+    pending_articles(db)
+    assert any("body_status" in sql for sql in db.statements), db.statements

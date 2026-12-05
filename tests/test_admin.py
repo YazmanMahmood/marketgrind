@@ -20,6 +20,7 @@ import pytest
 
 from app.admin.stats import (
     AnalysisQuality,
+    BodyCoverage,
     JobHealth,
     LlmSummary,
     PipelineSummary,
@@ -308,6 +309,10 @@ def test_the_pipeline_page_renders(admin: User) -> None:
         admin=admin,
         active="pipeline",
         summary=PipelineSummary(hours=24, stages={"collected": 340, "analysed": 118}, done=118),
+        coverage=BodyCoverage(
+            counts={"done": 180, "pending": 90, "empty": 40, "skipped": 30},
+            worst_sources=[("The News International", 60, 0), ("Business Recorder", 80, 55)],
+        ),
         runs=[
             {
                 "run_id": "0123456789abcdef",
@@ -618,3 +623,54 @@ def test_the_coefficients_page_renders_with_nothing_in_the_database(admin: User)
         rows=[], missing=[], summary=EstimateSummary(),
     )
     assert "No coefficients in the database" in html
+
+
+# -- do we have the article, or only the headline? ---------------------------
+
+
+def test_the_pipeline_page_leads_with_body_coverage(admin: User) -> None:
+    """The number that was missing while the product spent three phases
+    analysing headlines. Every other stage looked healthy throughout."""
+    from app.admin.stats import BodyCoverage, PipelineSummary
+
+    html = render(
+        "pipeline", admin=admin, active="pipeline",
+        summary=PipelineSummary(hours=24, stages={"collected": 340}, done=118),
+        coverage=BodyCoverage(
+            counts={"done": 180, "pending": 90, "empty": 40},
+            worst_sources=[("The News International", 60, 0)],
+        ),
+        runs=[], quality=AnalysisQuality(), topics=[], hours=24,
+    )
+    assert "only the headline" in html
+    assert "With body text" in html
+    assert "The News International" in html
+
+
+def test_a_source_we_cannot_read_at_all_is_called_out(admin: User) -> None:
+    """A publisher at zero is a paywall or a JavaScript-rendered site. That is
+    a decision for a person, not something worth retrying for ever."""
+    from app.admin.stats import BodyCoverage, PipelineSummary
+
+    html = render(
+        "pipeline", admin=admin, active="pipeline",
+        summary=PipelineSummary(hours=24, stages={}, done=0),
+        coverage=BodyCoverage(counts={"done": 0, "empty": 50},
+                              worst_sources=[("Paywalled Daily", 50, 0)]),
+        runs=[], quality=AnalysisQuality(), topics=[], hours=24,
+    )
+    assert "paywall" in html.lower()
+    assert "produce a cost estimate" in html
+
+
+def test_body_coverage_survives_an_empty_week(admin: User) -> None:
+    """Dividing by zero on an admin page at the moment somebody is trying to
+    find out why nothing is working."""
+    from app.admin.stats import BodyCoverage, PipelineSummary
+
+    html = render(
+        "pipeline", admin=admin, active="pipeline",
+        summary=PipelineSummary(hours=24, stages={}, done=0),
+        coverage=BodyCoverage(), runs=[], quality=AnalysisQuality(), topics=[], hours=24,
+    )
+    assert "With body text" in html

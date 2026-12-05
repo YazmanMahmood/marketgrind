@@ -305,6 +305,7 @@ def pipeline(
         admin,
         "pipeline",
         summary=stats.pipeline_summary(db, hours=hours),
+        coverage=stats.body_coverage(db, days=7),
         runs=stats.recent_runs(db),
         quality=stats.analysis_quality(db, days=7),
         topics=stats.topic_breakdown(db, days=7),

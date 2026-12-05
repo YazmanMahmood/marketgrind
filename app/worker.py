@@ -36,6 +36,12 @@ HEARTBEAT_INTERVAL_SECONDS = 60
 # minutes), so this is just how often we check whether anything is due.
 COLLECT_INTERVAL_MINUTES = 15
 
+# How often article bodies are fetched. Between collection and analysis,
+# because analysis holds back any article whose body is still on the way --
+# spending a Groq call on a headline and then marking the article done is the
+# exact failure extraction exists to end.
+EXTRACT_INTERVAL_MINUTES = 5
+
 # How often pending articles are sent to Groq. More often than collection, and
 # in small batches, so that a burst of two hundred articles is worked through
 # steadily instead of hitting Groq's rate limit in one go and failing most of
@@ -161,6 +167,19 @@ def analyse() -> None:
                 )
         except Exception:
             pass
+
+
+def extract_bodies() -> None:
+    """Fetch the article behind each new headline.
+
+    An RSS feed gives a link, not an article, and the figures a business needs
+    are in the body. Capped per run and per source, and every request goes
+    through the polite client -- see app/sources/extract.py for why the budget
+    is the point rather than the throughput.
+    """
+    from app.sources.extract import run_extraction
+
+    _job("extract", lambda db: run_extraction(db).stored)
 
 
 def _job(job_id: str, work) -> None:
@@ -300,6 +319,19 @@ def build_scheduler() -> BlockingScheduler:
         max_instances=1,
         # After the first collection, so there is something to analyse.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=3),
+    )
+    scheduler.add_job(
+        extract_bodies,
+        trigger="interval",
+        minutes=EXTRACT_INTERVAL_MINUTES,
+        id="extract",
+        name="Fetch article bodies",
+        coalesce=True,
+        # Never two at once: the per-source budget is counted within a pass,
+        # and two passes would quietly double what we take from a publisher.
+        max_instances=1,
+        # After the first collection, so there are headlines to follow.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=2),
     )
     scheduler.add_job(
         match_articles,
