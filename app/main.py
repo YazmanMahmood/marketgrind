@@ -13,11 +13,12 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.admin.routes import router as admin_router
+from app.users.routes import router as users_router
 from app.web.public import router as public_router
 from app.config import get_settings
 from app.db import check_connection
 from app.logging import configure_logging, get_logger
-from app.web.deps import NotLoggedIn
+from app.web.deps import NeedsOnboarding, NotLoggedIn
 from app.web.templates import STATIC_DIR
 
 settings = get_settings()
@@ -58,22 +59,34 @@ app = FastAPI(
 
 @app.exception_handler(NotLoggedIn)
 async def not_logged_in(request: Request, exc: NotLoggedIn):
-    """Send anyone without an admin session to the login page.
+    """Send anyone without a session to the right login page.
 
     A redirect rather than a 403: the visitor is almost always an admin whose
     twelve-hour session has run out, and sending them somewhere useful is
     better than telling them off.
     """
-    target = "/admin/login"
-    if exc.next_url and exc.next_url.startswith("/admin") and exc.next_url != "/admin":
-        target = f"/admin/login?next={exc.next_url}"
+    target = "/admin/login" if exc.admin else "/login"
+    if exc.next_url and exc.next_url not in ("/", "/admin"):
+        target = f"{target}?next={exc.next_url}"
     return RedirectResponse(target, status_code=303)
+
+
+@app.exception_handler(NeedsOnboarding)
+async def needs_onboarding(request: Request, exc: NeedsOnboarding):
+    """Signed in, but we do not yet know what their business is.
+
+    The dashboard would be empty and they would have no way to fix it from
+    there, so they go back to the question we have not asked yet.
+    """
+    return RedirectResponse("/welcome", status_code=303)
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(admin_router)
 app.include_router(public_router)
+# Last, because it owns "/" and its routes are the most general.
+app.include_router(users_router)
 
 if settings.environment != "production":
     # The style guide is a development tool: it shows every component in the
@@ -82,12 +95,6 @@ if settings.environment != "production":
     from app.web.styleguide import router as styleguide_router
 
     app.include_router(styleguide_router)
-
-
-@app.get("/", include_in_schema=False)
-def index() -> RedirectResponse:
-    """Nothing lives at the root until Phase 7 builds the public pages."""
-    return RedirectResponse("/admin", status_code=307)
 
 
 @app.get("/health", include_in_schema=False)

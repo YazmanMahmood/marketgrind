@@ -1,7 +1,7 @@
 """The admin portal's routes.
 
 Forms are plain `application/x-www-form-urlencoded` and are read with
-`await request.form()` rather than FastAPI's `Form(...)`. That is not
+`await read_form(request)` rather than FastAPI's `Form(...)`. That is not
 stylistic: `Form(...)` pulls in python-multipart, and nothing in this portal
 uploads a file, so the dependency would be paid for nothing.
 
@@ -32,11 +32,11 @@ from app.web.deps import (
     csrf_token_for,
     current_user,
     end_session,
-    record_login,
     require_admin,
     start_session,
 )
 from app.web.security import csrf_ok, verify_password
+from app.web.forms import read_form
 from app.web.templates import templates
 
 log = get_logger("admin")
@@ -74,7 +74,7 @@ def login_form(request: Request, user: User | None = Depends(current_user)) -> H
 
 @router.post("/login")
 async def login(request: Request, db: Session = Depends(get_db)):
-    form = await request.form()
+    form = await read_form(request)
     email = str(form.get("email", "")).strip().lower()
     password = str(form.get("password", ""))
     next_url = str(form.get("next", "/admin")) or "/admin"
@@ -101,16 +101,15 @@ async def login(request: Request, db: Session = Depends(get_db)):
         next_url = "/admin"
 
     response = RedirectResponse(next_url, status_code=303)
-    start_session(response, user)
-    record_login(db, user)
+    start_session(request, response, db, user)
     log.info("admin signed in", extra={"user_id": user.id})
     return response
 
 
 @router.post("/logout")
-async def logout(request: Request):
+async def logout(request: Request, db: Session = Depends(get_db)):
     response = RedirectResponse("/admin/login", status_code=303)
-    end_session(response)
+    end_session(request, response, db)
     return response
 
 
@@ -184,7 +183,7 @@ async def test_groq(
     """The 'Test Groq now' button. One real call, recorded like any other."""
     from app.analysis.groq_client import GroqClient, GroqNotConfigured
 
-    form = await request.form()
+    form = await read_form(request)
     if not csrf_ok(_session(request), str(form.get("csrf_token", ""))):
         return RedirectResponse("/admin/health?msg=That+form+had+expired.", status_code=303)
 
@@ -262,7 +261,7 @@ async def toggle_source(
     misbehaving publisher at two in the morning without editing a file and
     redeploying.
     """
-    form = await request.form()
+    form = await read_form(request)
     if not csrf_ok(_session(request), str(form.get("csrf_token", ""))):
         return RedirectResponse("/admin/sources?msg=That+form+had+expired.", status_code=303)
 
@@ -436,7 +435,7 @@ async def override_article(
     and that rate is the best cheap proxy we have for how accurate the model
     is being. Overwriting would destroy the only evidence we have.
     """
-    form = await request.form()
+    form = await read_form(request)
     if not csrf_ok(_session(request), str(form.get("csrf_token", ""))):
         return RedirectResponse(
             f"/admin/articles/{article_id}?msg=That+form+had+expired.", status_code=303
@@ -505,7 +504,7 @@ async def requeue_article(
     db: Session = Depends(get_db),
 ):
     """Send an article back for analysis, after a prompt change for instance."""
-    form = await request.form()
+    form = await read_form(request)
     if not csrf_ok(_session(request), str(form.get("csrf_token", ""))):
         return RedirectResponse(
             f"/admin/articles/{article_id}?msg=That+form+had+expired.", status_code=303

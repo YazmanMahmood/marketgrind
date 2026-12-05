@@ -501,10 +501,13 @@ def test_the_login_page_is_reachable_without_a_session(client) -> None:
     assert client.get("/admin/login").status_code == 200
 
 
-def test_the_root_points_at_the_portal_for_now(client) -> None:
+def test_the_root_is_the_landing_page_not_the_portal(client) -> None:
+    """It redirected to /admin while the portal was the only thing built.
+    Phase 7 gave the root a real page, and the admin portal is not something
+    a stranger should be pointed at."""
     response = client.get("/")
-    assert response.status_code == 307
-    assert response.headers["location"] == "/admin"
+    assert response.status_code == 200
+    assert "Get started" in response.text
 
 
 def test_the_health_endpoint_stays_public_and_says_nothing_sensitive(client) -> None:

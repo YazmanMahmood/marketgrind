@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import field, empty, card, badge %}
+
+{% block title %}Companies · MarketGrind{% endblock %}
+{% block container_class %}container--narrow{% endblock %}
+
+{% block content %}
+<div class="stack stack--loose">
+
+  <header>
+    <h1>Companies you track</h1>
+    <p class="muted" style="margin-block-start: var(--s-2);">
+      Suppliers, customers, competitors. When one of them is named in the news, you hear
+      about it — and the alert says which company it was.
+    </p>
+  </header>
+
+  <form method="post" action="/companies" class="card">
+    <div class="card__body stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ field('name', 'Add companies',
+               placeholder='Lucky Cement, Pakistan State Oil',
+               hint='Separate several with commas. Write the name as a newspaper would.') }}
+      <button class="btn btn--primary">Add</button>
+    </div>
+  </form>
+
+  {% if not companies %}
+    {{ empty('Not tracking anything yet.',
+             'Add a supplier or a competitor above and we will watch for them.') }}
+  {% else %}
+    <div class="card">
+      <div class="card__body">
+        <div class="stack stack--tight">
+          {% for company in companies %}
+            <div class="row row--between">
+              <div>
+                <strong>{{ company.name }}</strong>
+                {% if company.mention_count %}
+                  {{ badge(company.mention_count ~ ' mention' ~ ('' if company.mention_count == 1 else 's'), 'info') }}
+                {% endif %}
+                {% if company.last_mentioned_at %}
+                  <div class="tiny subtle">last seen {{ company.last_mentioned_at | ago }}</div>
+                {% endif %}
+              </div>
+              <form method="post" action="/companies/{{ company.id }}/remove">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn--ghost btn--sm">Remove</button>
+              </form>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+</div>
+{% endblock %}

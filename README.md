@@ -9,9 +9,9 @@ Alerts arrive by email, and there is a web dashboard.
 **Who it is for:** construction firms, manufacturers, importers and dealers,
 traders and similar small and medium businesses. Pakistan only.
 
-**Status: Phase 6 — matching, alerts and email.** The repository, database
-schema, collector, analysis pipeline, admin portal, design system and alert
-delivery exist, and 327 tests pass.
+**Status: Phase 7 — the customer-facing application.** Registration,
+onboarding, the dashboard, alerts, tracked companies and settings exist
+alongside everything from the earlier phases, and 399 tests pass.
 Collection works against real Pakistani sources: 55 candidate domains were
 visited, 15 have a working feed and none disallows us in `robots.txt`.
 Analysis is built and tested but has not yet run against live articles,
@@ -162,6 +162,9 @@ a hope.
 | `app/design/tokens.py` | Every colour, and what each one means. The one source of truth for the stylesheet *and* the emails. |
 | `app/alerts/` | Matching articles to users, and getting the result to them: `matching.py`, `send.py`, `render.py`, `tokens.py`. |
 | `app/email/` | Delivery behind one swappable interface: console, Resend, Brevo. |
+| `app/users/` | The customer-facing pages: `feed.py` holds the queries, `routes.py` the pages. |
+| `app/web/sessions.py` | Sessions, in the database, so signing out actually signs you out. |
+| `app/web/forms.py` | Reading a urlencoded form body without `python-multipart`. |
 | `app/static/css/marketgrind.css` | The design system: tokens, components, light and dark, right-to-left. 23 KB, no JavaScript. |
 | `alembic/` | Database migrations. Each change to the schema is a numbered file here. |
 | `Dockerfile` | How the image is built. Two stages so build tools do not ship to production. |
@@ -328,6 +331,49 @@ button. Mail scanners and corporate security products fetch every URL in a
 message before the reader sees it, and if the `GET` acted, those readers would
 be unsubscribed by their own spam filter.
 
+
+## The application
+
+| Page | What it is for |
+|---|---|
+| `/` | The landing page, for someone who has not signed up |
+| `/register` → `/welcome` | Create an account, then one page of questions about the business |
+| `/dashboard` | Today: what needs attention, what changed, what else happened |
+| `/alerts` | Everything, filterable by topic, urgency, unread and saved |
+| `/alerts/{id}` | One alert: our summary, the figures with their evidence, why it reached you |
+| `/companies` | The companies being tracked |
+| `/settings` | Email timing, what you follow, your business, password, signed-in devices |
+
+Three decisions worth knowing about:
+
+**Onboarding is one page, not a wizard.** A five-step flow loses people, and
+everything needed fits on one screen. Only the industry is required, three
+sensible topics start ticked, and the page says — twice — that all of it can
+be changed later. Fear of getting it wrong permanently is what stops people
+finishing a form.
+
+**Every alert says why it reached you.** *"You are seeing this because you
+track Lucky Cement."* An alert a reader cannot account for is one they
+resent, and the line doubles as the route to turning down whatever is noisy.
+
+**Where a figure is missing, the page says so.** An alert with no extractable
+number shows *"we cannot estimate the cost of this one: the article gives no
+figure to work from"* rather than an empty panel or a guess.
+
+### Sessions moved into the database
+
+Phase 4 signed the whole session into a cookie, which was right for a portal
+with two accounts. It has one property that does not survive real users: a
+signed cookie cannot be revoked, so "sign out everywhere" cannot work and
+deactivating an account leaves the person signed in.
+
+The cookie now carries a *session id* and the `sessions` row is the
+authority — the table has been in the schema since Phase 1 for exactly this.
+The cookie is still signed, so a forged id never reaches a database lookup;
+the row is still checked, so a stolen cookie dies the moment the session is
+deleted. Changing a password now signs out every other device, and the
+settings page lists them.
+
 ## Configuration
 
 Every setting lives in `.env` and is documented inline in `.env.example`. The
@@ -390,7 +436,7 @@ These are not optional and they are built into the code, not just written down:
 | 4 | Admin portal: health, sources, pipeline, translation, LLM quality | **Done** |
 | 5 | Design system and base layout, light and dark | **Done** |
 | 6 | Matching, alerts and email | **Done** |
-| 7 | User pages and the dashboard | |
+| 7 | User pages and the dashboard | **Done** |
 | 8 | Business Impact Estimator | |
 | 9 | Incident detection, admin email alerts, log viewer | |
 | 10 | Test suite | |

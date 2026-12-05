@@ -1,0 +1,196 @@
+{#
+  One page, not a wizard.
+
+  A five-step flow loses people, and everything we need fits on one screen.
+  Only the industry is required; the page says so, and says that all of it can
+  be changed later — because the thing that stops somebody filling a form in
+  is the fear of getting it wrong permanently.
+#}
+{% extends "base.html" %}
+{% from "components/ui.html" import field, notice, badge %}
+
+{% block title %}Tell us about your business · MarketGrind{% endblock %}
+{% block container_class %}container--narrow{% endblock %}
+
+{% block content %}
+<div class="stack stack--loose">
+
+  <header>
+    <h1>Tell us about your business</h1>
+    <p class="muted" style="margin-block-start: var(--s-2);">
+      This is what makes the alerts yours rather than a news feed. Only the first question is
+      required, and you can change any of it later in settings.
+    </p>
+  </header>
+
+  <form method="post" action="/welcome" class="stack stack--loose">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <!-- ---------------------------------------------------------- industry -->
+    <section class="card">
+      <div class="card__body stack">
+        <div>
+          <h2>What does your business do?</h2>
+          <p class="small muted">The closest one. It decides which costs we watch for you.</p>
+        </div>
+
+        {% if errors.get('industry') %}{{ notice(errors['industry'], 'danger') }}{% endif %}
+
+        <div class="grid grid--3" style="gap: var(--s-2);">
+          {% for industry in industries %}
+            <label class="checkbox" style="border: 1px solid var(--c-border);
+                   border-radius: var(--radius); padding: var(--s-2) var(--s-3);">
+              <input type="radio" name="industry" value="{{ industry }}" required
+                     {% if profile and profile.industry == industry %}checked{% endif %}>
+              <span class="small">{{ industry }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------- size -->
+    <section class="card">
+      <div class="card__body stack">
+        <h2>How big is it?</h2>
+        <p class="small muted">
+          Used to size the cost estimates. A range is enough — we never ask for your books.
+        </p>
+
+        <div class="grid grid--2">
+          <div>
+            <label class="field__label" for="size">People</label>
+            <select class="select" id="size" name="size">
+              {% for size in sizes %}
+                <option value="{{ size.value }}"
+                  {% if profile and profile.size == size %}selected{% endif %}>
+                  {{ {'micro': 'Under 10', 'small': '10 to 49',
+                      'medium': '50 to 249', 'large': '250 or more'}[size.value] }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label class="field__label" for="revenue_range">Monthly revenue</label>
+            <select class="select" id="revenue_range" name="revenue_range">
+              {% for revenue in revenues %}
+                <option value="{{ revenue.value }}"
+                  {% if profile and profile.revenue_range == revenue %}selected{% endif %}>
+                  {{ {'under_1m': 'Under Rs1 million',
+                      '1m_5m': 'Rs1m to Rs5m',
+                      '5m_25m': 'Rs5m to Rs25m',
+                      '25m_100m': 'Rs25m to Rs100m',
+                      'over_100m': 'Over Rs100 million',
+                      'undisclosed': 'Rather not say'}[revenue.value] }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ----------------------------------------------------------- topics -->
+    <section class="card">
+      <div class="card__body stack">
+        <div>
+          <h2>What should we watch?</h2>
+          <p class="small muted">
+            Tick everything that affects your costs. Most businesses start with fuel, the
+            rupee and whatever their main input is.
+          </p>
+        </div>
+
+        <div class="grid grid--2" style="gap: var(--s-2);">
+          {% for topic in topics %}
+            {% if topic.value != 'other' %}
+              <label class="checkbox" style="border: 1px solid var(--c-border);
+                     border-radius: var(--radius); padding: var(--s-2) var(--s-3);">
+                <input type="checkbox" name="topics" value="{{ topic.value }}"
+                       {% if topic.value in ('fuel', 'exchange_rate', 'commodity_prices') %}checked{% endif %}>
+                <span class="small">{{ topic.value.replace('_', ' ') }}</span>
+              </label>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <!-- ----------------------------------------------------------- cities -->
+    <section class="card">
+      <div class="card__body stack">
+        <div>
+          <h2>Where do you operate?</h2>
+          <p class="small muted">
+            So a road closure or a strike that reaches you is an alert, and one that does not
+            is left out.
+          </p>
+        </div>
+
+        <div class="row" style="gap: var(--s-2);">
+          {% for city in cities %}
+            <label class="checkbox" style="border: 1px solid var(--c-border);
+                   border-radius: var(--radius); padding: var(--s-1) var(--s-3);">
+              <input type="checkbox" name="cities" value="{{ city }}">
+              <span class="small">{{ city }}</span>
+            </label>
+          {% endfor %}
+        </div>
+
+        {{ field('other_cities', 'Anywhere else',
+                 hint='Separate with commas. Hub, Nooriabad, Gadoon — anywhere you have a site.') }}
+      </div>
+    </section>
+
+    <!-- -------------------------------------------------------- companies -->
+    <section class="card">
+      <div class="card__body stack">
+        <div>
+          <h2>Any companies you watch?</h2>
+          <p class="small muted">
+            Suppliers, customers, competitors. We will tell you when they are in the news.
+          </p>
+        </div>
+        {{ field('companies', 'Companies',
+                 placeholder='Lucky Cement, Pakistan State Oil, Indus Motor',
+                 hint='Separate with commas. Optional — you can add them later.') }}
+      </div>
+    </section>
+
+    <!-- ----------------------------------------------------- what you make -->
+    <section class="card">
+      <div class="card__body stack">
+        <div>
+          <h2>What do you make or sell, and what do you buy?</h2>
+          <p class="small muted">
+            Free text, in your own words. It helps us judge whether a story about, say, a
+            duty on imported steel is about you.
+          </p>
+        </div>
+
+        <div>
+          <label class="field__label" for="main_products">What you sell</label>
+          <textarea class="textarea" id="main_products" name="main_products"
+                    placeholder="Precast concrete panels and blocks for commercial projects."></textarea>
+        </div>
+
+        <div>
+          <label class="field__label" for="main_materials">What you buy</label>
+          <textarea class="textarea" id="main_materials" name="main_materials"
+                    placeholder="Cement, steel rebar, aggregate, diesel for the fleet."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <div class="stack stack--tight">
+      <button class="btn btn--primary btn--block" type="submit">Finish — show me my alerts</button>
+      <p class="tiny subtle center">
+        Everything here can be changed later in settings.
+      </p>
+    </div>
+
+  </form>
+
+</div>
+{% endblock %}

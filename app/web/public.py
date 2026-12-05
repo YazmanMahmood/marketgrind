@@ -35,6 +35,7 @@ from app.alerts.tokens import (
 from app.db import get_db
 from app.logging import get_logger
 from app.models.user import User
+from app.web.forms import read_form
 from app.web.templates import templates
 
 from fastapi import Depends
@@ -105,7 +106,7 @@ async def unsubscribe(request: Request, db: Session = Depends(get_db)):
     """
     token = request.query_params.get("t")
     if not token:
-        form = await request.form()
+        form = await read_form(request)
         token = str(form.get("t", "")) or None
 
     user = _user_from(token, PURPOSE_UNSUBSCRIBE, db)

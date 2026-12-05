@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import field, card, notice, badge %}
+
+{% block title %}Settings · MarketGrind{% endblock %}
+{% block container_class %}container--narrow{% endblock %}
+
+{% block content %}
+<div class="stack stack--loose">
+
+  <h1>Settings</h1>
+
+  {% if user.email_suppressed_at %}
+    {{ notice(
+      'We are not sending you email at the moment (' ~ (user.email_suppressed_reason or 'suppressed') ~ ').'
+      ~ (' Turn a digest or immediate alerts back on below to start again.'
+         if user.email_suppressed_reason == 'unsubscribed'
+         else ' Your address bounced, so we have stopped. Correct it and get in touch.'),
+      'warning' if user.email_suppressed_reason == 'unsubscribed' else 'danger') }}
+  {% endif %}
+
+  <!-- ------------------------------------------------------------- email -->
+  {% call card('Email', 'When we write to you, and about what.') %}
+    <form method="post" action="/settings/email" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <label class="checkbox">
+        <input type="checkbox" name="digest_enabled" {% if user.digest_enabled %}checked{% endif %}>
+        <span>
+          <strong>Daily digest</strong><br>
+          <span class="small muted">Everything worth knowing, once a day.</span>
+        </span>
+      </label>
+
+      <div>
+        <label class="field__label" for="digest_hour">Send it at</label>
+        <select class="select" id="digest_hour" name="digest_hour" style="max-width: 12rem;">
+          {% for hour in range(24) %}
+            <option value="{{ hour }}" {% if user.digest_hour == hour %}selected{% endif %}>
+              {{ '%02d:00' % hour }}
+            </option>
+          {% endfor %}
+        </select>
+        <p class="field__hint">Pakistan Standard Time.</p>
+      </div>
+
+      <label class="checkbox">
+        <input type="checkbox" name="immediate_alerts_enabled"
+               {% if user.immediate_alerts_enabled %}checked{% endif %}>
+        <span>
+          <strong>Urgent things, straight away</strong><br>
+          <span class="small muted">
+            Only for changes that take effect within days — a fuel price revision, a new duty,
+            a port shutdown. Usually a few a week.
+          </span>
+        </span>
+      </label>
+
+      <div><button class="btn btn--primary">Save email settings</button></div>
+    </form>
+  {% endcall %}
+
+  <!-- --------------------------------------------------------- interests -->
+  {% call card('What you follow', 'This decides what reaches you at all.') %}
+    <form method="post" action="/settings/interests" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div>
+        <p class="field__label">Topics</p>
+        <div class="grid grid--2" style="gap: var(--s-2);">
+          {% for topic in topics %}
+            {% if topic.value != 'other' %}
+              <label class="checkbox" style="border: 1px solid var(--c-border);
+                     border-radius: var(--radius); padding: var(--s-2) var(--s-3);">
+                <input type="checkbox" name="topics" value="{{ topic.value }}"
+                       {% if topic.value in chosen_topics %}checked{% endif %}>
+                <span class="small">{{ topic.value.replace('_', ' ') }}</span>
+              </label>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <div>
+        <p class="field__label">Cities</p>
+        <div class="row" style="gap: var(--s-2);">
+          {% for city in cities %}
+            <label class="checkbox" style="border: 1px solid var(--c-border);
+                   border-radius: var(--radius); padding: var(--s-1) var(--s-3);">
+              <input type="checkbox" name="cities" value="{{ city }}"
+                     {% if city in chosen_cities %}checked{% endif %}>
+              <span class="small">{{ city }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      {{ field('other_cities', 'Anywhere else',
+               value=other_cities | join(', '),
+               hint='Separate with commas.') }}
+
+      <div><button class="btn btn--primary">Save what I follow</button></div>
+    </form>
+  {% endcall %}
+
+  <!-- ----------------------------------------------------------- profile -->
+  {% call card('Your business', 'Used to judge what is relevant, and to size cost estimates.') %}
+    <form method="post" action="/settings/profile" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      {{ field('full_name', 'Your name', value=user.full_name or '', autocomplete='name') }}
+      {{ field('company_name', 'Company', value=user.company_name or '', autocomplete='organization') }}
+      {{ field('phone', 'Phone', type='tel', value=user.phone or '', autocomplete='tel') }}
+
+      <div>
+        <label class="field__label" for="industry">Industry</label>
+        <select class="select" id="industry" name="industry">
+          {% for industry in industries %}
+            <option value="{{ industry }}"
+              {% if profile and profile.industry == industry %}selected{% endif %}>{{ industry }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="grid grid--2">
+        <div>
+          <label class="field__label" for="size">People</label>
+          <select class="select" id="size" name="size">
+            {% for size in sizes %}
+              <option value="{{ size.value }}"
+                {% if profile and profile.size == size %}selected{% endif %}>{{ size.value }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="field__label" for="revenue_range">Monthly revenue</label>
+          <select class="select" id="revenue_range" name="revenue_range">
+            {% for revenue in revenues %}
+              <option value="{{ revenue.value }}"
+                {% if profile and profile.revenue_range == revenue %}selected{% endif %}>
+                {{ revenue.value.replace('_', ' ') }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="field__label" for="main_products">What you sell</label>
+        <textarea class="textarea" id="main_products" name="main_products">{{ (profile.main_products if profile else '') or '' }}</textarea>
+      </div>
+      <div>
+        <label class="field__label" for="main_materials">What you buy</label>
+        <textarea class="textarea" id="main_materials" name="main_materials">{{ (profile.main_materials if profile else '') or '' }}</textarea>
+      </div>
+
+      <div><button class="btn btn--primary">Save my business</button></div>
+    </form>
+  {% endcall %}
+
+  <!-- ---------------------------------------------------------- password -->
+  {% call card('Password') %}
+    <form method="post" action="/settings/password" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ field('current_password', 'Current password', type='password', required=true,
+               autocomplete='current-password') }}
+      {{ field('new_password', 'New password', type='password', required=true,
+               autocomplete='new-password',
+               hint='At least 12 characters. Changing it signs out your other devices.') }}
+      <div><button class="btn btn--primary">Change password</button></div>
+    </form>
+  {% endcall %}
+
+  <!-- ---------------------------------------------------------- sessions -->
+  {% call card('Where you are signed in') %}
+    <div class="stack stack--tight">
+      {% for session in sessions %}
+        <div class="row row--between">
+          <div>
+            <span class="small">{{ session.user_agent | shorten(60) if session.user_agent else 'Unknown device' }}</span>
+            {% if session.id == this_session %}{{ badge('this device', 'success') }}{% endif %}
+            <div class="tiny subtle">
+              signed in {{ session.created_at | ago }}{% if session.ip_address %} from {{ session.ip_address }}{% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if sessions | length > 1 %}
+      <form method="post" action="/settings/sessions/end-others" style="margin-block-start: var(--s-4);">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn--secondary">Sign out everywhere else</button>
+      </form>
+    {% endif %}
+  {% endcall %}
+
+</div>
+{% endblock %}

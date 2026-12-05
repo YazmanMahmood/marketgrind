@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import alert_card, stat, badge, empty, card, notice %}
+
+{% block title %}Today · MarketGrind{% endblock %}
+
+{% block content %}
+<div class="stack stack--loose">
+
+  <header>
+    <h1>{{ greeting }}{% if user.full_name %}, {{ user.full_name.split()[0] }}{% endif %}.</h1>
+    <p class="muted" style="margin-block-start: var(--s-2);">
+      {% if today.urgent %}
+        {{ today.urgent | length }} thing{{ '' if today.urgent | length == 1 else 's' }}
+        need{{ 's' if today.urgent | length == 1 else '' }} your attention{% if today.rest %},
+        and {{ today.rest | length }} more worth knowing about{% endif %}.
+      {% elif today.rest %}
+        {{ today.rest | length }} thing{{ '' if today.rest | length == 1 else 's' }}
+        worth knowing about. Nothing urgent.
+      {% else %}
+        Nothing in the last 24 hours.
+      {% endif %}
+    </p>
+  </header>
+
+  {% if not today.has_anything %}
+
+    {{ empty('Quiet so far.',
+             'Nothing has matched what you follow in the last 24 hours. That is usually good news — but if it stays quiet for days, you may be following too little.') }}
+    <p class="center">
+      <a class="btn btn--secondary" href="/settings">Review what you follow</a>
+    </p>
+
+  {% else %}
+
+    {% if today.urgent %}
+      <section class="stack">
+        <h2 style="color: var(--c-danger-text);">Needs your attention</h2>
+        <div class="stack stack--tight">
+          {% for item in today.urgent %}
+            {{ alert_card(item.article) }}
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    {% if today.latest_figures %}
+      <section class="stack">
+        <h2>What changed</h2>
+        <div class="grid grid--4">
+          {% for fact in today.latest_figures %}
+            {% set direction = fact.direction.value if fact.direction else none %}
+            {{ stat(
+                 (fact.commodity or 'figure').replace('_', ' '),
+                 (fact.new_value if fact.new_value is not none else fact.magnitude),
+                 ((direction ~ ' ' ~ fact.magnitude) if direction and fact.magnitude is not none
+                   else (fact.unit or '')).replace('_', ' ')
+               ) }}
+          {% endfor %}
+        </div>
+        <p class="tiny subtle">
+          Every figure here was found in the article it came from. Open an alert to see the
+          sentence it was read from.
+        </p>
+      </section>
+    {% endif %}
+
+    {% if today.rest %}
+      <section class="stack">
+        <h2>Also today</h2>
+        <div class="stack stack--tight">
+          {% for item in today.rest %}
+            {{ alert_card(item.article) }}
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+  {% endif %}
+
+  {% if today.company_mentions %}
+    <section class="stack">
+      <h2>Companies you track</h2>
+      <div class="card"><div class="card__body">
+        <div class="stack stack--tight">
+          {% for company, count in today.company_mentions %}
+            <div class="row row--between">
+              <span>{{ company.name }}</span>
+              {% if count %}
+                {{ badge(count ~ ' mention' ~ ('' if count == 1 else 's') ~ ' today', 'info') }}
+              {% else %}
+                <span class="tiny subtle">nothing today</span>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div></div>
+      <p class="small">
+        <a href="/companies">Manage the companies you track →</a>
+      </p>
+    </section>
+  {% endif %}
+
+  <p class="small muted center">
+    <a href="/alerts">See everything</a>
+    {% if unread %} · {{ unread }} unread{% endif %}
+  </p>
+
+</div>
+{% endblock %}

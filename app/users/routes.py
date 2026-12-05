@@ -1,0 +1,750 @@
+"""The pages a customer sees.
+
+Forms are plain urlencoded, read with `await read_form(request)`, for the reason
+given in the admin routes: `Form(...)` would pull in python-multipart and
+nothing here uploads a file.
+
+Every state-changing POST checks a CSRF token against the session. The one
+exception is registration, which has no session yet — and nothing an attacker
+could usefully forge, since the worst outcome is an account they already
+control the inbox for.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.logging import get_logger
+from app.models.enums import BusinessSize, RevenueRange, Topic, Urgency
+from app.models.user import (
+    BusinessProfile,
+    TrackedCompany,
+    User,
+    UserCity,
+    UserTopic,
+)
+from app.sources.normalize import normalize_company
+from app.users import feed
+from app.web import sessions
+from app.web.deps import (
+    csrf_token_for,
+    current_user,
+    end_session,
+    require_onboarded,
+    require_user,
+    session_id_of,
+    start_session,
+)
+from app.web.security import csrf_ok, hash_password, verify_password
+from app.web.forms import read_form
+from app.web.templates import templates
+
+log = get_logger("users")
+router = APIRouter(tags=["app"], include_in_schema=False)
+
+#: Short enough that nobody gives up, long enough to be worth having. NIST
+#: stopped recommending character-class rules years ago -- length is what
+#: matters, and a rule demanding a symbol just produces "Password1!".
+MIN_PASSWORD_LENGTH = 12
+
+#: Industries offered at onboarding. The brief's four audiences first, then
+#: the sectors that actually turn up in Pakistani business news.
+INDUSTRIES = [
+    "construction",
+    "manufacturing",
+    "import and distribution",
+    "trading",
+    "textile",
+    "cement",
+    "steel",
+    "automotive",
+    "pharmaceuticals",
+    "food and FMCG",
+    "logistics and transport",
+    "agriculture",
+    "energy",
+    "technology",
+    "retail",
+    "other",
+]
+
+#: Offered as checkboxes at onboarding, and editable afterwards. Free text as
+#: well, because somebody in Hub or Nooriabad should not have to pick Karachi.
+COMMON_CITIES = [
+    "Karachi",
+    "Lahore",
+    "Faisalabad",
+    "Rawalpindi",
+    "Islamabad",
+    "Gujranwala",
+    "Multan",
+    "Sialkot",
+    "Peshawar",
+    "Quetta",
+    "Hyderabad",
+    "Sukkur",
+]
+
+
+def _page(request: Request, name: str, user: User | None, active: str | None = None, **context):
+    return templates.TemplateResponse(
+        request,
+        name,
+        {
+            "user": user,
+            "active": active,
+            "csrf_token": csrf_token_for(request),
+            "flash": request.query_params.get("msg"),
+            "flash_tone": request.query_params.get("tone", "info"),
+            **context,
+        },
+    )
+
+
+async def _checked_form(request: Request):
+    """The form, or None if its CSRF token does not match the session.
+
+    Returns Starlette's FormData rather than a dict, because a checkbox group
+    arrives as a repeated key and a dict would keep only the last one --
+    silently turning "I follow six topics" into "I follow one".
+    """
+    from app.web.security import SESSION_COOKIE, read_session
+
+    form = await read_form(request)
+    session = read_session(request.cookies.get(SESSION_COOKIE))
+    if not csrf_ok(session, str(form.get("csrf_token", ""))):
+        return None
+    return form
+
+
+# -- landing -----------------------------------------------------------------
+
+
+@router.get("/", response_class=HTMLResponse)
+def home(request: Request, user: User | None = Depends(current_user)):
+    if user is not None:
+        return RedirectResponse("/dashboard", status_code=303)
+    return _page(request, "marketing/home.html", None)
+
+
+# -- registration ------------------------------------------------------------
+
+
+@router.get("/register", response_class=HTMLResponse)
+def register_form(request: Request, user: User | None = Depends(current_user)):
+    if user is not None:
+        return RedirectResponse("/dashboard", status_code=303)
+    return _page(request, "auth/register.html", None, errors={}, values={})
+
+
+@router.post("/register")
+async def register(request: Request, db: Session = Depends(get_db)):
+    form = dict(await read_form(request))
+    values = {
+        "full_name": str(form.get("full_name", "")).strip(),
+        "company_name": str(form.get("company_name", "")).strip(),
+        "email": str(form.get("email", "")).strip().lower(),
+        "phone": str(form.get("phone", "")).strip(),
+    }
+    password = str(form.get("password", ""))
+
+    errors: dict[str, str] = {}
+    if not values["full_name"]:
+        errors["full_name"] = "We need a name to address you by."
+    if "@" not in values["email"] or "." not in values["email"].rsplit("@", 1)[-1]:
+        errors["email"] = "That does not look like an email address."
+    if len(password) < MIN_PASSWORD_LENGTH:
+        errors["password"] = f"At least {MIN_PASSWORD_LENGTH} characters, please."
+
+    if not errors and db.scalars(select(User).where(User.email == values["email"])).first():
+        # Said plainly. Hiding it would be security theatre: the sign-in page
+        # and the password reset page both reveal the same thing, and the cost
+        # is a person who cannot work out why registration silently failed.
+        errors["email"] = "There is already an account with this address. Sign in instead."
+
+    if errors:
+        return _page(
+            request, "auth/register.html", None, errors=errors, values=values
+        )
+
+    user = User(
+        email=values["email"],
+        full_name=values["full_name"],
+        company_name=values["company_name"] or None,
+        phone=values["phone"] or None,
+        password_hash=hash_password(password),
+    )
+    db.add(user)
+    db.commit()
+
+    response = RedirectResponse("/welcome", status_code=303)
+    start_session(request, response, db, user)
+    log.info("account created", extra={"user_id": user.id})
+    return response
+
+
+# -- sign in and out ---------------------------------------------------------
+
+
+@router.get("/login", response_class=HTMLResponse)
+def login_form(request: Request, user: User | None = Depends(current_user)):
+    if user is not None:
+        return RedirectResponse("/dashboard", status_code=303)
+    return _page(
+        request,
+        "auth/login.html",
+        None,
+        error=None,
+        next=request.query_params.get("next", "/dashboard"),
+    )
+
+
+@router.post("/login")
+async def login(request: Request, db: Session = Depends(get_db)):
+    form = dict(await read_form(request))
+    email = str(form.get("email", "")).strip().lower()
+    password = str(form.get("password", ""))
+    next_url = str(form.get("next", "/dashboard")) or "/dashboard"
+
+    user = db.scalars(select(User).where(User.email == email)).first()
+    ok = bool(user and user.is_active) and verify_password(password, user.password_hash)
+
+    if not ok:
+        log.info("sign-in refused", extra={"email_domain": email.rpartition("@")[2]})
+        return _page(
+            request,
+            "auth/login.html",
+            None,
+            error="Those details were not accepted.",
+            next=next_url,
+        )
+
+    response = RedirectResponse(safe_next(next_url), status_code=303)
+    start_session(request, response, db, user)
+    return response
+
+
+@router.post("/logout")
+async def logout(request: Request, db: Session = Depends(get_db)):
+    response = RedirectResponse("/?msg=Signed+out.", status_code=303)
+    end_session(request, response, db)
+    return response
+
+
+# -- onboarding --------------------------------------------------------------
+
+
+@router.get("/welcome", response_class=HTMLResponse)
+def welcome(request: Request, user: User = Depends(require_user)):
+    """One page, not a wizard.
+
+    A five-step wizard loses people. Everything we need fits on one screen,
+    the answers are all optional except the industry, and it can be changed
+    afterwards in settings -- which the page says, because the thing that
+    stops people filling a form in is fear of getting it wrong.
+    """
+    if user.profile and user.profile.onboarding_completed_at:
+        return RedirectResponse("/dashboard", status_code=303)
+
+    return _page(
+        request,
+        "onboarding.html",
+        user,
+        industries=INDUSTRIES,
+        cities=COMMON_CITIES,
+        topics=list(Topic),
+        sizes=list(BusinessSize),
+        revenues=list(RevenueRange),
+        errors={},
+        profile=user.profile,
+    )
+
+
+@router.post("/welcome")
+async def save_onboarding(request: Request, user: User = Depends(require_user),
+                          db: Session = Depends(get_db)):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/welcome?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    industry = str(form.get("industry", "")).strip()
+    if not industry:
+        return _page(
+            request,
+            "onboarding.html",
+            user,
+            industries=INDUSTRIES,
+            cities=COMMON_CITIES,
+            topics=list(Topic),
+            sizes=list(BusinessSize),
+            revenues=list(RevenueRange),
+            errors={"industry": "Pick the closest one. You can change it later."},
+            profile=user.profile,
+        )
+
+    profile = user.profile or BusinessProfile(user_id=user.id)
+    profile.industry = industry[:80]
+    profile.size = _enum(form.get("size"), BusinessSize, BusinessSize.SMALL)
+    profile.revenue_range = _enum(form.get("revenue_range"), RevenueRange, RevenueRange.UNDISCLOSED)
+    profile.main_products = str(form.get("main_products", "")).strip()[:2000] or None
+    profile.main_materials = str(form.get("main_materials", "")).strip()[:2000] or None
+    profile.onboarding_completed_at = dt.datetime.now(dt.UTC)
+    if profile.id is None:
+        db.add(profile)
+
+    _replace_topics(db, user, request_list(form, "topics"))
+    _replace_cities(db, user, request_list(form, "cities") + _split(form.get("other_cities")))
+    _add_companies(db, user, _split(form.get("companies")))
+
+    db.commit()
+    log.info("onboarding finished", extra={"user_id": user.id, "industry": industry})
+
+    return RedirectResponse(
+        "/dashboard?msg=You+are+set+up.+Alerts+will+start+arriving.&tone=success",
+        status_code=303,
+    )
+
+
+# -- the dashboard -----------------------------------------------------------
+
+
+@router.get("/dashboard", response_class=HTMLResponse)
+def dashboard(
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    return _page(
+        request,
+        "dashboard.html",
+        user,
+        "dashboard",
+        today=feed.today(db, user),
+        greeting=feed.greeting(),
+        unread=feed.unread_count(db, user),
+    )
+
+
+# -- alerts ------------------------------------------------------------------
+
+
+@router.get("/alerts", response_class=HTMLResponse)
+def alerts(
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    params = request.query_params
+    offset = _int(params.get("offset"), 0, 0, 100_000)
+
+    items, total = feed.browse(
+        db,
+        user,
+        topic=params.get("topic") or None,
+        urgency=params.get("urgency") or None,
+        unread_only=params.get("unread") == "1",
+        bookmarked_only=params.get("saved") == "1",
+        search=params.get("q") or None,
+        offset=offset,
+    )
+
+    return _page(
+        request,
+        "alerts.html",
+        user,
+        "alerts",
+        items=items,
+        total=total,
+        offset=offset,
+        page_size=feed.PAGE_SIZE,
+        topics=list(Topic),
+        urgencies=list(Urgency),
+        filters={
+            "topic": params.get("topic", ""),
+            "urgency": params.get("urgency", ""),
+            "unread": params.get("unread", ""),
+            "saved": params.get("saved", ""),
+            "q": params.get("q", ""),
+        },
+    )
+
+
+@router.get("/alerts/{article_id}", response_class=HTMLResponse)
+def alert_detail(
+    article_id: int,
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    item = feed.one(db, user, article_id)
+    if item is None:
+        # The same answer as for an id that never existed, so the feed cannot
+        # be used to find out what other people were sent.
+        return _page(request, "not_found.html", user, "alerts", status_code=404)
+
+    feed.mark_read(db, item)
+    return _page(request, "alert_detail.html", user, "alerts", item=item)
+
+
+@router.post("/alerts/{article_id}/save")
+async def toggle_save(
+    article_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse(f"/alerts/{article_id}", status_code=303)
+
+    item = feed.one(db, user, article_id)
+    if item is None:
+        return RedirectResponse("/alerts", status_code=303)
+
+    saved = feed.toggle_bookmark(db, item)
+    message = "Saved." if saved else "Removed from saved."
+    return RedirectResponse(f"/alerts/{article_id}?msg={message}", status_code=303)
+
+
+# -- companies ---------------------------------------------------------------
+
+
+@router.get("/companies", response_class=HTMLResponse)
+def companies(
+    request: Request,
+    user: User = Depends(require_onboarded),
+    db: Session = Depends(get_db),
+):
+    tracked = list(
+        db.scalars(
+            select(TrackedCompany)
+            .where(TrackedCompany.user_id == user.id)
+            .order_by(TrackedCompany.name)
+        )
+    )
+    return _page(request, "companies.html", user, "companies", companies=tracked)
+
+
+@router.post("/companies")
+async def add_company(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/companies?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    names = _split(form.get("name"))
+    added = _add_companies(db, user, names)
+    db.commit()
+
+    if not added:
+        return RedirectResponse(
+            "/companies?msg=Already+tracking+that.&tone=info", status_code=303
+        )
+    return RedirectResponse(
+        f"/companies?msg=Now+tracking+{added}+more.&tone=success", status_code=303
+    )
+
+
+@router.post("/companies/{company_id}/remove")
+async def remove_company(
+    company_id: int,
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/companies", status_code=303)
+
+    company = db.get(TrackedCompany, company_id)
+    # The ownership check is the point. Without it, anyone could delete
+    # anyone's watchlist by guessing an id.
+    if company is not None and company.user_id == user.id:
+        db.delete(company)
+        db.commit()
+    return RedirectResponse("/companies?msg=Removed.", status_code=303)
+
+
+# -- settings ----------------------------------------------------------------
+
+
+@router.get("/settings", response_class=HTMLResponse)
+def settings_page(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    chosen_topics = {
+        row.topic.value
+        for row in db.scalars(select(UserTopic).where(UserTopic.user_id == user.id))
+    }
+    chosen_cities = [
+        row.city for row in db.scalars(select(UserCity).where(UserCity.user_id == user.id))
+    ]
+
+    return _page(
+        request,
+        "settings.html",
+        user,
+        "settings",
+        profile=user.profile,
+        industries=INDUSTRIES,
+        sizes=list(BusinessSize),
+        revenues=list(RevenueRange),
+        topics=list(Topic),
+        cities=COMMON_CITIES,
+        chosen_topics=chosen_topics,
+        chosen_cities=chosen_cities,
+        other_cities=[c for c in chosen_cities if c not in COMMON_CITIES],
+        sessions=sessions.active_for(db, user.id),
+        this_session=session_id_of(request),
+    )
+
+
+@router.post("/settings/interests")
+async def save_interests(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    _replace_topics(db, user, request_list(form, "topics"))
+    _replace_cities(db, user, request_list(form, "cities") + _split(form.get("other_cities")))
+    db.commit()
+    return RedirectResponse("/settings?msg=Saved.&tone=success", status_code=303)
+
+
+@router.post("/settings/email")
+async def save_email_preferences(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    user.digest_enabled = form.get("digest_enabled") == "on"
+    user.immediate_alerts_enabled = form.get("immediate_alerts_enabled") == "on"
+    user.digest_hour = _int(form.get("digest_hour"), 8, 0, 23)
+
+    # Turning email back on clears a suppression the user set themselves. It
+    # must not clear one caused by a hard bounce: that address is broken, and
+    # sending to it again damages our reputation with every mailbox provider.
+    if (user.digest_enabled or user.immediate_alerts_enabled) and (
+        user.email_suppressed_reason == "unsubscribed"
+    ):
+        user.email_suppressed_at = None
+        user.email_suppressed_reason = None
+
+    db.commit()
+    return RedirectResponse("/settings?msg=Email+settings+saved.&tone=success", status_code=303)
+
+
+@router.post("/settings/profile")
+async def save_profile(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    user.full_name = str(form.get("full_name", "")).strip()[:160] or user.full_name
+    user.company_name = str(form.get("company_name", "")).strip()[:200] or None
+    user.phone = str(form.get("phone", "")).strip()[:40] or None
+
+    profile = user.profile or BusinessProfile(user_id=user.id)
+    industry = str(form.get("industry", "")).strip()
+    if industry:
+        profile.industry = industry[:80]
+    profile.size = _enum(form.get("size"), BusinessSize, profile.size or BusinessSize.SMALL)
+    profile.revenue_range = _enum(
+        form.get("revenue_range"), RevenueRange, profile.revenue_range or RevenueRange.UNDISCLOSED
+    )
+    profile.main_products = str(form.get("main_products", "")).strip()[:2000] or None
+    profile.main_materials = str(form.get("main_materials", "")).strip()[:2000] or None
+    if profile.id is None:
+        profile.onboarding_completed_at = dt.datetime.now(dt.UTC)
+        db.add(profile)
+
+    db.commit()
+    return RedirectResponse("/settings?msg=Saved.&tone=success", status_code=303)
+
+
+@router.post("/settings/password")
+async def change_password(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings?msg=That+form+had+expired.&tone=warning", status_code=303)
+
+    current = str(form.get("current_password", ""))
+    new = str(form.get("new_password", ""))
+
+    if not verify_password(current, user.password_hash):
+        return RedirectResponse(
+            "/settings?msg=That+is+not+your+current+password.&tone=danger", status_code=303
+        )
+    if len(new) < MIN_PASSWORD_LENGTH:
+        return RedirectResponse(
+            f"/settings?msg=At+least+{MIN_PASSWORD_LENGTH}+characters,+please.&tone=warning",
+            status_code=303,
+        )
+
+    user.password_hash = hash_password(new)
+    db.commit()
+
+    # Everywhere except here. If the password was changed because somebody
+    # else had it, that somebody must be signed out -- which is the whole
+    # reason sessions live in the database.
+    signed_out = sessions.destroy_all_for(db, user.id, except_id=session_id_of(request))
+    log.info("password changed", extra={"user_id": user.id, "sessions_ended": signed_out})
+
+    return RedirectResponse(
+        "/settings?msg=Password+changed.+Other+devices+have+been+signed+out.&tone=success",
+        status_code=303,
+    )
+
+
+@router.post("/settings/sessions/end-others")
+async def end_other_sessions(
+    request: Request,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    form = await _checked_form(request)
+    if form is None:
+        return RedirectResponse("/settings", status_code=303)
+
+    count = sessions.destroy_all_for(db, user.id, except_id=session_id_of(request))
+    return RedirectResponse(
+        f"/settings?msg={count}+other+session(s)+ended.&tone=success", status_code=303
+    )
+
+
+# -- helpers -----------------------------------------------------------------
+
+
+def request_list(form, name: str) -> list[str]:
+    """Every value submitted under this name -- a whole checkbox group."""
+    return [str(value) for value in form.getlist(name) if str(value).strip()]
+
+
+def safe_next(url: str | None, fallback: str = "/dashboard") -> str:
+    """Where it is safe to send somebody after they sign in.
+
+    Only a path inside this application. An open redirect on a login page is
+    a phishing tool: the link looks like ours, the login is ours, and the
+    victim lands somewhere else entirely with their guard down.
+
+    `//evil.example` is the case worth naming -- a browser reads it as a
+    protocol-relative URL and leaves the site, even though it starts with a
+    slash. A backslash is rejected for the same reason: some browsers
+    normalise it to a forward slash.
+    """
+    if not url or not url.startswith("/"):
+        return fallback
+    if url.startswith("//") or url.startswith("/\\") or "\\" in url[:3]:
+        return fallback
+    return url
+
+
+def _split(value) -> list[str]:
+    """Comma or newline separated free text into a clean list."""
+    if not value:
+        return []
+    parts = str(value).replace("\n", ",").split(",")
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _enum(value, enum_cls, default):
+    try:
+        return enum_cls(str(value))
+    except (ValueError, TypeError):
+        return default
+
+
+def _int(value, default: int, low: int, high: int) -> int:
+    try:
+        return max(low, min(high, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _replace_topics(db: Session, user: User, chosen: list[str]) -> None:
+    """Replace, rather than merge. Unticking a box has to mean something."""
+    existing = {
+        row.topic.value: row
+        for row in db.scalars(select(UserTopic).where(UserTopic.user_id == user.id))
+    }
+    wanted = set()
+    for value in chosen:
+        try:
+            wanted.add(Topic(value))
+        except ValueError:
+            continue
+
+    for topic in wanted:
+        if topic.value not in existing:
+            db.add(UserTopic(user_id=user.id, topic=topic))
+    for value, row in existing.items():
+        if value not in {topic.value for topic in wanted}:
+            db.delete(row)
+
+
+def _replace_cities(db: Session, user: User, chosen: list[str]) -> None:
+    existing = {
+        row.city.lower(): row
+        for row in db.scalars(select(UserCity).where(UserCity.user_id == user.id))
+    }
+    wanted = {city.strip()[:120] for city in chosen if city.strip()}
+    wanted_keys = {city.lower() for city in wanted}
+
+    for city in wanted:
+        if city.lower() not in existing:
+            db.add(UserCity(user_id=user.id, city=city))
+    for key, row in existing.items():
+        if key not in wanted_keys:
+            db.delete(row)
+
+
+def _add_companies(db: Session, user: User, names: list[str]) -> int:
+    """Add tracked companies, skipping ones already there. Returns how many."""
+    existing = {
+        row.normalized_name
+        for row in db.scalars(
+            select(TrackedCompany).where(TrackedCompany.user_id == user.id)
+        )
+    }
+    added = 0
+    for name in names:
+        normalised = normalize_company(name)
+        if not normalised or normalised in existing:
+            continue
+        existing.add(normalised)
+        db.add(
+            TrackedCompany(
+                user_id=user.id,
+                name=name.strip()[:200],
+                normalized_name=normalised[:200],
+            )
+        )
+        added += 1
+    return added

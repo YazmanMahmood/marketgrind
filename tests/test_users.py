@@ -1,0 +1,508 @@
+"""Tests for the customer-facing pages.
+
+No database, so these cover the two things that do not need one: that every
+page renders against hand-built objects, and that access control and form
+handling behave before any query runs. The flows that genuinely need Postgres
+-- registering, onboarding, reading a feed -- are Phase 10, against a test
+database.
+
+The rendering tests earn their keep: Jinja is not type-checked, and a renamed
+field on a model is invisible until somebody opens the page.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import warnings
+from decimal import Decimal
+
+import pytest
+
+from app.models.content import Article, ArticleCity, ArticleIndustry, ExtractedFact
+from app.models.enums import (
+    AnalysisStatus,
+    BusinessSize,
+    Category,
+    Direction,
+    EventType,
+    Language,
+    MatchReason,
+    RevenueRange,
+    Sentiment,
+    SourceMethod,
+    SourceStatus,
+    Topic,
+    TranslationStatus,
+    Urgency,
+)
+from app.models.matching import Match
+from app.models.source import Source
+from app.models.user import BusinessProfile, Session, TrackedCompany, User
+from app.users import feed
+from app.users.routes import COMMON_CITIES, INDUSTRIES, _enum, _int, _split
+from app.web.templates import templates
+
+NOW = dt.datetime.now(dt.UTC)
+
+
+# -- hand-built objects ------------------------------------------------------
+
+
+@pytest.fixture
+def source() -> Source:
+    return Source(
+        id=1, slug="brecorder-com", name="Business Recorder", domain="brecorder.com",
+        tier="2", tier_rank=20, category=Category.ECONOMY, language=Language.ENGLISH,
+        method=SourceMethod.RSS, enabled=True, credibility=90, fetch_interval_minutes=30,
+        timeout_seconds=30, max_retries=2, polite_delay_seconds=3,
+        status=SourceStatus.OK, consecutive_failures=0,
+    )
+
+
+@pytest.fixture
+def user() -> User:
+    person = User(
+        id=7, email="owner@hussaintraders.pk", full_name="Imran Hussain",
+        company_name="Hussain Traders", password_hash="x",
+        digest_hour=8, digest_enabled=True, immediate_alerts_enabled=True,
+    )
+    person.profile = BusinessProfile(
+        id=1, user_id=7, industry="construction", size=BusinessSize.SMALL,
+        revenue_range=RevenueRange.R5M_25M, onboarding_completed_at=NOW,
+        main_products="Precast concrete panels.", main_materials="Cement, steel rebar, diesel.",
+    )
+    return person
+
+
+def make_article(source: Source, **overrides) -> Article:
+    defaults = dict(
+        id=42, source_id=1,
+        url="https://www.brecorder.com/news/40123456",
+        url_canonical="https://www.brecorder.com/news/40123456",
+        url_hash="h42",
+        title="Govt raises petrol price by Rs2, reduces diesel rate by Re1",
+        title_key="k", published_at=NOW - dt.timedelta(hours=2),
+        fetched_at=NOW - dt.timedelta(hours=2),
+        original_language=Language.ENGLISH,
+        translation_status=TranslationStatus.NOT_NEEDED,
+        analysis_status=AnalysisStatus.DONE, analysis_attempts=1,
+        relevant=True, pakistan_relevant=True, topic=Topic.FUEL,
+        category=Category.ENERGY, event_type=EventType.PRICE_CHANGE,
+        urgency=Urgency.HIGH, sentiment=Sentiment.NEGATIVE,
+        summary="The government raised petrol by Rs2 per litre and cut diesel by Re1.",
+        overridden_by_admin=False,
+    )
+    defaults.update(overrides)
+    article = Article(**defaults)
+    article.source = source
+    article.facts = []
+    article.cities = []
+    article.industries = []
+    article.companies = []
+    return article
+
+
+def make_item(article: Article, reason=MatchReason.TOPIC, value="fuel", read=False,
+              saved=False) -> feed.FeedItem:
+    match = Match(
+        id=1, user_id=7, article_id=article.id, reason=reason,
+        matched_value=value, matched_at=NOW,
+        read_at=NOW if read else None,
+        bookmarked_at=NOW if saved else None,
+    )
+    return feed.FeedItem(match=match, article=article)
+
+
+def render(name: str, user: User | None, **context) -> str:
+    base = {
+        "request": None, "user": user, "active": None,
+        "csrf_token": "test-token", "flash": None, "flash_tone": "info",
+    }
+    base.update(context)
+    return templates.env.get_template(name).render(**base)
+
+
+# -- feed objects ------------------------------------------------------------
+
+
+def test_an_item_knows_whether_it_is_urgent(source: Source) -> None:
+    assert make_item(make_article(source)).is_urgent
+    assert not make_item(make_article(source, urgency=Urgency.LOW)).is_urgent
+
+
+def test_an_admin_correction_decides_urgency(source: Source) -> None:
+    """effective_urgency, not urgency. A correction that the dashboard ignores
+    is a correction that achieved nothing."""
+    article = make_article(source, urgency=Urgency.LOW)
+    article.override_urgency = Urgency.HIGH
+    assert make_item(article).is_urgent
+
+
+def test_an_item_knows_whether_it_has_been_read(source: Source) -> None:
+    assert make_item(make_article(source)).unread
+    assert not make_item(make_article(source), read=True).unread
+
+
+@pytest.mark.parametrize(
+    "hour,expected",
+    [(3, "Good morning"), (9, "Good morning"), (13, "Good afternoon"), (20, "Good evening")],
+)
+def test_the_greeting_follows_pakistan_time(hour: int, expected: str) -> None:
+    """Not UTC. A reader in Karachi opening the page at 9 am local should not
+    be greeted with "good morning" five hours out of step."""
+    from app.config import get_settings
+
+    local = dt.datetime.now(get_settings().tz).replace(hour=hour, minute=0)
+    assert feed.greeting(local.astimezone(dt.UTC)) == expected
+
+
+# -- form helpers ------------------------------------------------------------
+
+
+def test_free_text_lists_are_split_on_commas_and_newlines() -> None:
+    assert _split("Lucky Cement, Pakistan State Oil") == ["Lucky Cement", "Pakistan State Oil"]
+    assert _split("Hub\nNooriabad,  Gadoon ") == ["Hub", "Nooriabad", "Gadoon"]
+    assert _split("") == []
+    assert _split(None) == []
+
+
+def test_a_bad_enum_value_falls_back_rather_than_raising() -> None:
+    assert _enum("small", BusinessSize, BusinessSize.MICRO) == BusinessSize.SMALL
+    assert _enum("enormous", BusinessSize, BusinessSize.MICRO) == BusinessSize.MICRO
+    assert _enum(None, BusinessSize, BusinessSize.MICRO) == BusinessSize.MICRO
+
+
+def test_numbers_from_a_form_are_clamped() -> None:
+    """These reach a database column with a CHECK constraint on it, so the
+    clamp is what stops a hand-edited form producing a 500."""
+    assert _int("8", 8, 0, 23) == 8
+    assert _int("99", 8, 0, 23) == 23
+    assert _int("-5", 8, 0, 23) == 0
+    assert _int("eight", 8, 0, 23) == 8
+
+
+# -- every page renders ------------------------------------------------------
+
+
+def test_the_landing_page_renders_for_a_stranger() -> None:
+    html = render("marketing/home.html", None)
+    assert "Get started" in html
+    assert "Sign in" in html
+
+
+def test_the_landing_page_is_honest_about_the_numbers() -> None:
+    """The claim that matters, and the one we must not quietly drop."""
+    html = render("marketing/home.html", None)
+    assert "Numbers we read, not numbers we invented" in html
+
+
+def test_the_login_page_renders() -> None:
+    assert "Sign in" in render("auth/login.html", None, error=None, next="/dashboard")
+
+
+def test_the_login_page_shows_one_message_for_every_failure() -> None:
+    html = render("auth/login.html", None, error="Those details were not accepted.",
+                  next="/dashboard")
+    assert "not accepted" in html
+
+
+def test_the_register_page_shows_field_errors(user: User) -> None:
+    html = render(
+        "auth/register.html", None,
+        errors={"email": "There is already an account with this address. Sign in instead."},
+        values={"email": "taken@company.pk"},
+    )
+    assert "already an account" in html
+    assert 'value="taken@company.pk"' in html, "a failed form must not lose what was typed"
+
+
+def test_onboarding_renders_and_says_it_can_be_changed(user: User) -> None:
+    html = render(
+        "onboarding.html", user,
+        industries=INDUSTRIES, cities=COMMON_CITIES, topics=list(Topic),
+        sizes=list(BusinessSize), revenues=list(RevenueRange),
+        errors={}, profile=None,
+    )
+    assert "Tell us about your business" in html
+    assert "changed later in settings" in html, "fear of permanence is what stops people"
+    assert "construction" in html
+
+
+def test_onboarding_starts_with_sensible_topics_ticked(user: User) -> None:
+    """An empty form is a form nobody completes. Fuel, the rupee and input
+    prices affect nearly every business here."""
+    html = render(
+        "onboarding.html", user,
+        industries=INDUSTRIES, cities=COMMON_CITIES, topics=list(Topic),
+        sizes=list(BusinessSize), revenues=list(RevenueRange), errors={}, profile=None,
+    )
+    assert html.count("checked") >= 3
+
+
+def test_the_dashboard_renders_with_alerts(user: User, source: Source) -> None:
+    today = feed.Today(
+        urgent=[make_item(make_article(source))],
+        rest=[make_item(make_article(source, id=43, urgency=Urgency.LOW,
+                                     title="Cement demand steady in November"))],
+        total_today=2, unread_count=2,
+    )
+    html = render("dashboard.html", user, active="dashboard", today=today,
+                  greeting="Good morning", unread=2)
+
+    assert "Good morning, Imran" in html
+    assert "Needs your attention" in html
+    assert "Govt raises petrol price" in html
+
+
+def test_an_empty_dashboard_is_reassuring_not_broken(user: User) -> None:
+    """A new account sees this, and "quiet" must not read as "it failed"."""
+    html = render("dashboard.html", user, active="dashboard", today=feed.Today(),
+                  greeting="Good morning", unread=0)
+
+    assert "Quiet so far" in html
+    assert "usually good news" in html
+    assert "Review what you follow" in html
+
+
+def test_the_dashboard_shows_figures_with_a_caveat(user: User, source: Source) -> None:
+    fact = ExtractedFact(
+        id=1, article_id=42, commodity="petrol", direction=Direction.UP,
+        magnitude=Decimal("2"), unit="PKR_per_litre", new_value=Decimal("253.50"),
+        evidence="Petrol rose by Rs2 per litre to Rs253.50.",
+    )
+    today = feed.Today(rest=[make_item(make_article(source))], latest_figures=[fact])
+    html = render("dashboard.html", user, active="dashboard", today=today,
+                  greeting="Good morning", unread=0)
+
+    assert "253.50" in html
+    assert "found in the article it came from" in html
+
+
+def test_the_alerts_page_renders(user: User, source: Source) -> None:
+    html = render(
+        "alerts.html", user, active="alerts",
+        items=[make_item(make_article(source))], total=1, offset=0,
+        page_size=feed.PAGE_SIZE, topics=list(Topic), urgencies=list(Urgency),
+        filters={"topic": "", "urgency": "", "unread": "", "saved": "", "q": ""},
+    )
+    assert "Govt raises petrol price" in html
+    assert "Filter" in html
+
+
+def test_the_alerts_page_renders_when_nothing_matches(user: User) -> None:
+    html = render(
+        "alerts.html", user, active="alerts", items=[], total=0, offset=0,
+        page_size=feed.PAGE_SIZE, topics=list(Topic), urgencies=list(Urgency),
+        filters={"topic": "fuel", "urgency": "", "unread": "", "saved": "", "q": ""},
+    )
+    assert "Nothing matches" in html
+
+
+def test_an_alert_shows_the_evidence_for_every_figure(user: User, source: Source) -> None:
+    article = make_article(source)
+    article.facts = [
+        ExtractedFact(
+            id=1, article_id=42, commodity="petrol", direction=Direction.UP,
+            magnitude=Decimal("2"), unit="PKR_per_litre",
+            previous_value=Decimal("251.50"), new_value=Decimal("253.50"),
+            evidence="The government has increased the price of petrol by Rs2 per litre.",
+        )
+    ]
+    html = render("alert_detail.html", user, active="alerts", item=make_item(article))
+
+    assert "The government has increased the price of petrol" in html
+    assert "Nothing here was calculated" in html
+
+
+def test_an_alert_never_shows_the_publishers_text(user: User, source: Source) -> None:
+    """The rule holds on a customer page exactly as it does in the admin
+    portal and in an email."""
+    from app.models.content import ArticleContent
+
+    body = "PARAGRAPH FROM THE ORIGINAL ARTICLE THAT MUST NEVER BE SHOWN"
+    article = make_article(source)
+    article.content = ArticleContent(article_id=42, body=body, char_count=len(body))
+
+    html = render("alert_detail.html", user, active="alerts", item=make_item(article))
+    assert body not in html
+    assert "Read it at Business Recorder" in html, "the link out is how they read the article"
+
+
+def test_an_alert_says_why_it_was_sent(user: User, source: Source) -> None:
+    item = make_item(make_article(source), reason=MatchReason.COMPANY, value="Lucky Cement")
+    html = render("alert_detail.html", user, active="alerts", item=item)
+
+    assert "you track Lucky Cement" in html
+    assert "Change what you follow" in html
+
+
+def test_an_alert_with_no_figures_says_it_cannot_estimate(user: User, source: Source) -> None:
+    """The brief's rule, on the page the reader actually looks at: when a
+    figure is missing we say so rather than inventing one."""
+    article = make_article(source)
+    article.facts = []
+    html = render("alert_detail.html", user, active="alerts", item=make_item(article))
+    assert "cannot estimate" in html
+
+
+def test_a_translated_alert_shows_both_headlines(user: User, source: Source) -> None:
+    article = make_article(
+        source,
+        title="حکومت کا پیٹرولیم مصنوعات کی نئی قیمتوں کا اعلان",
+        title_translated="Government announces new petroleum prices",
+        original_language=Language.URDU,
+    )
+    html = render("alert_detail.html", user, active="alerts", item=make_item(article))
+
+    assert "Government announces new petroleum prices" in html
+    assert 'dir="rtl"' in html
+    assert "The original headline" in html
+
+
+def test_the_companies_page_renders(user: User) -> None:
+    tracked = [
+        TrackedCompany(id=1, user_id=7, name="Lucky Cement", normalized_name="lucky cement",
+                       enabled=True, mention_count=3, last_mentioned_at=NOW)
+    ]
+    html = render("companies.html", user, active="companies", companies=tracked)
+    assert "Lucky Cement" in html
+    assert "3 mentions" in html
+
+
+def test_the_companies_page_renders_when_empty(user: User) -> None:
+    html = render("companies.html", user, active="companies", companies=[])
+    assert "Not tracking anything yet" in html
+
+
+def test_the_settings_page_renders(user: User) -> None:
+    html = render(
+        "settings.html", user, active="settings", profile=user.profile,
+        industries=INDUSTRIES, sizes=list(BusinessSize), revenues=list(RevenueRange),
+        topics=list(Topic), cities=COMMON_CITIES,
+        chosen_topics={"fuel", "exchange_rate"}, chosen_cities=["Lahore"],
+        other_cities=[], sessions=[], this_session=None,
+    )
+    assert "Daily digest" in html
+    assert "08:00" in html
+    assert "Hussain Traders" in html
+
+
+def test_settings_explains_an_unsubscribe_and_offers_a_way_back(user: User) -> None:
+    user.email_suppressed_at = NOW
+    user.email_suppressed_reason = "unsubscribed"
+    html = render(
+        "settings.html", user, active="settings", profile=user.profile,
+        industries=INDUSTRIES, sizes=list(BusinessSize), revenues=list(RevenueRange),
+        topics=list(Topic), cities=COMMON_CITIES, chosen_topics=set(),
+        chosen_cities=[], other_cities=[], sessions=[], this_session=None,
+    )
+    assert "not sending you email" in html
+    assert "start again" in html
+
+
+def test_a_bounced_address_is_not_offered_a_way_back(user: User) -> None:
+    """A bounce means the address is broken. Sending to it again damages our
+    standing with every mailbox provider, so the page says to get in touch
+    rather than offering a switch."""
+    user.email_suppressed_at = NOW
+    user.email_suppressed_reason = "bounced"
+    html = render(
+        "settings.html", user, active="settings", profile=user.profile,
+        industries=INDUSTRIES, sizes=list(BusinessSize), revenues=list(RevenueRange),
+        topics=list(Topic), cities=COMMON_CITIES, chosen_topics=set(),
+        chosen_cities=[], other_cities=[], sessions=[], this_session=None,
+    )
+    assert "bounced" in html
+    assert "start again" not in html
+
+
+def test_settings_marks_the_device_you_are_using(user: User) -> None:
+    current = Session(id="abc", user_id=7, created_at=NOW,
+                      expires_at=NOW + dt.timedelta(days=14),
+                      user_agent="Mozilla/5.0 (Windows NT 10.0)")
+    other = Session(id="def", user_id=7, created_at=NOW - dt.timedelta(days=2),
+                    expires_at=NOW + dt.timedelta(days=12), user_agent="Chrome on Android")
+
+    html = render(
+        "settings.html", user, active="settings", profile=user.profile,
+        industries=INDUSTRIES, sizes=list(BusinessSize), revenues=list(RevenueRange),
+        topics=list(Topic), cities=COMMON_CITIES, chosen_topics=set(),
+        chosen_cities=[], other_cities=[], sessions=[current, other],
+        this_session="abc",
+    )
+    assert "this device" in html
+    assert "Sign out everywhere else" in html
+
+
+# -- access control ----------------------------------------------------------
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return TestClient(app, follow_redirects=False)
+
+
+@pytest.mark.parametrize(
+    "path", ["/dashboard", "/alerts", "/alerts/1", "/companies", "/settings", "/welcome"]
+)
+def test_every_private_page_needs_a_session(client, path: str) -> None:
+    response = client.get(path)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login")
+
+
+def test_the_page_you_wanted_is_remembered(client) -> None:
+    assert "next=/alerts" in client.get("/alerts").headers["location"]
+
+
+@pytest.mark.parametrize("path", ["/", "/login", "/register"])
+def test_public_pages_are_reachable(client, path: str) -> None:
+    assert client.get(path).status_code == 200
+
+
+def test_a_signed_out_post_does_not_change_anything(client) -> None:
+    """No session means no CSRF token to match, and the dependency refuses it
+    before the body ever runs."""
+    for path in ("/settings/email", "/companies", "/alerts/1/save"):
+        response = client.post(path, data={"csrf_token": "forged"})
+        assert response.status_code == 303
+        assert response.headers["location"].startswith("/login")
+
+
+@pytest.mark.parametrize(
+    "rogue",
+    [
+        "https://evil.example",
+        "//evil.example",
+        "http://evil.example/login",
+        "\\evil.example",
+        "/\evil.example",
+        "",
+        None,
+    ],
+)
+def test_a_rogue_next_parameter_cannot_send_somebody_off_site(rogue) -> None:
+    """An open redirect on a login page is a phishing tool: the link is ours,
+    the login is ours, and the victim lands elsewhere with their guard down."""
+    from app.users.routes import safe_next
+
+    assert safe_next(rogue) == "/dashboard"
+
+
+@pytest.mark.parametrize("wanted", ["/alerts", "/settings", "/alerts/42", "/alerts?topic=fuel"])
+def test_a_legitimate_next_parameter_is_honoured(wanted: str) -> None:
+    from app.users.routes import safe_next
+
+    assert safe_next(wanted) == wanted
+
+
+def test_the_admin_portal_still_redirects_to_its_own_login(client) -> None:
+    """Admin and customer share one session mechanism now, but not one login
+    page, and a stranger guessing /admin must not learn anything."""
+    assert client.get("/admin").headers["location"].startswith("/admin/login")

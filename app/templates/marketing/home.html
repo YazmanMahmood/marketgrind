@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "components/ui.html" import badge %}
+
+{% block title %}MarketGrind — what happened today that affects your business{% endblock %}
+{% block description %}Daily alerts for Pakistani businesses: fuel prices, the rupee, SBP and FBR decisions, import duties, strikes and road closures — and news about the companies you track.{% endblock %}
+
+{% block content %}
+
+<div class="stack stack--loose">
+
+  <section style="max-width: 46rem; padding-block: var(--s-6);">
+    <p class="small" style="color: var(--c-brand-text); font-weight: 600;">
+      For Pakistani businesses
+    </p>
+    <h1 style="font-size: var(--t-3xl); margin-block-start: var(--s-2);">
+      What happened today that affects what you pay.
+    </h1>
+    <p style="font-size: var(--t-lg); color: var(--c-text-muted);
+              line-height: var(--lh-normal); margin-block-start: var(--s-3);">
+      Fuel prices, the rupee, SBP and FBR decisions, import duties, strikes, road closures —
+      and news about the companies you deal with. Read in the morning, in two minutes, by
+      email or on the web.
+    </p>
+
+    <div class="row" style="margin-block-start: var(--s-5);">
+      <a class="btn btn--primary" href="/register">Get started</a>
+      <a class="btn btn--secondary" href="/login">Sign in</a>
+    </div>
+  </section>
+
+  <section class="stack">
+    <h2>What you get</h2>
+    <div class="grid grid--3">
+
+      <div class="card"><div class="card__body stack stack--tight">
+        <h3>Only what concerns you</h3>
+        <p class="small muted">
+          You tell us your industry, your city and the companies you watch. We only send
+          things that touch them — and every alert says which of your settings it matched,
+          so you can turn down whatever is too noisy.
+        </p>
+      </div></div>
+
+      <div class="card"><div class="card__body stack stack--tight">
+        <h3>Numbers we read, not numbers we invented</h3>
+        <p class="small muted">
+          Every figure in an alert was found in the article it came from, and we show you
+          the sentence it came from. Anything that was not in the text is thrown away
+          before it reaches you.
+        </p>
+      </div></div>
+
+      <div class="card"><div class="card__body stack stack--tight">
+        <h3>Urgent things arrive urgently</h3>
+        <p class="small muted">
+          A fuel price change takes effect at midnight. You hear about that at once. Everything
+          else waits for your daily digest, at the hour you choose.
+        </p>
+      </div></div>
+
+    </div>
+  </section>
+
+  <section class="stack">
+    <h2>What we watch</h2>
+    <div class="row">
+      {% for label in [
+        'Fuel prices', 'The rupee', 'SBP policy rate', 'FBR and tax', 'Import duties',
+        'Customs', 'Sanctions', 'Supply disruption', 'Road closures', 'Commodity prices',
+        'Electricity and gas tariffs', 'SECP rules', 'PSX', 'Tenders'
+      ] %}
+        {{ badge(label, 'brand') }}
+      {% endfor %}
+    </div>
+    <p class="small muted">
+      Sourced from Pakistani newspapers, business press and official regulators — read through
+      RSS and official pages, never scraped where a publisher has asked us not to.
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card__body stack">
+      <h2>Honest about what this is</h2>
+      <p class="small muted">
+        We show you a headline, the publisher's name, the date, a link, and a summary written
+        in our own words. We never reproduce an article. Where we cannot work out what
+        something will cost you, we say so rather than guessing.
+      </p>
+      <div>
+        <a class="btn btn--primary" href="/register">Create an account</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+{% endblock %}
