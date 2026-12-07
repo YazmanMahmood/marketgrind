@@ -80,7 +80,7 @@ def make_profile(**overrides) -> BusinessProfile:
         industry="construction",
         size=BusinessSize.SMALL,
         revenue_range=RevenueRange.R5M_25M,
-        monthly_revenue_pkr=Decimal("10000000"),
+        monthly_revenue=Decimal("10000000"),
         pct_raw_materials=Decimal("40"),
         pct_fuel_transport=Decimal("20"),
         pct_energy=Decimal("10"),
@@ -89,7 +89,7 @@ def make_profile(**overrides) -> BusinessProfile:
         pct_imported_materials=Decimal("50"),
         pct_usd_exposure=Decimal("0"),
         has_foreign_debt=False,
-        borrowings_pkr=None,
+        borrowings=None,
         main_materials="Cement, steel rebar, diesel.",
     )
     defaults.update(overrides)
@@ -225,7 +225,7 @@ def test_a_fact_that_cannot_answer_does_not_block_one_that_can() -> None:
 
 
 def test_an_exact_revenue_figure_is_preferred_to_the_band() -> None:
-    value, exact, _ = revenue_of(make_profile(monthly_revenue_pkr=Decimal("7500000")))
+    value, exact, _ = revenue_of(make_profile(monthly_revenue=Decimal("7500000")))
     assert value == 7_500_000
     assert exact
 
@@ -236,7 +236,7 @@ def test_a_revenue_band_collapses_to_its_geometric_middle() -> None:
     typical member of it -- and would overstate every rupee figure we show
     that business."""
     value, exact, basis = revenue_of(
-        make_profile(monthly_revenue_pkr=None, revenue_range=RevenueRange.R5M_25M)
+        make_profile(monthly_revenue=None, revenue_range=RevenueRange.R5M_25M)
     )
     low, high = REVENUE_BANDS[RevenueRange.R5M_25M]
     assert value == pytest.approx((low * high) ** 0.5)
@@ -247,7 +247,7 @@ def test_a_revenue_band_collapses_to_its_geometric_middle() -> None:
 
 def test_declining_to_say_what_you_turn_over_is_allowed() -> None:
     exposure = exposure_for(
-        monthly_revenue_pkr=None, revenue_range=RevenueRange.UNDISCLOSED
+        monthly_revenue=None, revenue_range=RevenueRange.UNDISCLOSED
     )
     assert not exposure.knows_money
     assert any("not told us what you turn over" in line for line in exposure.assumptions)
@@ -308,7 +308,7 @@ def test_a_fuel_rise_is_worked_out_by_hand() -> None:
         so the answer is                        = Rs 6,192 to Rs 9,632
     """
     exposure = exposure_for(
-        monthly_revenue_pkr=Decimal("10000000"), pct_fuel_transport=Decimal("20")
+        monthly_revenue=Decimal("10000000"), pct_fuel_transport=Decimal("20")
     )
     outcome = fuel(
         [fact(commodity="diesel", previous_value=250.0, new_value=252.0)],
@@ -483,7 +483,7 @@ def test_a_rate_decision_without_a_borrowings_figure_refuses() -> None:
     owes, and assuming a figure would be inventing one."""
     outcome = interest_rate(
         [fact(commodity="policy rate", unit="percent", previous_value=22.0, new_value=20.0)],
-        exposure_for(Topic.INTEREST_RATE_SBP, borrowings_pkr=None),
+        exposure_for(Topic.INTEREST_RATE_SBP, borrowings=None),
         coefficients_for(Topic.INTEREST_RATE_SBP),
     )
     assert not outcome.estimated
@@ -499,7 +499,7 @@ def test_a_rate_rise_is_worked_out_by_hand() -> None:
     """
     outcome = interest_rate(
         [fact(commodity="policy rate", unit="percent", previous_value=20.0, new_value=21.0)],
-        exposure_for(Topic.INTEREST_RATE_SBP, borrowings_pkr=Decimal("12000000")),
+        exposure_for(Topic.INTEREST_RATE_SBP, borrowings=Decimal("12000000")),
         coefficients_for(Topic.INTEREST_RATE_SBP),
     )
     assert outcome.money.low == pytest.approx(5000.0)
@@ -514,7 +514,7 @@ def test_a_rate_cut_saves_money() -> None:
                 previous_value=21.0, new_value=20.0,
             )
         ],
-        exposure_for(Topic.INTEREST_RATE_SBP, borrowings_pkr=Decimal("12000000")),
+        exposure_for(Topic.INTEREST_RATE_SBP, borrowings=Decimal("12000000")),
         coefficients_for(Topic.INTEREST_RATE_SBP),
     )
     assert outcome.money.high < 0
@@ -527,7 +527,7 @@ def test_the_bank_holding_the_rate_costs_exactly_nothing() -> None:
     outcome = interest_rate(
         [fact(commodity="policy rate", unit="percent", direction="unchanged",
               previous_value=20.0, new_value=20.0)],
-        exposure_for(Topic.INTEREST_RATE_SBP, borrowings_pkr=None),
+        exposure_for(Topic.INTEREST_RATE_SBP, borrowings=None),
         coefficients_for(Topic.INTEREST_RATE_SBP),
     )
     assert outcome.estimated, "a hold needs no borrowings figure to price"
@@ -559,7 +559,7 @@ def test_a_tax_rise_is_priced_against_turnover_not_against_costs() -> None:
     """A sales tax rate multiplies what you invoice, not what you buy."""
     outcome = tax(
         [fact(commodity="sales tax", unit="percentage_points", magnitude=1.0, direction="up")],
-        exposure_for(Topic.TAX_FBR, monthly_revenue_pkr=Decimal("10000000")),
+        exposure_for(Topic.TAX_FBR, monthly_revenue=Decimal("10000000")),
         coefficients_for(Topic.TAX_FBR),
     )
     assert outcome.money.low == pytest.approx(0.01 * 0.20 * 10_000_000)
@@ -573,7 +573,7 @@ def test_a_tax_change_still_gives_a_share_of_cost_without_a_revenue_figure() -> 
         [fact(commodity="sales tax", unit="percentage_points", magnitude=1.0, direction="up")],
         exposure_for(
             Topic.TAX_FBR,
-            monthly_revenue_pkr=None,
+            monthly_revenue=None,
             revenue_range=RevenueRange.UNDISCLOSED,
         ),
         coefficients_for(Topic.TAX_FBR),
@@ -719,7 +719,7 @@ def test_an_estimate_always_carries_its_assumptions(topic: Topic) -> None:
     }
     outcome = FORMULAS[topic](
         [answers[topic]],
-        exposure_for(topic, borrowings_pkr=Decimal("12000000")),
+        exposure_for(topic, borrowings=Decimal("12000000")),
         coefficients_for(topic, "construction"),
     )
     assert outcome.estimated, outcome.unestimable_reason
@@ -751,7 +751,7 @@ def test_only_the_profile_fields_that_change_an_answer_are_snapshotted() -> None
     whenever they fixed a typo in it."""
     snapshot = profile_snapshot(make_profile())
     assert "pct_fuel_transport" in snapshot
-    assert "borrowings_pkr" in snapshot
+    assert "borrowings" in snapshot
     assert "company_name" not in snapshot
 
 
@@ -763,7 +763,7 @@ def test_an_outcome_becomes_a_row_without_touching_a_database() -> None:
     )
     row = as_row(outcome, Topic.FUEL)
     assert row.formula_version == FORMULA_VERSION
-    assert float(row.impact_low_pkr) == pytest.approx(outcome.money.low)
+    assert float(row.impact_low_amount) == pytest.approx(outcome.money.low)
     # Stored as a fraction, not as 0-100.
     assert float(row.impact_low_pct) < 1
 
@@ -858,7 +858,7 @@ def test_the_card_shows_a_share_of_cost_when_rupees_are_impossible() -> None:
     outcome = tax(
         [fact(commodity="sales tax", unit="percentage_points", magnitude=1.0, direction="up")],
         exposure_for(
-            Topic.TAX_FBR, monthly_revenue_pkr=None, revenue_range=RevenueRange.UNDISCLOSED
+            Topic.TAX_FBR, monthly_revenue=None, revenue_range=RevenueRange.UNDISCLOSED
         ),
         coefficients_for(Topic.TAX_FBR),
     )
@@ -903,11 +903,11 @@ def test_owing_the_bank_nothing_is_a_different_answer_from_not_saying() -> None:
     dials_rate = coefficients_for(Topic.INTEREST_RATE_SBP)
 
     silent = interest_rate(
-        [held], exposure_for(Topic.INTEREST_RATE_SBP, borrowings_pkr=None), dials_rate
+        [held], exposure_for(Topic.INTEREST_RATE_SBP, borrowings=None), dials_rate
     )
     debt_free = interest_rate(
         [held],
-        exposure_for(Topic.INTEREST_RATE_SBP, borrowings_pkr=Decimal("0")),
+        exposure_for(Topic.INTEREST_RATE_SBP, borrowings=Decimal("0")),
         dials_rate,
     )
 

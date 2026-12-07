@@ -22,6 +22,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from app import countries
 from app.logging import configure_logging, get_logger
 
 log = get_logger("cli")
@@ -774,11 +775,16 @@ def cmd_estimate(args: argparse.Namespace) -> int:
             if not estimate.estimated:
                 print(f"  no estimate: {estimate.unestimable_reason}")
             else:
-                if estimate.impact_low_pkr is not None:
-                    print(
-                        f"  Rs {float(estimate.impact_low_pkr):,.0f} to "
-                        f"Rs {float(estimate.impact_high_pkr):,.0f} a month"
-                    )
+                if estimate.impact_low_amount is not None:
+                    # The symbol comes from the currency the estimate was
+                    # stored with, not from a literal. "Rs" was correct for
+                    # every row in the database, and would have stayed
+                    # correct right up until it silently was not.
+                    market = countries.country_for_currency(estimate.currency)
+                    code = market.code if market else None
+                    low = countries.format_money(float(estimate.impact_low_amount), code)
+                    high = countries.format_money(float(estimate.impact_high_amount), code)
+                    print(f"  {low} to {high} a month")
                 if estimate.impact_low_pct is not None:
                     print(
                         f"  {float(estimate.impact_low_pct) * 100:.2f}% to "

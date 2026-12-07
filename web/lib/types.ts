@@ -20,6 +20,15 @@ export interface Business {
   industry: string | null;
   industryLabel: string | null;
   businessType: string | null;
+  /**
+   * The market this business is in. ISO 3166-1 alpha-2 and ISO 4217, with
+   * the display name and symbol alongside so formatting money needs no
+   * second request and no country table in the browser.
+   */
+  country: string;
+  countryName: string | null;
+  currency: string;
+  currencySymbol: string | null;
   primaryCity: string | null;
   description: string | null;
   /** What this business is exposed to. Decides which charts it may see. */
@@ -66,8 +75,15 @@ export interface Impact {
   /** Fractions of monthly cost. 0.0123 is 1.23%. */
   pctLow: number | null;
   pctHigh: number | null;
-  pkrLow: number | null;
-  pkrHigh: number | null;
+  /**
+   * The same estimate in money, denominated in `currency` — never assume
+   * rupees. The currency is the one the estimate was stored with, which may
+   * differ from the business's current one if they have since changed it.
+   */
+  amountLow: number | null;
+  amountHigh: number | null;
+  /** ISO 4217. Always present, so a figure is never shown bare. */
+  currency: string;
   confidence: string | null;
   timeHorizon: string | null;
   effectChannel: string | null;
@@ -131,8 +147,10 @@ export interface OverviewStats {
   /** Summed across distinct changes, not articles. */
   exposurePctLow: number;
   exposurePctHigh: number;
-  exposurePkrLow: number;
-  exposurePkrHigh: number;
+  exposureAmountLow: number;
+  exposureAmountHigh: number;
+  /** ISO 4217, the business's own. What the two amounts above are counted in. */
+  currency: string;
   canPrice: boolean;
 }
 

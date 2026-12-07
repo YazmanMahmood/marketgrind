@@ -184,7 +184,7 @@ def test_estimates_are_presented_as_the_applications_arithmetic(user: User) -> N
         make_article(1),
         ImpactEstimate(
             user_id=7, article_id=1, topic=Topic.FUEL, estimated=True,
-            impact_low_pkr=6200, impact_high_pkr=9600, confidence=Confidence.MEDIUM,
+            impact_low_amount=6200, impact_high_amount=9600, confidence=Confidence.MEDIUM,
         ),
     )]
     prompt = context.as_prompt()
@@ -282,7 +282,7 @@ def test_a_saving_is_described_to_the_model_smallest_first(user: User) -> None:
         make_article(1),
         ImpactEstimate(
             user_id=7, article_id=1, topic=Topic.FUEL, estimated=True,
-            impact_low_pkr=-3802, impact_high_pkr=-2444, confidence=Confidence.LOW,
+            impact_low_amount=-3802, impact_high_amount=-2444, confidence=Confidence.LOW,
         ),
     )]
     prompt = context.as_prompt()

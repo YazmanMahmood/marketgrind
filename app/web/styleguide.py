@@ -123,7 +123,7 @@ def _sample_profile() -> BusinessProfile:
         industry="construction",
         size=BusinessSize.SMALL,
         revenue_range=RevenueRange.R5M_25M,
-        monthly_revenue_pkr=Decimal("12000000"),
+        monthly_revenue=Decimal("12000000"),
         pct_raw_materials=Decimal("45"),
         pct_fuel_transport=Decimal("18"),
         pct_energy=Decimal("8"),

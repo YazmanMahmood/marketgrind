@@ -888,8 +888,8 @@ async def save_cost_profile(
     )
     profile.pct_usd_exposure = _percent(form.get("pct_usd_exposure"), profile.pct_usd_exposure)
 
-    profile.monthly_revenue_pkr = _money(form.get("monthly_revenue_pkr"))
-    profile.borrowings_pkr = _money(form.get("borrowings_pkr"))
+    profile.monthly_revenue = _money(form.get("monthly_revenue"))
+    profile.borrowings = _money(form.get("borrowings"))
     profile.has_foreign_debt = form.get("has_foreign_debt") == "on"
 
     if profile.id is None:

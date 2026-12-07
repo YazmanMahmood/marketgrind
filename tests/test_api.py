@@ -141,18 +141,46 @@ def test_the_wire_format_is_camel_case() -> None:
 
 
 def test_impact_is_returned_as_a_percentage_and_a_range() -> None:
-    """The brief asks for percentage-based estimates rather than rupee ones.
-    Both are carried, distinctly named so they cannot be confused, and neither
-    is ever collapsed to a midpoint."""
+    """The brief asks for percentage-based estimates rather than absolute
+    ones. Both are carried, distinctly named so they cannot be confused, and
+    neither is ever collapsed to a midpoint."""
     out = schemas.ImpactOut(
         estimated=True, pct_low=0.0007, pct_high=0.0011,
-        pkr_low=6200, pkr_high=9600, confidence="medium",
+        amount_low=6200, amount_high=9600, currency="PKR", confidence="medium",
     )
     body = out.model_dump(by_alias=True)
 
     assert body["pctLow"] == 0.0007 and body["pctHigh"] == 0.0011
-    assert body["pkrLow"] == 6200 and body["pkrHigh"] == 9600
+    assert body["amountLow"] == 6200 and body["amountHigh"] == 9600
     assert "midpoint" not in body and "value" not in body
+
+
+def test_a_money_figure_never_travels_without_its_currency() -> None:
+    """An amount with no currency is not an answer, so the field is not
+    optional and every shape carrying money defaults it rather than
+    omitting it."""
+    impact = schemas.ImpactOut(estimated=True, amount_low=6200, amount_high=9600)
+    stats = schemas.OverviewStatsOut(exposure_amount_low=100, exposure_amount_high=200)
+
+    assert impact.model_dump(by_alias=True)["currency"] == "PKR"
+    assert stats.model_dump(by_alias=True)["currency"] == "PKR"
+
+
+def test_no_field_on_the_wire_names_a_currency() -> None:
+    """The contract carried `pkrLow` until a second market made it a
+    liability. Reintroducing that shape has to fail here rather than in a
+    browser on launch day."""
+    shapes = [
+        schemas.ImpactOut(estimated=True),
+        schemas.OverviewStatsOut(),
+        schemas.BusinessOut(),
+    ]
+    for shape in shapes:
+        for name in shape.model_dump(by_alias=True):
+            assert "pkr" not in name.lower(), (
+                f"{type(shape).__name__}.{name} names a currency in the field "
+                "name; use a neutral name plus the `currency` field."
+            )
 
 
 def test_a_saving_is_identifiable_from_the_percentages_alone() -> None:

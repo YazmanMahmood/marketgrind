@@ -307,7 +307,7 @@ def test_the_dashboard_leads_with_what_changed(user: User, source: Source) -> No
     it is about them, and what it may cost, without scrolling into prose."""
     estimate = ImpactEstimate(
         user_id=7, article_id=42, topic=Topic.FUEL, estimated=True,
-        impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal("9600"),
+        impact_low_amount=Decimal("6200"), impact_high_amount=Decimal("9600"),
         impact_low_pct=Decimal("0.0007"), impact_high_pct=Decimal("0.0011"),
     )
     overview = make_overview(
@@ -844,7 +844,7 @@ def test_one_change_reported_by_three_outlets_is_counted_once(user: User) -> Non
         )
         estimate = ImpactEstimate(
             user_id=7, article_id=article_id, topic=Topic.FUEL, estimated=True,
-            impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal(amount),
+            impact_low_amount=Decimal("6200"), impact_high_amount=Decimal(amount),
         )
         return Item(article=article, match=make_item(article).match, estimate=estimate)
 
@@ -868,7 +868,7 @@ def test_two_genuinely_different_changes_are_both_counted(user: User) -> None:
         )
         estimate = ImpactEstimate(
             user_id=7, article_id=article_id, topic=topic, estimated=True,
-            impact_low_pkr=Decimal("1000"), impact_high_pkr=Decimal(amount),
+            impact_low_amount=Decimal("1000"), impact_high_amount=Decimal(amount),
         )
         return Item(article=article, match=make_item(article).match, estimate=estimate)
 
@@ -896,7 +896,7 @@ def test_an_article_with_no_story_still_deduplicates_on_its_figure(user: User) -
         )
         estimate = ImpactEstimate(
             user_id=7, article_id=article_id, topic=Topic.FUEL, estimated=True,
-            impact_low_pkr=Decimal("6200"), impact_high_pkr=Decimal("9600"),
+            impact_low_amount=Decimal("6200"), impact_high_amount=Decimal("9600"),
         )
         return Item(article=article, match=make_item(article).match, estimate=estimate)
 

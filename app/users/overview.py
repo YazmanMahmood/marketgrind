@@ -144,8 +144,8 @@ class Item:
         estimate = self.estimate
         if estimate is None or not estimate.estimated:
             return False
-        low = estimate.impact_low_pkr
-        high = estimate.impact_high_pkr
+        low = estimate.impact_low_amount
+        high = estimate.impact_high_amount
         if low is None or high is None:
             return False
         return float(low) + float(high) < 0
@@ -154,9 +154,9 @@ class Item:
     def money(self) -> float | None:
         """The midpoint, for ranking only. Never shown: the card shows a range."""
         estimate = self.estimate
-        if estimate is None or estimate.impact_low_pkr is None:
+        if estimate is None or estimate.impact_low_amount is None:
             return None
-        return (float(estimate.impact_low_pkr) + float(estimate.impact_high_pkr)) / 2
+        return (float(estimate.impact_low_amount) + float(estimate.impact_high_amount)) / 2
 
     @property
     def urgent(self) -> bool:
@@ -423,7 +423,7 @@ def build(db: Session, user: User) -> Overview:
     overview.priced_count = len(distinct)
     for item in distinct:
         estimate = item.estimate
-        low, high = float(estimate.impact_low_pkr), float(estimate.impact_high_pkr)
+        low, high = float(estimate.impact_low_amount), float(estimate.impact_high_amount)
         # Exposure is the cost side only. Netting a diesel saving against a
         # cement rise would hide both, and they are not the same decision.
         if low + high > 0:

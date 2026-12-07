@@ -27,6 +27,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.countries import DEFAULT_COUNTRY, DEFAULT_CURRENCY
 from app.models.base import Base, TimestampMixin, vocab
 from app.models.enums import (
     BusinessSize,
@@ -125,9 +126,39 @@ class BusinessProfile(TimestampMixin, Base):
     revenue_range: Mapped[RevenueRange] = mapped_column(
         vocab(RevenueRange, "revenue_range"), nullable=False, default=RevenueRange.UNDISCLOSED
     )
+
+    # -- which market this business is in -----------------------------------
+    # ISO 3166-1 alpha-2 and ISO 4217. Pakistan and the rupee for everyone
+    # today -- it is the only launched market -- but stored per business
+    # rather than assumed, so a Gulf market needs sources and a form option
+    # rather than a migration. `app/countries.py` is the table.
+    #
+    # Indexed because "every business in this country" is the question a
+    # second market makes routine: which sources to collect for, which
+    # digests to send, which figures to total.
+    country: Mapped[str] = mapped_column(
+        String(2),
+        nullable=False,
+        default=DEFAULT_COUNTRY,
+        server_default=DEFAULT_COUNTRY,
+        index=True,
+    )
+    # Denormalised from the country on purpose. A business can keep its books
+    # in a currency its country does not issue -- a Karachi exporter pricing
+    # in dollars -- and when that day comes this column already holds the
+    # answer instead of the country table being quietly wrong.
+    currency: Mapped[str] = mapped_column(
+        String(3),
+        nullable=False,
+        default=DEFAULT_CURRENCY,
+        server_default=DEFAULT_CURRENCY,
+    )
+
     # Optional, and more precise than the range when the user will give it.
     # The estimator prefers this and falls back to the midpoint of the range.
-    monthly_revenue_pkr: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    # Denominated in this business's own `currency`, which is why the column
+    # no longer names one.
+    monthly_revenue: Mapped[float | None] = mapped_column(Numeric(18, 2))
 
     # -- cost mix, as percentages of total monthly cost --------------------
     pct_raw_materials: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
@@ -143,13 +174,14 @@ class BusinessProfile(TimestampMixin, Base):
     pct_usd_exposure: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False, default=0)
     has_foreign_debt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    # Outstanding borrowings, in rupees. Null means "not told us", which is a
-    # different thing from zero and is treated differently: zero means an SBP
-    # decision costs this business nothing, and null means we decline to say.
-    # Nothing else in the schema can stand in for it -- a cost mix says what a
-    # business spends, not what it owes -- so without this the interest-rate
-    # formula has no honest answer at all.
-    borrowings_pkr: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    # Outstanding borrowings, in this business's own currency. Null means
+    # "not told us", which is a different thing from zero and is treated
+    # differently: zero means a policy-rate decision costs this business
+    # nothing, and null means we decline to say. Nothing else in the schema
+    # can stand in for it -- a cost mix says what a business spends, not what
+    # it owes -- so without this the interest-rate formula has no honest
+    # answer at all.
+    borrowings: Mapped[float | None] = mapped_column(Numeric(18, 2))
 
     main_products: Mapped[str | None] = mapped_column(Text)
     main_materials: Mapped[str | None] = mapped_column(Text)
@@ -203,6 +235,19 @@ class BusinessProfile(TimestampMixin, Base):
             "pct_usd_exposure",
         )
     )
+
+    @property
+    def currency_symbol(self) -> str:
+        """What a money figure for this business is written with.
+
+        A property rather than a column: it is derived, and storing it would
+        make it possible for the symbol and the currency to disagree. The
+        settings form reads it so its labels stop saying "(Rs)" to everyone.
+        """
+        from app.countries import by_code, country_for_currency
+
+        market = country_for_currency(self.currency) or by_code(self.country)
+        return market.currency_symbol
 
     @property
     def cost_mix_total(self) -> float:

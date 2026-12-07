@@ -116,8 +116,8 @@ class Context:
         if self.estimates:
             lines = []
             for article, estimate in self.estimates:
-                if estimate.estimated and estimate.impact_low_pkr is not None:
-                    low, high = float(estimate.impact_low_pkr), float(estimate.impact_high_pkr)
+                if estimate.estimated and estimate.impact_low_amount is not None:
+                    low, high = float(estimate.impact_low_amount), float(estimate.impact_high_amount)
                     direction = "costs" if low + high > 0 else "saves"
                     smaller, larger = money_range(low, high)
                     lines.append(
@@ -201,7 +201,7 @@ def retrieve(db: Session, user: User) -> Context:
                 ImpactEstimate.user_id == user.id,
                 ImpactEstimate.created_at >= since,
             )
-            .order_by(ImpactEstimate.impact_high_pkr.desc().nullslast())
+            .order_by(ImpactEstimate.impact_high_amount.desc().nullslast())
             .limit(MAX_ESTIMATES)
         ).all()
     )

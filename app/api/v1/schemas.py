@@ -7,10 +7,17 @@ quietly changes type is a bug that surfaces in the browser rather than here.
 Three conventions run through all of them.
 
 **Impact is a percentage.** The brief asks for percentage-based estimates
-rather than rupee ones, and the estimator already stores both. `pct_low` and
-`pct_high` are fractions of monthly cost -- 0.0123 is 1.23% -- and the rupee
-figures are carried alongside as `pkr_low` / `pkr_high` for the places that
-still want them, clearly named so the two cannot be confused.
+rather than absolute ones, and the estimator already stores both. `pct_low`
+and `pct_high` are fractions of monthly cost -- 0.0123 is 1.23% -- and the
+money figures are carried alongside as `amount_low` / `amount_high`, clearly
+named so the two cannot be confused.
+
+**A money figure never travels without its currency.** `amount_low` and
+`amount_high` mean nothing on their own, so every shape carrying them
+carries a `currency` beside them. These fields were `pkr_low` and `pkr_high`
+until the market a business is in became a value rather than an assumption:
+naming a currency in the field name meant the contract itself would have had
+to break on the day a second market opened.
 
 **A range is two numbers, never one.** No endpoint returns a midpoint. The
 width is the honest uncertainty and collapsing it would be a claim this
@@ -26,6 +33,8 @@ from __future__ import annotations
 import datetime as dt
 
 from pydantic import BaseModel, Field
+
+from app.countries import DEFAULT_COUNTRY, DEFAULT_CURRENCY
 
 
 class Camel(BaseModel):
@@ -52,6 +61,14 @@ class BusinessOut(Camel):
     industry: str | None = None
     industry_label: str | None = None
     business_type: str | None = None
+    #: ISO 3166-1 alpha-2 and ISO 4217. Here so the client can format money
+    #: and dates for the right market without a second request, and so a
+    #: business in a market we have not launched can be told so rather than
+    #: shown an empty feed with no explanation.
+    country: str = DEFAULT_COUNTRY
+    country_name: str | None = None
+    currency: str = DEFAULT_CURRENCY
+    currency_symbol: str | None = None
     primary_city: str | None = None
     description: str | None = None
     #: What this business is exposed to, from the industry table plus their
@@ -115,8 +132,11 @@ class ImpactOut(Camel):
     unestimable_reason: str | None = None
     pct_low: float | None = None
     pct_high: float | None = None
-    pkr_low: float | None = None
-    pkr_high: float | None = None
+    amount_low: float | None = None
+    amount_high: float | None = None
+    #: ISO 4217, as the estimate was stored. Always present, so a client
+    #: never has to guess what `amount_low` is counted in.
+    currency: str = DEFAULT_CURRENCY
     confidence: str | None = None
     time_horizon: str | None = None
     effect_channel: str | None = None
@@ -197,8 +217,11 @@ class OverviewStatsOut(Camel):
     #: reporting one price revision are counted once.
     exposure_pct_low: float = 0.0
     exposure_pct_high: float = 0.0
-    exposure_pkr_low: float = 0.0
-    exposure_pkr_high: float = 0.0
+    exposure_amount_low: float = 0.0
+    exposure_amount_high: float = 0.0
+    #: ISO 4217, the business's own currency. What the two figures above are
+    #: counted in.
+    currency: str = DEFAULT_CURRENCY
     can_price: bool = True
 
 
@@ -339,6 +362,12 @@ class OnboardingIn(Camel):
     industry: str = Field(min_length=1, max_length=80)
     sub_industry: str | None = Field(default=None, max_length=120)
     business_type: str | None = None
+    #: ISO 3166-1 alpha-2. Optional and defaulted to Pakistan, because it is
+    #: the only launched market and the form does not yet ask. An
+    #: unrecognised or unlaunched code is rejected by the route rather than
+    #: silently accepted -- a business told it is signed up for a market we
+    #: cannot collect for would get an empty feed and no explanation.
+    country: str | None = Field(default=None, min_length=2, max_length=2)
     primary_city: str | None = Field(default=None, max_length=120)
     operating_regions: str | None = Field(default=None, max_length=500)
     size: str | None = None

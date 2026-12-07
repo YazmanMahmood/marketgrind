@@ -26,6 +26,7 @@ import datetime as dt
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.countries import DEFAULT_CURRENCY
 from app.impact import coefficients as dials
 from app.impact.formulas import FORMULAS, FactView, Outcome
 from app.impact.profile import exposure_of
@@ -80,7 +81,12 @@ def profile_snapshot(profile: BusinessProfile | None) -> dict:
         "industry": profile.industry,
         "size": profile.size.value if profile.size else None,
         "revenue_range": profile.revenue_range.value if profile.revenue_range else None,
-        "monthly_revenue_pkr": number(profile.monthly_revenue_pkr),
+        # The unit every money figure below is counted in. In the snapshot
+        # because it changes what an answer means: the same 6,200 is a
+        # different claim in rupees and in riyals, so a business that
+        # corrects its currency must get its estimates worked out again.
+        "currency": profile.currency or DEFAULT_CURRENCY,
+        "monthly_revenue": number(profile.monthly_revenue),
         "pct_raw_materials": number(profile.pct_raw_materials),
         "pct_fuel_transport": number(profile.pct_fuel_transport),
         "pct_energy": number(profile.pct_energy),
@@ -88,7 +94,7 @@ def profile_snapshot(profile: BusinessProfile | None) -> dict:
         "pct_other": number(profile.pct_other),
         "pct_imported_materials": number(profile.pct_imported_materials),
         "pct_usd_exposure": number(profile.pct_usd_exposure),
-        "borrowings_pkr": number(profile.borrowings_pkr),
+        "borrowings": number(profile.borrowings),
         "has_foreign_debt": bool(profile.has_foreign_debt),
         "main_materials": profile.main_materials,
     }
@@ -192,8 +198,8 @@ def as_row(
         outcome.unestimable_reason[:200] if outcome.unestimable_reason else None
     )
 
-    row.impact_low_pkr = outcome.money.low if outcome.money else None
-    row.impact_high_pkr = outcome.money.high if outcome.money else None
+    row.impact_low_amount = outcome.money.low if outcome.money else None
+    row.impact_high_amount = outcome.money.high if outcome.money else None
     # Stored as a fraction, not as 0-100: 0.0123 is 1.23% of monthly cost.
     row.impact_low_pct = outcome.pct_of_cost.low if outcome.pct_of_cost else None
     row.impact_high_pct = outcome.pct_of_cost.high if outcome.pct_of_cost else None
@@ -221,6 +227,10 @@ def _apply(
     topic = article.effective_topic or Topic.OTHER
     as_row(outcome, topic, row)
     row.profile_snapshot = snapshot
+    # Taken from the snapshot rather than the live profile, so the figure and
+    # the currency it is counted in can never disagree: both come from the
+    # same reading of the profile.
+    row.currency = snapshot.get("currency") or DEFAULT_CURRENCY
     # Every dial in force for this topic, read back from the loader rather
     # than passed along by the formula. Recording the whole set rather than
     # only the ones asked for costs one more query and means a formula cannot
@@ -304,7 +314,7 @@ def recent_for(db: Session, user_id: int, since: dt.datetime, limit: int = 3) ->
             .where(
                 ImpactEstimate.user_id == user_id,
                 ImpactEstimate.estimated.is_(True),
-                ImpactEstimate.impact_low_pkr.is_not(None),
+                ImpactEstimate.impact_low_amount.is_not(None),
                 Match.matched_at >= since,
             )
             .order_by(desc(Match.matched_at))

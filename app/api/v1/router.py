@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import countries
 from app.api.v1 import schemas, serialise
 from app.db import get_db
 from app.models.user import User
@@ -80,7 +81,8 @@ def me(request: Request, user: User = Depends(require_api_user)):
 def overview(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
     from app.users import overview as overview_module
 
-    return serialise.overview(overview_module.build(db, user))
+    currency = user.profile.currency if user.profile else countries.DEFAULT_CURRENCY
+    return serialise.overview(overview_module.build(db, user), currency)
 
 
 # -- the intelligence feed ---------------------------------------------------
@@ -416,6 +418,29 @@ def save_onboarding(
         user.company_name = body.company_name[:200]
     if body.phone:
         user.phone = body.phone[:40]
+
+    # The market, before anything that depends on it. Omitted means Pakistan,
+    # which is what every business signing up today is. A code we do not have,
+    # or one we have but cannot collect sources for, is refused rather than
+    # stored: accepting it would hand somebody a working profile and a feed
+    # that stays permanently empty, with nothing on the page saying why.
+    if body.country is not None:
+        if not countries.is_launched(body.country):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"{body.country!r} is not a market MarketGrind serves yet. "
+                    "Available: "
+                    + ", ".join(c.code for c in countries.launched_countries())
+                ),
+            )
+        profile.country = body.country.strip().upper()
+    elif not profile.country:
+        profile.country = countries.DEFAULT_COUNTRY
+    # Follows the country until a business tells us otherwise. There is no
+    # form field for it yet, so deriving it is the only honest option -- and
+    # the column exists precisely so an exporter can later disagree.
+    profile.currency = countries.currency_for(profile.country)
 
     profile.industry = body.industry[:80]
     profile.description = body.description or None

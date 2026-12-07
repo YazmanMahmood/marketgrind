@@ -128,7 +128,7 @@ def revenue_of(profile: BusinessProfile) -> tuple[float | None, bool, str]:
     exact figure nor a band -- which is a perfectly reasonable thing for them
     to decline, and which the card then says plainly.
     """
-    exact = _as_float(profile.monthly_revenue_pkr, 0.0)
+    exact = _as_float(profile.monthly_revenue, 0.0)
     if exact > 0:
         return exact, True, "the monthly revenue figure you gave us"
 
@@ -193,7 +193,7 @@ def exposure_of(profile: BusinessProfile | None, coefficients: Coefficients) -> 
         # have not asked you what you owe" produces a refusal, and "you owe
         # nothing" produces an estimate of exactly nothing.
         borrowings=(
-            None if profile.borrowings_pkr is None else _as_float(profile.borrowings_pkr)
+            None if profile.borrowings is None else _as_float(profile.borrowings)
         ),
         has_foreign_debt=bool(profile.has_foreign_debt),
         materials_text=(profile.main_materials or "").lower(),

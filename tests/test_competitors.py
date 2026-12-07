@@ -155,8 +155,8 @@ def test_the_profile_sent_for_discovery_leaves_the_money_out(user: User) -> None
     so the figure is not sent."""
     from decimal import Decimal
 
-    user.profile.monthly_revenue_pkr = Decimal("12000000")
-    user.profile.borrowings_pkr = Decimal("9000000")
+    user.profile.monthly_revenue = Decimal("12000000")
+    user.profile.borrowings = Decimal("9000000")
     brief = discovery._profile_brief(user)
 
     assert "construction" in brief.lower()

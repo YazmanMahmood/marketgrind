@@ -222,14 +222,19 @@
                  hint='Leave this blank if you are not sure — we will work it out from the line above.') }}
       </div>
 
+      {# The currency comes off the profile rather than being written in.
+         Every business is Pakistani today and every symbol is "Rs"; a label
+         that says so in markup is the kind of thing nobody finds until a
+         Riyadh business is looking at it. #}
+      {% set money = profile.currency_symbol if profile else 'Rs' %}
       <div class="grid grid--2">
-        {{ field('monthly_revenue_pkr', 'Monthly revenue, if you will tell us (Rs)',
+        {{ field('monthly_revenue', 'Monthly revenue, if you will tell us (' ~ money ~ ')',
                  type='text', inputmode='numeric',
-                 value=(profile.monthly_revenue_pkr | int) if profile and profile.monthly_revenue_pkr else '',
+                 value=(profile.monthly_revenue | int) if profile and profile.monthly_revenue else '',
                  hint='An exact figure gives a tighter estimate than the band above.') }}
-        {{ field('borrowings_pkr', 'What you owe the bank (Rs)',
+        {{ field('borrowings', 'What you owe the bank (' ~ money ~ ')',
                  type='text', inputmode='numeric',
-                 value=(profile.borrowings_pkr | int) if profile and profile.borrowings_pkr else '',
+                 value=(profile.borrowings | int) if profile and profile.borrowings else '',
                  hint='The only way we can price an SBP rate decision for you. Leave it blank and we will say we cannot.') }}
       </div>
 

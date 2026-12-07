@@ -30,6 +30,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.countries import DEFAULT_CURRENCY
 from app.models.base import Base, TimestampMixin, vocab
 from app.models.enums import Confidence, Topic
 
@@ -57,10 +58,25 @@ class ImpactEstimate(TimestampMixin, Base):
     # -- the answer ---------------------------------------------------------
     # A range, never a single figure: the inputs are ranges themselves.
     # Positive numbers mean additional cost; negative means a saving.
-    impact_low_pkr: Mapped[float | None] = mapped_column(Numeric(18, 2))
-    impact_high_pkr: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    #
+    # Denominated in `currency` below, not in rupees by assumption. The
+    # amount and the unit it is counted in are stored together because an
+    # estimate is an audit record: months from now somebody asks what a
+    # figure meant, and "6,200" without its currency is not an answer.
+    impact_low_amount: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    impact_high_amount: Mapped[float | None] = mapped_column(Numeric(18, 2))
+    # ISO 4217, copied from the business profile at the moment the estimate
+    # was made. Copied rather than joined, for the same reason the profile
+    # snapshot beside it is stored: a business that later changes currency
+    # must not retroactively change what an old estimate said.
+    currency: Mapped[str] = mapped_column(
+        String(3),
+        nullable=False,
+        default=DEFAULT_CURRENCY,
+        server_default=DEFAULT_CURRENCY,
+    )
     # The same thing as a share of monthly cost, which is often more meaningful
-    # to a small business than an absolute rupee figure.
+    # to a small business than an absolute money figure.
     impact_low_pct: Mapped[float | None] = mapped_column(Numeric(8, 4))
     impact_high_pct: Mapped[float | None] = mapped_column(Numeric(8, 4))
     confidence: Mapped[Confidence | None] = mapped_column(vocab(Confidence, "impact_confidence"))

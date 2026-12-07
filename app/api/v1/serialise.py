@@ -10,6 +10,7 @@ article reached a reader -- was already made by the code in `app/users/`,
 from __future__ import annotations
 
 from app.api.v1 import schemas
+from app.countries import DEFAULT_CURRENCY, by_code
 from app.business.industries import dependencies_for, industry_by_slug, label_for
 from app.models.content import Article
 from app.models.impact import ImpactEstimate
@@ -26,10 +27,19 @@ def business(user: User) -> schemas.BusinessOut | None:
         return None
 
     dependencies = dependencies_for(profile)
+    # The country's own record, so the client gets a display name and a
+    # symbol without shipping the table to the browser. `by_code` falls back
+    # to the default rather than raising: an unrecognised code should show
+    # rupees, not break the page.
+    country = by_code(profile.country)
     return schemas.BusinessOut(
         industry=profile.industry,
         industry_label=label_for(profile.industry),
         business_type=profile.business_type.value if profile.business_type else None,
+        country=country.code,
+        country_name=country.name,
+        currency=profile.currency or country.currency,
+        currency_symbol=country.currency_symbol,
         primary_city=profile.primary_city,
         description=profile.description,
         commodities=sorted(dependencies.commodities)[:30],
@@ -77,10 +87,14 @@ def fact(row) -> schemas.FactOut:
 def impact(estimate: ImpactEstimate | None) -> schemas.ImpactOut | None:
     """An estimate as the API returns it: percentages first.
 
-    The brief asks for percentage-based figures rather than rupee ones. Both
-    are returned, distinctly named, because the estimator computes both and
-    discarding one here would mean recomputing it elsewhere. The client leads
-    with the percentage.
+    The brief asks for percentage-based figures rather than absolute ones.
+    Both are returned, distinctly named, because the estimator computes both
+    and discarding one here would mean recomputing it elsewhere. The client
+    leads with the percentage.
+
+    The currency comes off the stored row rather than off the profile as it
+    stands now, so a figure worked out last month is still reported in the
+    currency it was worked out in.
     """
     if estimate is None:
         return None
@@ -89,8 +103,9 @@ def impact(estimate: ImpactEstimate | None) -> schemas.ImpactOut | None:
         unestimable_reason=estimate.unestimable_reason,
         pct_low=_float(estimate.impact_low_pct),
         pct_high=_float(estimate.impact_high_pct),
-        pkr_low=_float(estimate.impact_low_pkr),
-        pkr_high=_float(estimate.impact_high_pkr),
+        amount_low=_float(estimate.impact_low_amount),
+        amount_high=_float(estimate.impact_high_amount),
+        currency=estimate.currency or DEFAULT_CURRENCY,
         confidence=estimate.confidence.value if estimate.confidence else None,
         time_horizon=estimate.time_horizon,
         effect_channel=estimate.effect_channel,
@@ -195,12 +210,16 @@ def competitor(
     )
 
 
-def overview(data) -> schemas.OverviewOut:
+def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
     """The overview, already assembled and ranked by `app/users/overview.py`.
 
-    Exposure is converted to a percentage as well as rupees. The percentage is
-    the share of monthly cost and is what the client leads with; it is derived
-    from the same estimates, not recomputed.
+    Exposure is converted to a percentage as well as an amount. The
+    percentage is the share of monthly cost and is what the client leads
+    with; it is derived from the same estimates, not recomputed.
+
+    `currency` is the business's own, passed in rather than read off a user
+    here, because this function is deliberately given assembled data and no
+    session.
     """
     pct_low = pct_high = 0.0
     for item in data.risks:
@@ -219,8 +238,9 @@ def overview(data) -> schemas.OverviewOut:
             priced_count=data.priced_count,
             exposure_pct_low=pct_low,
             exposure_pct_high=pct_high,
-            exposure_pkr_low=data.exposure_low,
-            exposure_pkr_high=data.exposure_high,
+            exposure_amount_low=data.exposure_low,
+            exposure_amount_high=data.exposure_high,
+            currency=currency,
             can_price=data.can_price,
         ),
         risks=[event(i.article, i.match, i.estimate) for i in data.risks],

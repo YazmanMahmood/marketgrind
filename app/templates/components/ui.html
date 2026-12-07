@@ -180,8 +180,8 @@
       </p>
     {% endif %}
   {% else %}
-    {% set low = estimate.impact_low_pkr %}
-    {% set high = estimate.impact_high_pkr %}
+    {% set low = estimate.impact_low_amount %}
+    {% set high = estimate.impact_high_amount %}
     {#- Which way round it reads is decided by whichever figure we actually
         have. An interest-rate estimate for somebody who has not told us their
         turnover has rupees and no share of cost; the exchange-rate one for the
@@ -271,8 +271,8 @@
   <a class="row row--between" href="/alerts/{{ article.id }}"
      style="gap: var(--s-3); padding: var(--s-2) 0; text-decoration: none;">
     <span class="small truncate">{{ article.display_title | shorten(70) }}</span>
-    {% set ends = [estimate.impact_low_pkr | abs, estimate.impact_high_pkr | abs] | sort %}
-    <span class="nowrap tabular {{ 'strong' if estimate.impact_low_pkr else '' }}">
+    {% set ends = [estimate.impact_low_amount | abs, estimate.impact_high_amount | abs] | sort %}
+    <span class="nowrap tabular {{ 'strong' if estimate.impact_low_amount else '' }}">
       {{ ends[0] | rupees }} – {{ ends[1] | rupees }}
     </span>
   </a>
@@ -379,8 +379,8 @@
 
     <div class="event__foot">
       <span class="event__why">{{ explain_match(item.match) | capitalize }}</span>
-      {% if estimate and estimate.estimated and estimate.impact_low_pkr is not none %}
-        {% set ends = [estimate.impact_low_pkr | abs, estimate.impact_high_pkr | abs] | sort %}
+      {% if estimate and estimate.estimated and estimate.impact_low_amount is not none %}
+        {% set ends = [estimate.impact_low_amount | abs, estimate.impact_high_amount | abs] | sort %}
         <span class="event__money event__money--{{ 'saving' if item.is_opportunity else 'cost' }}">
           {{ ends[0] | rupees }}–{{ ends[1] | rupees }} a month
         </span>

@@ -99,7 +99,7 @@ def user() -> User:
     person.profile = BusinessProfile(
         id=1, user_id=7, industry="construction", size=BusinessSize.SMALL,
         revenue_range=RevenueRange.R5M_25M,
-        monthly_revenue_pkr=Decimal("12000000"),
+        monthly_revenue=Decimal("12000000"),
         pct_fuel_transport=Decimal("18"), pct_raw_materials=Decimal("45"),
         pct_energy=Decimal("8"), pct_labour=Decimal("22"), pct_other=Decimal("7"),
         pct_imported_materials=Decimal("30"), pct_usd_exposure=Decimal("15"),
