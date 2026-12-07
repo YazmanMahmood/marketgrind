@@ -134,7 +134,15 @@ def upgrade() -> None:
     sa.Column('lead_article_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
-    sa.ForeignKeyConstraint(['lead_article_id'], ['articles.id'], name=op.f('fk_stories_lead_article_id_articles'), ondelete='SET NULL', use_alter=True),
+    # lead_article_id's foreign key is deliberately NOT declared here. It
+    # points at articles, which this migration creates later -- articles
+    # points back at stories -- so it can only be added once both tables
+    # exist. It was written here with use_alter=True, which SQLAlchemy
+    # honours in create_all() and Alembic's op.create_table() silently
+    # discards: the constraint never existed in any database this migration
+    # built. Migration b6c04e9173da creates it with an explicit
+    # op.create_foreign_key, which is the only form that works. The dead line
+    # is removed rather than left to imply a constraint that was never there.
     sa.PrimaryKeyConstraint('id', name=op.f('pk_stories'))
     )
     op.create_index(op.f('ix_stories_created_at'), 'stories', ['created_at'], unique=False)

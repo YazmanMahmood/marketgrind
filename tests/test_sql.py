@@ -213,3 +213,65 @@ def test_the_analysis_queue_compiles_and_waits_for_the_body(db) -> None:
 
     pending_articles(db)
     assert any("body_status" in sql for sql in db.statements), db.statements
+
+
+# -- migrations that read as correct and do nothing --------------------------
+
+
+def test_no_migration_hides_a_constraint_inside_create_table() -> None:
+    """`use_alter` in an `op.create_table` is silently discarded.
+
+    The same shape of bug as the ordering this module was written for: a
+    statement that reads as right and is not. SQLAlchemy honours `use_alter`
+    in `metadata.create_all()`, where it can see the whole schema and emit a
+    separate ALTER once both tables exist. Alembic's `op.create_table()`
+    emits one statement for one table and leaves out a constraint it cannot
+    place inline -- no warning, no error.
+
+    `stories.lead_article_id` was declared that way in the initial schema, so
+    for thirteen revisions the table had no foreign keys at all while the
+    column advertised `ON DELETE SET NULL`. Deleting an article left a
+    dangling pointer rather than a NULL. Comparing the ORM's metadata against
+    a migrated database is what found it; 28 of 29 declared keys were there.
+
+    A constraint that has to be added after both tables exist belongs in its
+    own `op.create_foreign_key()`, which is what b6c04e9173da does.
+    """
+    import pathlib
+    import re
+
+    offenders: list[str] = []
+    for path in sorted(pathlib.Path("alembic/versions").glob("*.py")):
+        # Comments are stripped first. The migration that had this bug now
+        # carries a note explaining it, and a scan for the bare word finds
+        # the explanation and reports the file it is warning about.
+        source = "\n".join(
+            line for line in path.read_text(encoding="utf-8").splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        for block in re.finditer(r"op\.create_table\((.*?)\n    \)", source, re.DOTALL):
+            if re.search(r"\buse_alter\s*=", block.group(1)):
+                offenders.append(path.name)
+
+    assert not offenders, (
+        "these migrations pass use_alter inside op.create_table, where Alembic "
+        f"discards it: {sorted(set(offenders))}. Add the constraint with a "
+        "separate op.create_foreign_key() instead."
+    )
+
+
+def test_the_story_lead_article_key_is_created_by_a_migration() -> None:
+    """The constraint the initial schema described but never built."""
+    import pathlib
+
+    created = any(
+        "fk_stories_lead_article_id_articles" in source and "create_foreign_key" in source
+        for source in (
+            path.read_text(encoding="utf-8")
+            for path in pathlib.Path("alembic/versions").glob("*.py")
+        )
+    )
+    assert created, (
+        "nothing creates fk_stories_lead_article_id_articles with an explicit "
+        "op.create_foreign_key; declaring it inside op.create_table does not work"
+    )
