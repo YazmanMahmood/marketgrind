@@ -15,8 +15,18 @@ import { z } from "zod";
  * what decides whether anything reaches the reader at all.
  */
 
+/**
+ * Must match `INDUSTRIES` in app/business/industries.py, slug for slug and
+ * label for label. The Python table is the authority — it carries the
+ * commodities, topics, article labels and operations questions that make an
+ * industry mean anything — and this list only has to offer the same options
+ * in the same words. A test fails if the two drift apart.
+ */
 export const INDUSTRIES = [
-  { value: "construction", label: "Construction and real estate" },
+  { value: "construction", label: "Construction and building materials" },
+  { value: "real_estate", label: "Property and real estate" },
+  { value: "automotive", label: "Vehicle buying and selling" },
+  { value: "furniture", label: "Furniture and home furnishing" },
   { value: "logistics", label: "Logistics and transportation" },
   { value: "manufacturing", label: "Manufacturing" },
   { value: "food_agriculture", label: "Food and agriculture" },

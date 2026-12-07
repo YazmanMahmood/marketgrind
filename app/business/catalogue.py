@@ -94,8 +94,15 @@ CONSTRUCTION: tuple[Dependency, ...] = (
        ("brick", "block", "concrete block")),
     _d("ready_mix", "Ready-mix concrete", MATERIAL, "PKR per cubic metre",
        ("ready mix", "readymix", "rmc", "concrete")),
-    _d("timber", "Timber", MATERIAL, "PKR per cubic foot", ("wood", "lumber", "shuttering")),
-    _d("glass", "Glass", MATERIAL, "PKR per square foot", ("float glass", "glazing")),
+    # The named woods are here rather than in the furniture list because
+    # `ALL` keeps the first definition of a slug it sees, so a second
+    # `timber` elsewhere would be silently shadowed and its aliases lost. One
+    # definition, shared by everyone who buys the thing. A sheesham price is
+    # a timber price to a builder too.
+    _d("timber", "Timber", MATERIAL, "PKR per cubic foot",
+       ("wood", "lumber", "shuttering", "sheesham", "deodar", "kail", "hardwood")),
+    _d("glass", "Glass", MATERIAL, "PKR per square foot",
+       ("float glass", "glazing", "mirror")),
     _d("aluminium", "Aluminium", MATERIAL, "PKR per kg", ("aluminum", "aluminium section")),
     _d("tiles", "Tiles", MATERIAL, "PKR per square foot", ("tile", "ceramic", "porcelain")),
     _d("paint", "Paints and coatings", MATERIAL, "PKR per litre",
@@ -124,13 +131,19 @@ CONSTRUCTION: tuple[Dependency, ...] = (
 
 
 LOGISTICS: tuple[Dependency, ...] = (
-    _d("tyres", "Tyres", MATERIAL, "PKR each", ("tyre", "tire", "truck tyre")),
-    _d("lubricants", "Lubricants", MATERIAL, "PKR per litre", ("engine oil", "lube")),
+    _d("tyres", "Tyres", MATERIAL, "PKR each",
+       ("tyre", "tire", "tires", "truck tyre")),
+    _d("lubricants", "Lubricants", MATERIAL, "PKR per litre",
+       ("engine oil", "lube", "lubricant", "motor oil")),
     _d("spare_parts", "Spare parts", MATERIAL, "PKR", ("spares", "parts")),
     _d("cng", "CNG and LNG", OPERATIONAL, "PKR per kg", ("lng", "gas")),
     _d("tolls", "Tolls and road charges", OPERATIONAL, "PKR per trip",
        ("toll", "motorway charges")),
-    _d("vehicles", "Vehicles", MATERIAL, "PKR", ("truck", "prime mover", "trailer")),
+    # Shared with the vehicle trade, which buys the same goods to resell
+    # rather than to run. One definition, so a price in either reaches both.
+    _d("vehicles", "Vehicles", MATERIAL, "PKR",
+       ("truck", "prime mover", "trailer", "car", "cars", "motorcycle",
+        "bike", "cbu", "ckd", "used car", "vehicle price", "tractor")),
     _d("insurance", "Insurance", OPERATIONAL, "percent", ("goods in transit",)),
     _d("warehousing", "Warehousing", OPERATIONAL, "PKR per square foot",
        ("warehouse", "storage")),
@@ -255,7 +268,8 @@ TECHNOLOGY: tuple[Dependency, ...] = (
     _d("colocation", "Colocation and data centre", OPERATIONAL, "PKR per month",
        ("data centre", "data center", "rack space")),
     _d("salaries", "Salaries", OPERATIONAL, "PKR per month", ("payroll", "engineer salary")),
-    _d("office_rent", "Office rent", OPERATIONAL, "PKR per month", ("office lease",)),
+    _d("office_rent", "Office rent", OPERATIONAL, "PKR per month",
+       ("office lease", "rental", "lease", "shop rent")),
 )
 
 
@@ -317,8 +331,99 @@ IMPORT_EXPORT: tuple[Dependency, ...] = (
 
 
 #: industry slug -> the dependencies that industry typically carries.
+def _shared(group: tuple[Dependency, ...], *slugs: str) -> tuple[Dependency, ...]:
+    """The same dependency objects another industry already defines.
+
+    Two industries that buy cement buy the *same* cement. Writing a second
+    `_d("cement", ...)` would work by accident -- `ALL` keeps the first
+    definition it sees -- right up until the two disagreed about the unit or
+    an alias, at which point one industry's list and the global matcher
+    would quietly be describing different things. Referencing the object
+    makes that impossible rather than merely unlikely.
+    """
+    found = {item.slug: item for item in group}
+    return tuple(found[slug] for slug in slugs)
+
+
+REAL_ESTATE: tuple[Dependency, ...] = (
+    # Mostly operational, which is the point of splitting this out of
+    # construction. An agency buys almost nothing physical: its costs are
+    # commission, marketing and the cost of money. A developer carries the
+    # build cost too, so the materials are here, but second.
+    _d("land", "Land", MATERIAL, "PKR per marla",
+       ("plot", "plot price", "land price", "kanal", "marla")),
+    *_shared(CONSTRUCTION, "cement", "steel", "bricks", "tiles", "paint"),
+    _d("buyer_financing", "Buyer financing cost", OPERATIONAL, "percent",
+       ("mortgage", "house financing", "home loan", "housing finance"),
+       "What a buyer pays to borrow. In this trade it moves demand rather "
+       "than your own costs, which is why it is listed separately from the "
+       "borrowing rate every business carries."),
+    # The aliases are deliberately narrow. This is a real cost line and
+    # belongs on an estate agent's list, but the match terms feed the fact
+    # matcher, and "capital gains tax" in a headline is a tax story rather
+    # than a price for an input -- `tests/test_dependencies.py` holds that
+    # line for every dependency and it is the right line. Only phrases that
+    # cannot be read as general tax news are listed.
+    _d("property_tax", "Property tax and transfer duty", OPERATIONAL, "percent",
+       ("stamp duty", "fbr valuation", "dc rate", "property valuation")),
+    _d("approvals", "Approvals and NOCs", OPERATIONAL, "PKR",
+       ("noc", "approval", "building plan", "development authority")),
+    _d("listing_fees", "Listing and advertising", OPERATIONAL, "PKR per month",
+       ("listing fee", "portal fee", "property portal")),
+    *_shared(TECHNOLOGY, "office_rent"),
+)
+
+AUTOMOTIVE: tuple[Dependency, ...] = (
+    *_shared(LOGISTICS, "vehicles", "tyres", "lubricants"),
+    _d("auto_parts", "Spare parts", MATERIAL, "PKR",
+       ("spares", "spare parts", "components", "auto parts")),
+    # Not the `batteries` the energy industry lists. That one is grid and
+    # solar storage quoted per kWh; this is a lead-acid starter battery
+    # quoted per unit. Same word, different goods, so a separate slug --
+    # sharing one would have a solar tariff story move a car dealer.
+    _d("auto_battery", "Vehicle batteries", MATERIAL, "PKR per unit",
+       ("lead acid", "car battery", "starter battery")),
+    _d("import_duty", "Import duty on vehicles and parts", OPERATIONAL, "percent",
+       ("customs duty", "regulatory duty", "additional customs duty", "cbu duty"),
+       "Most of this trade is imported outright or assembled from kits, so a "
+       "duty revision reaches the forecourt before it reaches a cost sheet."),
+    _d("buyer_credit", "Buyer financing cost", OPERATIONAL, "percent",
+       ("auto financing", "car loan", "leasing", "car financing"),
+       "What a buyer pays to borrow. In this trade it moves volume."),
+    _d("showroom_rent", "Showroom rent", OPERATIONAL, "PKR per month",
+       ("rental", "lease", "yard rent", "shop rent")),
+    _d("registration", "Registration and token tax", OPERATIONAL, "PKR",
+       ("token tax", "registration fee", "excise duty", "transfer fee")),
+    _d("reconditioning", "Workshop and reconditioning", OPERATIONAL, "PKR per month",
+       ("denting", "painting", "reconditioning", "detailing")),
+)
+
+FURNITURE: tuple[Dependency, ...] = (
+    *_shared(CONSTRUCTION, "timber", "glass", "paint"),
+    _d("board", "Board and sheet", MATERIAL, "PKR per sheet",
+       ("plywood", "mdf", "chipboard", "particle board", "lasani", "veneer")),
+    _d("foam", "Foam and filling", MATERIAL, "PKR per sheet",
+       ("sponge", "cushioning", "polyurethane")),
+    _d("upholstery", "Upholstery fabric", MATERIAL, "PKR per metre",
+       ("fabric", "cloth", "velvet", "furnishing fabric")),
+    _d("leather", "Leather and rexine", MATERIAL, "PKR per square foot",
+       ("rexine", "faux leather", "leatherette")),
+    _d("fittings", "Fittings and hardware", MATERIAL, "PKR",
+       ("hinges", "handles", "channels", "screws", "furniture hardware")),
+    _d("polish", "Polish and lacquer", MATERIAL, "PKR per litre",
+       ("lacquer", "varnish", "thinner", "french polish")),
+    _d("adhesive", "Adhesives", MATERIAL, "PKR per kg", ("glue", "bonding", "fevicol")),
+    *_shared(AUTOMOTIVE, "showroom_rent"),
+    _d("delivery", "Delivery and assembly", OPERATIONAL, "PKR per order",
+       ("installation", "assembly", "courier")),
+)
+
+
 BY_INDUSTRY: dict[str, tuple[Dependency, ...]] = {
     "construction": CONSTRUCTION,
+    "real_estate": REAL_ESTATE,
+    "automotive": AUTOMOTIVE,
+    "furniture": FURNITURE,
     "logistics": LOGISTICS,
     "manufacturing": MANUFACTURING,
     "textile": TEXTILE,

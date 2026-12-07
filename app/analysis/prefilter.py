@@ -152,6 +152,18 @@ SIGNALS_EN: dict[str, tuple[str, ...]] = {
         # what retail and technology actually buy
         "electronics", "appliance*", "fmcg", "hardware", "server*",
         "bandwidth", "freight",
+        # the vehicle trade. "car" and "vehicle" are broad enough to admit a
+        # road-accident story, which the drop words then catch; the
+        # alternative is dropping every price story about the thing the
+        # trade exists to sell.
+        "vehicle*", "car", "cars", "motorcycle*", "motorbike*", "tractor*",
+        "spare part*", "auto part*", "batter*",
+        # property
+        "land", "plot", "tiles", "marla", "kanal",
+        # furniture and furnishing
+        "wood", "plywood", "mdf", "chipboard", "particle board", "veneer",
+        "foam", "leather", "rexine", "upholstery", "polish", "adhesive",
+        "furniture",
         # how a price story is usually written
         "per tola", "per bag", "per kg", "per maund", "per litre", "per liter",
         "wholesale price", "retail price", "spot price", "futures",

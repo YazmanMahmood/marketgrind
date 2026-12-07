@@ -83,6 +83,24 @@ BUSINESSES = {
         main_materials="Electronics, appliances.",
         primary_city="Islamabad",
     ),
+    "real_estate": profile_for(
+        "real_estate",
+        description="We broker plots and apartments and build the occasional block.",
+        main_materials="Land, cement, finishing materials.",
+        primary_city="Lahore",
+    ),
+    "automotive": profile_for(
+        "automotive",
+        description="A used-car showroom and an online listings page.",
+        main_materials="Vehicles, tyres, spare parts.",
+        primary_city="Karachi",
+    ),
+    "furniture": profile_for(
+        "furniture",
+        description="We make sofas and office furniture to order.",
+        main_materials="Timber, plywood, foam, fabric.",
+        primary_city="Gujrat",
+    ),
     # The brief's fifth case: a startup that skipped nearly everything.
     "startup": profile_for(
         "technology", business_type=BusinessType.STARTUP,
@@ -176,6 +194,9 @@ def test_a_haulier_is_shown_diesel_without_having_ticked_anything() -> None:
         ("logistics", "diesel"),
         ("manufacturing", "polymer"),
         ("retail", "electronics"),
+        ("real_estate", "land"),
+        ("automotive", "tyres"),
+        ("furniture", "plywood"),
     ],
 )
 def test_each_trade_is_matched_on_what_it_actually_buys(key: str, commodity: str) -> None:
@@ -192,6 +213,13 @@ def test_each_trade_is_matched_on_what_it_actually_buys(key: str, commodity: str
         ("logistics", "cement"),
         ("retail", "fertiliser"),
         ("manufacturing", "wheat"),
+        # A vehicle dealer is not a builder, an estate agent does not buy
+        # polymer, and a furniture maker does not buy fertiliser. Splitting
+        # these three out of "other" is worth nothing if they then match
+        # everything.
+        ("automotive", "cement"),
+        ("real_estate", "polymer"),
+        ("furniture", "fertiliser"),
     ],
 )
 def test_no_trade_is_matched_on_what_it_does_not_buy(key: str, foreign: str) -> None:
@@ -225,7 +253,7 @@ def test_the_industry_label_matches_when_no_commodity_does() -> None:
     still belongs to a builder."""
     article = make_article("Construction activity slows across Punjab", Topic.OTHER)
     outcome = match("construction", article, labels={"construction"}, topics=set())
-    assert outcome == (MatchReason.INDUSTRY, "Construction and real estate")
+    assert outcome == (MatchReason.INDUSTRY, "Construction and building materials")
 
 
 def test_a_users_own_keyword_is_matched_on_the_headline() -> None:
@@ -260,6 +288,56 @@ def test_every_industry_has_dependencies_and_topics() -> None:
         assert industry.label
         if industry.slug not in ("other", "financial_services"):
             assert industry.commodities, f"{industry.slug} depends on nothing"
+
+
+def test_the_browsers_industry_list_matches_the_tables() -> None:
+    """Two copies of the same list, in two languages.
+
+    `web/lib/onboarding-schema.ts` has to offer the same options the Python
+    table understands. A slug only there is a choice that produces an empty
+    feed; a slug only here is an industry nobody can pick. Neither failure
+    shows up anywhere else, because the browser is perfectly happy to post a
+    slug the backend has never heard of.
+    """
+    import pathlib
+    import re
+
+    source = pathlib.Path("web/lib/onboarding-schema.ts").read_text(encoding="utf-8")
+    block = re.search(r"INDUSTRIES = \[(.*?)\] as const;", source, re.DOTALL)
+    assert block, "could not find the INDUSTRIES list in onboarding-schema.ts"
+
+    in_browser = re.findall(
+        r'\{\s*value:\s*"([^"]+)",\s*label:\s*"([^"]+)"\s*\}', block.group(1)
+    )
+    in_python = [(industry.slug, industry.label) for industry in INDUSTRIES]
+
+    assert in_browser == in_python, (
+        "web/lib/onboarding-schema.ts and app/business/industries.py disagree.\n"
+        f"  browser: {in_browser}\n"
+        f"  python:  {in_python}"
+    )
+
+
+def test_every_new_trade_knows_what_moves_its_costs() -> None:
+    """The three industries split out of 'other'.
+
+    Each was previously served by the fallback, which is fuel and the rupee
+    and nothing else. The point of giving them their own row is that a
+    policy-rate decision reaches a car dealer and an estate agent, where it
+    reaches a builder only indirectly.
+    """
+    for slug in ("real_estate", "automotive", "furniture"):
+        industry = industry_by_slug(slug)
+        assert industry.slug == slug, f"{slug} is falling back to another row"
+        assert industry.commodities, slug
+        assert industry.topics, slug
+        assert industry.article_labels, slug
+        assert industry.questions, slug
+
+    # Both trades sell on credit, so a rate decision moves their volume and
+    # not merely their borrowing.
+    for slug in ("real_estate", "automotive"):
+        assert Topic.INTEREST_RATE_SBP in industry_by_slug(slug).topics, slug
 
 
 def test_an_unknown_industry_falls_back_rather_than_raising() -> None:

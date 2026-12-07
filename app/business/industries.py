@@ -80,7 +80,7 @@ COMMON_QUESTIONS: tuple[tuple[str, str, str], ...] = (
 INDUSTRIES: tuple[Industry, ...] = (
     Industry(
         slug="construction",
-        label="Construction and real estate",
+        label="Construction and building materials",
         commodities=(
             "cement", "steel", "rebar", "sand", "gravel", "bricks", "concrete",
             "bitumen", "asphalt", "paint", "timber", "glass", "copper", "aluminium",
@@ -98,6 +98,94 @@ INDUSTRIES: tuple[Industry, ...] = (
             ("ops_suppliers", "Main suppliers", "Optional. We watch for news about them."),
             ("ops_procurement", "How often you buy",
              "Weekly, monthly, per project — a price rise hurts more the sooner you buy."),
+        ),
+    ),
+    Industry(
+        slug="real_estate",
+        label="Property and real estate",
+        # An agency buys almost nothing physical, and a developer buys what a
+        # builder buys. The short list is the developer's; an agency's real
+        # exposure is in the topics below, not in a commodity.
+        commodities=("land", "cement", "steel", "bricks", "tiles", "paint"),
+        topics=(
+            # The policy rate first, deliberately. In a market where a plot is
+            # bought on financing or held as a store of value, a rate decision
+            # moves demand faster than any input price -- which is the reverse
+            # of the construction business this was folded into until now.
+            Topic.INTEREST_RATE_SBP, Topic.TAX_FBR, Topic.REGULATION_SECP,
+            Topic.COMMODITY_PRICES, Topic.TENDERS, Topic.ENERGY_TARIFFS,
+        ),
+        article_labels=(
+            "real estate", "property", "housing", "construction",
+            "development authority", "land",
+        ),
+        questions=(
+            ("ops_property_types", "What you deal in",
+             "Plots, apartments, houses, commercial, farmhouses."),
+            ("ops_role", "Your side of it",
+             "Agency, developer, builder, investor — or several."),
+            ("ops_cities", "Cities and societies you work in",
+             "Separate with commas. Approvals and development news follow these."),
+            ("ops_listings", "Roughly how many active listings",
+             "Optional. Helps us judge how much a demand shift is worth to you."),
+        ),
+    ),
+    Industry(
+        slug="automotive",
+        label="Vehicle buying and selling",
+        commodities=(
+            "vehicles", "cars", "motorcycles", "spare parts", "tyres",
+            "batteries", "lubricants", "petrol", "diesel",
+        ),
+        topics=(
+            # Duty and the rupee lead because most of what this trade sells is
+            # imported outright or assembled from imported kits, so a duty
+            # revision or a rupee slide reaches the forecourt before it
+            # reaches anybody's cost sheet.
+            Topic.IMPORT_DUTY_CUSTOMS, Topic.EXCHANGE_RATE,
+            Topic.INTEREST_RATE_SBP, Topic.TAX_FBR, Topic.FUEL,
+            Topic.COMMODITY_PRICES,
+        ),
+        article_labels=(
+            "auto", "automotive", "automobile", "vehicles", "cars",
+            "motorcycles", "auto parts",
+        ),
+        questions=(
+            ("ops_vehicle_segments", "What you trade in",
+             "New cars, used cars, motorcycles, commercial vehicles, parts."),
+            ("ops_sales_channel", "How you sell",
+             "Showroom, online marketplace, auction, export."),
+            ("ops_cities", "Cities you operate in", "Separate with commas."),
+            ("ops_financing", "Do you sell on financing",
+             "Optional. If you do, a policy-rate decision reaches your sales "
+             "volume and not just your borrowing."),
+        ),
+    ),
+    Industry(
+        slug="furniture",
+        label="Furniture and home furnishing",
+        commodities=(
+            "timber", "wood", "plywood", "mdf", "chipboard", "veneer", "foam",
+            "fabric", "leather", "steel", "hardware", "paint", "polish",
+            "adhesive", "glass", "upholstery",
+        ),
+        topics=(
+            Topic.COMMODITY_PRICES, Topic.IMPORT_DUTY_CUSTOMS,
+            Topic.EXCHANGE_RATE, Topic.ENERGY_TARIFFS, Topic.FUEL,
+            Topic.TAX_FBR,
+        ),
+        article_labels=(
+            "furniture", "furnishing", "wood", "timber", "home decor",
+            "interiors", "woodwork",
+        ),
+        questions=(
+            ("ops_products", "What you make or sell",
+             "Beds, sofas, office furniture, kitchens, fittings."),
+            ("ops_materials", "Main materials",
+             "Timber, board, foam, fabric — whatever you buy most of."),
+            ("ops_channel", "How you sell",
+             "Showroom, to order, wholesale, export, online."),
+            ("ops_cities", "Cities you sell in", "Separate with commas."),
         ),
     ),
     Industry(

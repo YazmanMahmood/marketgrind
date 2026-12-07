@@ -233,7 +233,9 @@ def test_onboarding_renders_and_says_it_can_be_changed() -> None:
     html = _onboarding()
     assert "Tell us about your business" in html
     assert "changed later in settings" in html, "fear of permanence is what stops people"
-    assert "Construction and real estate" in html
+    assert "Construction and building materials" in html
+    # Real estate is its own trade now, not a clause on the builder's row.
+    assert "Property and real estate" in html
 
 
 def test_onboarding_asks_only_the_questions_this_industry_would_recognise() -> None:
