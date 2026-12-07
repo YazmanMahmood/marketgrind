@@ -139,6 +139,47 @@ export interface Indicator {
   plottable: boolean;
 }
 
+export interface SocialPost {
+  id: number;
+  url: string;
+  title: string | null;
+  body: string | null;
+  publishedAt: string | null;
+  /** Null where the platform does not expose it. Null is not zero. */
+  viewCount: number | null;
+  likeCount: number | null;
+  commentCount: number | null;
+}
+
+export interface SocialProfile {
+  id: number;
+  platform: string;
+  platformLabel: string;
+  handle: string;
+  url: string;
+  /** Only `declared` is theirs: their own website links to it. */
+  verification: string;
+  /** The page of theirs that linked it. "How do you know?" always answers. */
+  evidenceUrl: string | null;
+  evidenceNote: string | null;
+  verifiedAt: string | null;
+  /**
+   * Why nothing has been collected. Empty means collection is possible and
+   * simply has not run — a different thing from forbidden, and the only
+   * difference a reader can act on.
+   */
+  collectionLimitation: string;
+  setupRequired: string;
+  postCount: number;
+}
+
+export interface CompetitorSocial {
+  companyId: number;
+  profiles: SocialProfile[];
+  posts: SocialPost[];
+  limitation: string;
+}
+
 export interface OverviewStats {
   totalItems: number;
   urgentCount: number;

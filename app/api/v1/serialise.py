@@ -210,6 +210,45 @@ def competitor(
     )
 
 
+def social_profile(row, post_count: int = 0) -> schemas.SocialProfileOut:
+    """One verified account, with the reason it may or may not be read.
+
+    The limitation comes from `app/social/platforms.py` rather than being
+    written here, so a change in a platform's terms is one edit in one file
+    and this stays a renderer.
+    """
+    from app.social import platforms
+
+    platform = platforms.by_key(row.platform)
+    return schemas.SocialProfileOut(
+        id=row.id,
+        platform=row.platform.value,
+        platform_label=platform.label,
+        handle=row.handle,
+        url=row.url,
+        verification=row.verification.value,
+        evidence_url=row.evidence_url,
+        evidence_note=row.evidence_note,
+        verified_at=row.verified_at,
+        collection_limitation=platform.collection,
+        setup_required=platform.setup,
+        post_count=post_count,
+    )
+
+
+def social_post(row) -> schemas.SocialPostOut:
+    return schemas.SocialPostOut(
+        id=row.id,
+        url=row.url,
+        title=row.title,
+        body=row.body,
+        published_at=row.published_at,
+        view_count=row.view_count,
+        like_count=row.like_count,
+        comment_count=row.comment_count,
+    )
+
+
 def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
     """The overview, already assembled and ranked by `app/users/overview.py`.
 

@@ -25,7 +25,7 @@ from __future__ import annotations
 import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import countries
@@ -337,6 +337,62 @@ def competitor_developments(
         serialise.development(item, article)
         for item, article in timeline.for_company(db, company)
     ]
+
+
+@router.get(
+    "/competitors/{company_id}/social",
+    response_model=schemas.CompetitorSocialOut,
+)
+def competitor_social(
+    company_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """A competitor's verified accounts, and what has been read from them.
+
+    Returns the limitations as prominently as the posts, because for most
+    companies the limitations *are* the answer: three of the five platforms
+    forbid or charge for reading another company's page, and an empty panel
+    that does not say which is the failure this endpoint exists to avoid.
+
+    Reads only. Discovery and collection both touch the network and belong
+    behind a command rather than a page load, which is the same rule the
+    dashboard already follows for Groq.
+    """
+    from app.models.social import SocialPost
+    from app.social import collect as social_collect
+    from app.social import discovery as social_discovery
+
+    company = _own_company(db, user, company_id)
+    profiles = social_discovery.for_company(db, company)
+
+    counts = dict(
+        db.execute(
+            select(SocialPost.profile_id, func.count(SocialPost.id)).group_by(
+                SocialPost.profile_id
+            )
+        ).all()
+    )
+
+    out = schemas.CompetitorSocialOut(
+        company_id=company.id,
+        profiles=[
+            serialise.social_profile(row, counts.get(row.id, 0)) for row in profiles
+        ],
+        posts=[serialise.social_post(row) for row in social_collect.recent(db, company)],
+    )
+
+    if not profiles:
+        out.limitation = (
+            "No social accounts have been verified for this company. We only "
+            "record an account when their own website links to it; "
+            + (
+                "we have no website for them."
+                if not company.website
+                else "theirs links none."
+            )
+        )
+    return out
 
 
 @router.post(

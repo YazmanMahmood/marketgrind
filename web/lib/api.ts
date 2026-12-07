@@ -25,6 +25,7 @@ import type {
   Answer,
   Competitor,
   Competitors,
+  CompetitorSocial,
   Dependencies,
   Dependency,
   DependencyHistory,
@@ -158,6 +159,14 @@ export const api = {
 
   competitorDevelopments: (id: number) =>
     request<Development[]>(`/api/v1/competitors/${id}/developments`),
+
+  /**
+   * A competitor's verified social accounts and anything collected from
+   * them. Read-only: discovery and collection touch the network and live
+   * behind a command, not a page load.
+   */
+  competitorSocial: (id: number) =>
+    request<CompetitorSocial>(`/api/v1/competitors/${id}/social`),
 
   /** Answer a suggestion. Until this runs the name counts for nothing. */
   decideCompetitor: (id: number, confirm: boolean) =>

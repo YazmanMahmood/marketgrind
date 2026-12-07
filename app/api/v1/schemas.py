@@ -301,6 +301,71 @@ class CompetitorOut(Camel):
     latest: DevelopmentOut | None = None
 
 
+class SocialPostOut(Camel):
+    """One post a competitor published, as collected through a platform API.
+
+    `url` is required for the same reason an article id is required on a
+    development: a claim about what a competitor is doing has to be
+    checkable against the thing they actually published.
+    """
+
+    id: int
+    url: str
+    title: str | None = None
+    body: str | None = None
+    published_at: dt.datetime | None = None
+    #: Null where the platform does not expose it. Null is not zero, and the
+    #: client must not render it as one.
+    view_count: int | None = None
+    like_count: int | None = None
+    comment_count: int | None = None
+
+
+class SocialProfileOut(Camel):
+    """One verified account, and whether anything can be read from it.
+
+    `collection_limitation` is the field that stops this being a disappointing
+    panel. An account with no posts behind it is the normal case -- three of
+    the five platforms forbid or charge for reading, and a fourth needs a key
+    somebody has not created yet -- and the difference between those is the
+    only thing a reader can act on. Empty means collection is possible and
+    has simply not happened yet.
+    """
+
+    id: int
+    platform: str
+    platform_label: str
+    handle: str
+    url: str
+    #: declared | unverified | rejected. Only `declared` is shown as the
+    #: company's own, and it means their website links to it.
+    verification: str
+    #: The page on the company's own site that linked this account. Present
+    #: on every declared profile, so "how do you know?" always has an answer.
+    evidence_url: str | None = None
+    evidence_note: str | None = None
+    verified_at: dt.datetime | None = None
+    #: Why nothing has been collected, in words a reader can act on. Empty
+    #: when the platform permits collection.
+    collection_limitation: str = ""
+    #: What it would take to turn collection on, where that is not simply a
+    #: key. Empty when there is nothing to arrange.
+    setup_required: str = ""
+    post_count: int = 0
+
+
+class CompetitorSocialOut(Camel):
+    """A competitor's accounts and what has been collected from them."""
+
+    company_id: int
+    profiles: list[SocialProfileOut] = Field(default_factory=list)
+    posts: list[SocialPostOut] = Field(default_factory=list)
+    #: Said plainly when there is nothing at all: no website on file, or a
+    #: site that links no accounts. Not an error -- a perfectly ordinary
+    #: state that the interface should explain rather than render as blank.
+    limitation: str = ""
+
+
 class CompetitorsOut(Camel):
     confirmed: list[CompetitorOut] = Field(default_factory=list)
     suggested: list[CompetitorOut] = Field(default_factory=list)

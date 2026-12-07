@@ -20,6 +20,7 @@ import {
   Empty,
   Skeleton,
 } from "@/components/ui/primitives";
+import { SocialPanel } from "@/components/social-panel";
 import { api } from "@/lib/api";
 import { fullDate, titleCase } from "@/lib/format";
 import type { Competitor } from "@/lib/types";
@@ -288,6 +289,19 @@ export default function CompetitorsPage() {
             ))}
           </CardBody>
         </Card>
+      )}
+
+      {/* ------------------------------------------------------------ social */}
+      {data.confirmed.length > 0 && (
+        <div className="space-y-4">
+          {data.confirmed.map((row) => (
+            <SocialPanel
+              key={row.id}
+              companyId={row.id}
+              companyName={row.name}
+            />
+          ))}
+        </div>
       )}
     </div>
   );

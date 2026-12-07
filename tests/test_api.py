@@ -354,6 +354,43 @@ def test_a_supplier_is_not_a_commodity() -> None:
     assert "suppliers" in fields and "supply_dependencies" in fields
 
 
+def test_a_social_account_always_carries_where_it_came_from() -> None:
+    """An account shown as a competitor's has to say how we know.
+
+    The same rule as a development's article id: the panel's whole claim is
+    "their own website links to this", and a row that cannot point at that
+    page is making a claim it cannot support.
+    """
+    fields = schemas.SocialProfileOut.model_fields
+    assert "evidence_url" in fields
+    assert "verification" in fields
+
+
+def test_an_account_says_why_nothing_was_collected_from_it() -> None:
+    """Three of the five platforms forbid or charge for reading another
+    company's page. From a blank panel that is indistinguishable from a
+    bug, so the reason travels with the account."""
+    fields = schemas.SocialProfileOut.model_fields
+    assert "collection_limitation" in fields
+    assert "setup_required" in fields
+    # Empty means collectable-but-not-yet, which is a different state from
+    # forbidden and the only one a reader can act on.
+    assert schemas.SocialProfileOut.model_fields["collection_limitation"].default == ""
+
+
+def test_a_post_cannot_be_shown_without_its_url() -> None:
+    """Same rule as every other claim in this product: checkable against
+    the thing the competitor actually published."""
+    assert schemas.SocialPostOut.model_fields["url"].is_required()
+
+
+def test_social_metrics_are_nullable_because_platforms_differ() -> None:
+    """A missing view count is missing, not zero. A client that renders
+    null as 0 would be inventing engagement nobody measured."""
+    for name in ("view_count", "like_count", "comment_count"):
+        assert schemas.SocialPostOut.model_fields[name].default is None
+
+
 def test_onboarding_is_skippable_except_for_the_industry() -> None:
     """The product's own position: a form that refuses to save until it is
     perfect is a form people abandon halfway. Industry is the exception,
