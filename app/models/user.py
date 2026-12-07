@@ -395,6 +395,12 @@ class TrackedCompany(TimestampMixin, Base):
     aliases: Mapped[list["CompanyAlias"]] = relationship(
         back_populates="company", cascade="all, delete-orphan"
     )
+    # The accounts this company has declared as its own. Cascades with the
+    # company, which cascades with the user: one business's view of a
+    # competitor never outlives the business.
+    social_profiles: Mapped[list["CompanySocialProfile"]] = relationship(  # noqa: F821
+        back_populates="company", cascade="all, delete-orphan"
+    )
     developments: Mapped[list["CompanyDevelopment"]] = relationship(
         back_populates="company", cascade="all, delete-orphan"
     )

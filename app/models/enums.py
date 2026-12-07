@@ -376,3 +376,39 @@ class LlmPurpose(StrEnum):
     ANALYSIS = "analysis"
     TRANSLATION = "translation"
     HEALTH_CHECK = "health_check"   # the 'Test Groq now' button
+
+
+class SocialPlatform(StrEnum):
+    """The five the brief names.
+
+    A fixed list on purpose. Each needs its own URL shapes and its own
+    answer to what may lawfully be collected from it, and both live in
+    `app/social/platforms.py`. Adding a sixth means a deliberate change to
+    that table and a migration to widen this vocabulary, which is the right
+    amount of friction for a decision with a legal dimension.
+    """
+
+    FACEBOOK = "facebook"
+    INSTAGRAM = "instagram"
+    LINKEDIN = "linkedin"
+    X = "x"
+    YOUTUBE = "youtube"
+
+
+class SocialVerification(StrEnum):
+    """How we know a page belongs to the company it is attached to.
+
+    The distinction `EvidenceLevel` draws for competitors, applied to
+    accounts and for the same reason: attaching the wrong Facebook page to a
+    company puts a stranger's posts in somebody's competitor report, and a
+    confident wrong answer is worse than none at all.
+
+    DECLARED is the only state this engine produces today. It means the
+    company's own website links to the page -- the company saying in public
+    that the account is theirs. Nothing we could infer comes close, so
+    nothing else is treated as verified.
+    """
+
+    DECLARED = "declared"        # linked from the company's own website
+    UNVERIFIED = "unverified"    # recorded, but nobody has shown it is theirs
+    REJECTED = "rejected"        # a person said it is not. Kept, so we stop asking.
