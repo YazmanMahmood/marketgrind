@@ -128,6 +128,30 @@ def parse_feed(content: bytes, url: str) -> FeedCandidate | None:
     )
 
 
+_HREF = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+
+
+def links_in(html: str, base_url: str) -> list[str]:
+    """Every absolute link on a page, in the order they appear.
+
+    Deliberately cruder than a parser: we want every link, including ones
+    inside markup too broken for a tree builder to keep. It lives here
+    rather than in either caller because the social engine and the newsroom
+    finder both read a company's homepage, and two copies would drift.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for href in _HREF.findall(html or ""):
+        href = href.strip()
+        if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+        absolute = urljoin(base_url, href)
+        if absolute not in seen:
+            seen.add(absolute)
+            out.append(absolute)
+    return out
+
+
 def find_declared_feeds(html: str, base_url: str) -> list[str]:
     """Pull feed URLs out of a page's <link rel="alternate"> tags."""
     found: list[str] = []

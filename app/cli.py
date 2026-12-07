@@ -7,6 +7,7 @@
     python -m app.cli review [--limit N]
     python -m app.cli create-admin
     python -m app.cli seed-demo [--purge]
+    python -m app.cli newsrooms [--company NAME] [--dry-run]
     python -m app.cli match
     python -m app.cli send [--kind digest|immediate|both]
     python -m app.cli test-email you@example.pk
@@ -608,6 +609,68 @@ def cmd_match(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_newsrooms(args: argparse.Namespace) -> int:
+    """Find each watched company's own press feed and register it as a source.
+
+    The free half of competitor intelligence. No key, no developer account,
+    nobody's permission to ask for: a press page is published in order to be
+    read, and the collector already reads forty newspapers politely.
+
+    Prints what it found and, for every company it could not help, why --
+    which is as much the point as the successes. A company with no website
+    on file is a different problem from one whose robots.txt says no, and
+    only one of them is fixable by typing a URL into the profile.
+    """
+    from sqlalchemy import select
+
+    from app.competitors import newsroom
+    from app.db import session_scope
+    from app.models.enums import WatchStatus
+    from app.models.user import TrackedCompany
+
+    with session_scope() as db:
+        companies = list(
+            db.scalars(
+                select(TrackedCompany)
+                .where(TrackedCompany.status == WatchStatus.CONFIRMED)
+                .order_by(TrackedCompany.name)
+            )
+        )
+        if args.company:
+            wanted = args.company.lower()
+            companies = [c for c in companies if wanted in c.name.lower()]
+
+        if not companies:
+            print("No confirmed companies to look at.")
+            return 0
+
+        registered = 0
+        blocked: list[tuple[str, str]] = []
+
+        for company in companies:
+            found = newsroom.discover(company)
+            if not found.ok:
+                blocked.append((company.name, found.limitation))
+                continue
+            if not args.dry_run:
+                newsroom.register(db, company, found)
+            registered += 1
+            kind = "feed" if found.feed_url else "page"
+            print(f"  {company.name}: {kind} {found.feed_url or found.page_url}")
+
+        print()
+        print(f"{registered} of {len(companies)} companies can be collected from.")
+        if args.dry_run and registered:
+            print("Dry run: nothing was registered. Drop --dry-run to keep these.")
+
+        if blocked:
+            print()
+            print("Not collectable, and why:")
+            for name, why in blocked:
+                print(f"  {name}: {why}")
+    return 0
+
+
 def cmd_send(args: argparse.Namespace) -> int:
     """Send alerts. Digests, immediate alerts, or both."""
     from app.alerts.send import run_digests, run_immediate_alerts
@@ -890,6 +953,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     seed.add_argument("--purge", action="store_true", help="remove the demo data instead")
     seed.set_defaults(func=cmd_seed_demo)
+
+    newsrooms = sub.add_parser(
+        "newsrooms",
+        help="find each watched company's own press feed and collect from it",
+    )
+    newsrooms.add_argument("--company", help="only companies whose name contains this")
+    newsrooms.add_argument(
+        "--dry-run", action="store_true", help="report what was found, register nothing"
+    )
+    newsrooms.set_defaults(func=cmd_newsrooms)
 
     match_cmd = sub.add_parser("match", help="match analysed articles to users")
     match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")

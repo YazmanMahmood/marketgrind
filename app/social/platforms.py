@@ -57,6 +57,16 @@ class Platform:
     #: understand. Empty means a method exists; a string means it does not,
     #: and says why. §5: report the limitation rather than bypassing it.
     collection: str
+    #: What it costs to turn that method on, when the answer is not simply
+    #: "an API key". Free everywhere it is set -- an account to create, a
+    #: review to pass -- but not nothing, and a reader deciding where to
+    #: spend an afternoon should see it.
+    setup: str = ""
+
+    @property
+    def available(self) -> bool:
+        """Whether anything can lawfully be read from this platform."""
+        return not self.collection
 
     def handle_of(self, url: str) -> str | None:
         """The account name in this URL, or None if it is not an account."""
@@ -79,9 +89,14 @@ PLATFORMS: tuple[Platform, ...] = (
         # numeric id we cannot attribute to anyone is worse than no row.
         path=re.compile(r"^/(?:pages/[^/]+/)?([A-Za-z0-9._-]{2,})/?$"),
         collection=(
-            "Facebook has no public API for reading another company's Page. "
-            "Only a Page's own administrators can authorise access, so "
-            "nothing is collected here."
+            "Reading another company's Page needs Meta's Page Public Content "
+            "Access, which is granted only after an App Review that is "
+            "stricter than most. Until that is passed, nothing is collected."
+        ),
+        setup=(
+            "Meta App Review for Page Public Content Access: free, but it "
+            "asks for a detailed account of what the data is for and is "
+            "refused more often than it is granted."
         ),
     ),
     Platform(
@@ -89,9 +104,17 @@ PLATFORMS: tuple[Platform, ...] = (
         label="Instagram",
         hosts=("instagram.com",),
         path=re.compile(r"^/([A-Za-z0-9._]{2,30})/?$"),
-        collection=(
-            "Instagram's API covers accounts you administer, not other "
-            "companies'. Nothing is collected here."
+        # Free, and genuinely available: Business Discovery returns another
+        # professional account's public metadata and media. It needs an
+        # Instagram Business account of our own and a Facebook app -- both
+        # free -- and the target has to be a Business or Creator account,
+        # which most real companies are. Collection is not built yet; the
+        # route exists.
+        collection="",
+        setup=(
+            "Needs an Instagram Business account and a Facebook app, both "
+            "free. Only reaches accounts that are themselves Business or "
+            "Creator accounts."
         ),
     ),
     Platform(
@@ -110,8 +133,9 @@ PLATFORMS: tuple[Platform, ...] = (
         hosts=("x.com", "twitter.com", "mobile.twitter.com"),
         path=re.compile(r"^/([A-Za-z0-9_]{1,15})/?$"),
         collection=(
-            "X's API is paid at every tier that permits reading another "
-            "account's posts. Nothing is collected until that is arranged."
+            "X charges per read -- pay-as-you-go since February 2026, with "
+            "no free tier. Nothing is collected until somebody decides a "
+            "competitor's post is worth the fraction of a cent it costs."
         ),
     ),
     Platform(

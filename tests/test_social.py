@@ -118,20 +118,64 @@ def test_one_spelling_per_account() -> None:
 # -- what may lawfully be collected ------------------------------------------
 
 
+#: What was true in December 2026, after checking each platform's own
+#: documentation rather than assuming. Written down as a fixture because
+#: these answers move -- X went pay-per-use in February 2026 -- and a
+#: verdict nobody can date is a verdict nobody can re-check.
+EXPECTED = {
+    # Data API: an API key, a published quota, another channel's public
+    # uploads. The only one that is open with nothing else attached.
+    SocialPlatform.YOUTUBE: {"available": True, "needs_setup": False},
+    # Business Discovery: free, but it wants an Instagram Business account
+    # and a Facebook app of our own, and only reaches professional accounts.
+    SocialPlatform.INSTAGRAM: {"available": True, "needs_setup": True},
+    # Page Public Content Access exists; the App Review behind it is the
+    # obstacle, so this stays unavailable until somebody passes it.
+    SocialPlatform.FACEBOOK: {"available": False, "needs_setup": True},
+    # Paid per read since February 2026. No free tier at any volume.
+    SocialPlatform.X: {"available": False, "needs_setup": False},
+    # Admin-only. A company's posts come back as an empty list unless you
+    # administer that company's page. No route at any price.
+    SocialPlatform.LINKEDIN: {"available": False, "needs_setup": False},
+}
+
+
 def test_every_platform_states_whether_collection_is_possible() -> None:
-    """§5: do not assume a platform permits automated collection. The answer
-    is written down per platform rather than assumed per feature."""
+    """§5: do not assume a platform permits automated collection.
+
+    A platform that claims a method exists has to say what it takes, and one
+    that claims none has to say why. Silence in either direction reads as
+    permission, and this product's whole position is that it does not guess
+    about what it may lawfully do.
+    """
     for platform in platforms.PLATFORMS:
-        assert isinstance(platform.collection, str)
-        if platform.key is not SocialPlatform.YOUTUBE:
-            assert platform.collection, (
-                f"{platform.label} now claims a collection method exists; if "
-                "that is true, say how. Silence here reads as permission."
+        expected = EXPECTED[platform.key]
+
+        assert platform.available is expected["available"], (
+            f"{platform.label}'s availability has changed. If that is real, "
+            "update EXPECTED and say what changed; if not, fix the table."
+        )
+        if not platform.available:
+            assert platform.collection, f"{platform.label} must say why not"
+        if expected["needs_setup"]:
+            assert platform.setup, (
+                f"{platform.label} needs setup before anything can be read "
+                "from it, and a reader deciding where to spend an afternoon "
+                "should be told what it is."
             )
 
 
-def test_only_youtube_is_collectable_today() -> None:
-    assert [p.key for p in platforms.collectable()] == [SocialPlatform.YOUTUBE]
+def test_what_can_be_collected_today_without_paying() -> None:
+    """Two of the five, and neither costs money.
+
+    YouTube needs only a key. Instagram needs a business account and an app,
+    which are free to create. The other three are a paid API, an App Review
+    that is refused more often than granted, and a flat no.
+    """
+    assert {p.key for p in platforms.collectable()} == {
+        SocialPlatform.YOUTUBE,
+        SocialPlatform.INSTAGRAM,
+    }
 
 
 # -- discovery ---------------------------------------------------------------

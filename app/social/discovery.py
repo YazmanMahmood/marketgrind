@@ -47,6 +47,7 @@ from app.models.enums import SocialVerification
 from app.models.social import CompanySocialProfile
 from app.models.user import TrackedCompany
 from app.social import platforms
+from app.sources import discovery as site_links
 from app.sources.normalize import normalize_company
 
 log = get_logger("social")
@@ -61,12 +62,6 @@ CANDIDATE_PATHS = ("/", "/contact", "/contact-us", "/about", "/about-us")
 #: certain: a site can link a parent company's account, or a page can be
 #: stale. It is one number the interface can sort on, not a probability.
 DECLARED_CONFIDENCE = 0.95
-
-#: `href="..."` in anything that calls itself HTML. Deliberately cruder than
-#: a parser: we want every link on the page, including ones inside markup
-#: too broken for BeautifulSoup to keep.
-_HREF = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
-
 
 @dataclass
 class Found:
@@ -120,19 +115,9 @@ def website_of(company: TrackedCompany) -> str | None:
     return site
 
 
-def links_in(html: str, base_url: str) -> list[str]:
-    """Every absolute link on a page, in the order they appear."""
-    out: list[str] = []
-    seen: set[str] = set()
-    for href in _HREF.findall(html or ""):
-        href = href.strip()
-        if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
-            continue
-        absolute = urljoin(base_url, href)
-        if absolute not in seen:
-            seen.add(absolute)
-            out.append(absolute)
-    return out
+#: Shared with the newsroom finder, which reads the same homepages looking
+#: for a press page. One copy, in the module that already parses sites.
+links_in = site_links.links_in
 
 
 def accounts_in(html: str, page_url: str) -> list[Found]:
