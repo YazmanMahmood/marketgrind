@@ -746,6 +746,77 @@ def cmd_social(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_social_analyse(args: argparse.Namespace) -> int:
+    """Read what each company published, and write down what it says.
+
+    A separate command from `social` on purpose. Discovery and collection
+    cost a page fetch and a YouTube quota unit; this one calls Gemini once
+    per company, and a step that spends money on a model should be asked for
+    rather than ridden along with.
+
+    Only posts nothing has read yet. Re-running costs nothing and finds
+    nothing until the next collection pass brings new uploads in.
+    """
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models.enums import WatchStatus
+    from app.models.user import TrackedCompany
+    from app.social import analyse as social_analyse
+
+    with session_scope() as db:
+        companies = list(
+            db.scalars(
+                select(TrackedCompany)
+                .where(TrackedCompany.status == WatchStatus.CONFIRMED)
+                .order_by(TrackedCompany.name)
+            )
+        )
+        if args.company:
+            wanted = args.company.lower()
+            companies = [c for c in companies if wanted in c.name.lower()]
+
+        if not companies:
+            print("No confirmed companies to look at.")
+            return 0
+
+        total_posts = total_stored = 0
+        notes: list[str] = []
+
+        for company in companies:
+            report = social_analyse.for_company(db, company)
+            if report.limitation:
+                notes.append(f"{company.name}: {report.limitation}")
+                continue
+
+            total_posts += report.posts_read
+            total_stored += report.stored
+            print(
+                f"  {company.name}: read {report.posts_read} post(s), "
+                f"kept {report.stored} finding(s)"
+            )
+            # Worth printing when it happens. A pass that found things and
+            # stored none of them means the evidence check rejected every
+            # one, which is a prompt problem rather than a quiet day.
+            if report.findings and not report.stored:
+                notes.append(
+                    f"{company.name}: {report.findings} finding(s) were dropped "
+                    "because their quoted words were not in the post"
+                )
+
+        print()
+        print(
+            f"{total_stored} finding(s) from {total_posts} post(s) across "
+            f"{len(companies)} companies."
+        )
+        if notes:
+            print()
+            print("Nothing read, and why:")
+            for line in notes:
+                print(f"  {line}")
+    return 0
+
+
 def cmd_send(args: argparse.Namespace) -> int:
     """Send alerts. Digests, immediate alerts, or both."""
     from app.alerts.send import run_digests, run_immediate_alerts
@@ -1051,6 +1122,15 @@ def main(argv: list[str] | None = None) -> int:
         "--collect-only", action="store_true", help="skip discovery, collect only"
     )
     social.set_defaults(func=cmd_social)
+
+    social_analyse_cmd = sub.add_parser(
+        "social-analyse",
+        help="read collected posts and record what each company announced",
+    )
+    social_analyse_cmd.add_argument(
+        "--company", help="only companies whose name contains this"
+    )
+    social_analyse_cmd.set_defaults(func=cmd_social_analyse)
 
     match_cmd = sub.add_parser("match", help="match analysed articles to users")
     match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")

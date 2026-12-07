@@ -275,3 +275,39 @@ def test_the_story_lead_article_key_is_created_by_a_migration() -> None:
         "nothing creates fk_stories_lead_article_id_articles with an explicit "
         "op.create_foreign_key; declaring it inside op.create_table does not work"
     )
+
+
+def test_the_development_vocabulary_matches_the_check_that_enforces_it() -> None:
+    """A kind in Python and not in the CHECK fails on INSERT, in production.
+
+    `vocab()` renders these columns as VARCHAR plus a CHECK constraint, which
+    is what makes a hand-written UPDATE or a seed script as safe as the ORM.
+    The cost it documents is that widening the enum needs a migration to
+    widen the constraint, and nothing but this test notices if only one of
+    the two happens.
+
+    Adding CAMPAIGN and POSITIONING for the social work is exactly the change
+    that could have gone half-done: the enum is read on every parse, so it
+    would have looked fine until the first finding reached a real database.
+
+    The stored form is the enum's NAME, not its value -- SQLAlchemy's default
+    for a PEP-435 enum, and what every migration here writes.
+    """
+    import pathlib
+    import re
+
+    from app.models.enums import DevelopmentKind
+
+    source = pathlib.Path(
+        "alembic/versions/20261207_2000_social_findings.py"
+    ).read_text(encoding="utf-8")
+    block = re.search(r"KINDS_AFTER = \((.*?)\)", source, re.DOTALL)
+    assert block, "could not find KINDS_AFTER in the social findings migration"
+
+    in_check = set(re.findall(r'"([A-Z_]+)"', block.group(1)))
+    in_python = {kind.name for kind in DevelopmentKind}
+
+    assert in_check == in_python, (
+        "app/models/enums.py and the social_findings migration disagree about "
+        f"DevelopmentKind.\n  check:  {sorted(in_check)}\n  python: {sorted(in_python)}"
+    )

@@ -25,6 +25,7 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -37,7 +38,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, vocab
-from app.models.enums import SocialPlatform, SocialVerification
+from app.models.enums import (
+    DevelopmentKind,
+    SocialPlatform,
+    SocialVerification,
+    Verification,
+)
 
 
 class CompanySocialProfile(TimestampMixin, Base):
@@ -170,3 +176,80 @@ class SocialPost(TimestampMixin, Base):
     analysed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     profile: Mapped[CompanySocialProfile] = relationship(back_populates="posts")
+    findings: Mapped[list["SocialFinding"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan"
+    )
+
+
+class SocialFinding(TimestampMixin, Base):
+    """Something a competitor said about itself, read out of its own post.
+
+    The social half of `CompanyDevelopment`, and it keeps that table's one
+    structural promise: `social_post_id` is NOT NULL, so a finding with
+    nothing behind it cannot be written. The claim and the thing the company
+    actually published are inseparable at the schema level rather than by
+    convention, which is what makes "how do you know?" always answerable.
+
+    **A separate table rather than a nullable `article_id`.** A post is not
+    an article -- it has no publisher, no byline and no editorial distance,
+    and `company_developments.article_id` being NOT NULL is load-bearing in
+    that table's docstring, its API contract and its unique constraint.
+    Weakening it so a second kind of source could share the row would have
+    traded a guarantee for a join. The two share `DevelopmentKind`, which is
+    what makes them straightforward to show on one timeline.
+
+    **What a company says about itself is not what a newspaper says about
+    it.** A press post is first-party and promotional: it is excellent
+    evidence that a product was launched and poor evidence that the launch
+    went well. `verification` carries the same REPORTED/ASSESSED split as a
+    development, but even a REPORTED finding here means "they said this",
+    never "this is so". The interface has to say whose claim it is.
+    """
+
+    __tablename__ = "social_findings"
+    __table_args__ = (
+        # One finding per post per kind. Analysis re-runs; a second pass over
+        # the same upload must not double the list.
+        UniqueConstraint(
+            "social_post_id", "kind", name="uq_social_finding_scope"
+        ),
+        Index("ix_social_findings_company_kind", "tracked_company_id", "kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    #: Denormalised from the post's profile. Every read of this table is
+    #: "what has this competitor been saying", and routing that through two
+    #: joins to reach the company would make the common query the awkward
+    #: one. The cascade still arrives through the post.
+    tracked_company_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_companies.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    #: Not nullable. See the class docstring: this is the whole design.
+    social_post_id: Mapped[int] = mapped_column(
+        ForeignKey("social_posts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    kind: Mapped[DevelopmentKind] = mapped_column(
+        vocab(DevelopmentKind, "development_kind"), nullable=False, index=True
+    )
+    verification: Mapped[Verification] = mapped_column(
+        vocab(Verification, "development_verification"),
+        nullable=False,
+        default=Verification.REPORTED,
+    )
+    #: One line, in the product's own words. Never the company's own
+    #: marketing copy, which is written to be repeated.
+    headline: Mapped[str] = mapped_column(String(300), nullable=False)
+    #: The words from the post that support it, copied exactly. Checked
+    #: against the post before the row is written, so a sentence the model
+    #: composed never reaches the database.
+    evidence: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(120))
+    occurred_on: Mapped[dt.date | None] = mapped_column(Date)
+
+    post: Mapped[SocialPost] = relationship(back_populates="findings")
+    company: Mapped["TrackedCompany"] = relationship()  # noqa: F821

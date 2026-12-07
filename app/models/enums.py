@@ -311,8 +311,17 @@ class WatchStatus(StrEnum):
 class DevelopmentKind(StrEnum):
     """What a company was reported to have done.
 
-    Every one of these is read out of an article and carries the sentence it
-    came from. There is no category here for "we inferred it".
+    Every one of these carries the sentence it was read from, out of an
+    article or out of a post the company published itself. There is no
+    category here for "we inferred it".
+
+    One vocabulary for both sources, deliberately. A competitor opening a
+    branch is the same kind of fact whether a newspaper reported it or the
+    company announced it on its own channel, and two enums would mean two
+    filters, two legends and two sets of labels for one idea.
+
+    The last two arrived with the social work and are the two a company says
+    about itself that a newspaper rarely prints.
     """
 
     PROJECT = "project"             # a new project, contract or tender won
@@ -323,6 +332,8 @@ class DevelopmentKind(StrEnum):
     PARTNERSHIP = "partnership"     # a deal, joint venture or acquisition
     FINANCIAL = "financial"         # results, funding, listing
     REGULATORY = "regulatory"       # a ruling, penalty or licence
+    CAMPAIGN = "campaign"           # a marketing push, promotion or offer
+    POSITIONING = "positioning"     # a stated change in who they are for
     OTHER = "other"
 
 

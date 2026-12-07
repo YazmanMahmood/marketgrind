@@ -58,18 +58,27 @@ log = get_logger("llm")
 #:   competitor_classification  whether a company is really a competitor
 #:   competitor_discovery       which companies a business should watch
 #:   assistant_answer           answering a question about their own position
+#:   social_intelligence        what a competitor said about itself
 #:
 #: What deliberately stays on Groq is everything per-article: analysis,
 #: translation, entity extraction, and reading a development out of one
 #: story. §8 assigns those to Groq, and they are the calls the collector
 #: makes a hundred times in a run, where latency per article is the whole
 #: cost.
+#:
+#: `social_intelligence` looks per-item and is not. It reads one competitor's
+#: whole recent output in a single call, because a campaign is three uploads
+#: in a fortnight and a model shown each upload alone cannot see one -- so it
+#: runs once per competitor rather than once per post, and the work is
+#: judgement rather than extraction: telling an announcement from an
+#: advertisement in a company's own promotional writing.
 DEEP_TASKS = frozenset(
     {
         "business_profile",
         "competitor_classification",
         "competitor_discovery",
         "assistant_answer",
+        "social_intelligence",
     }
 )
 
