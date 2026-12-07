@@ -57,6 +57,18 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: float = Field(default=90.0, gt=0)
     gemini_max_retries: int = Field(default=1, ge=0, le=5)
 
+    # -- YouTube ------------------------------------------------------------
+    # The one social platform with a lawful, free way to read another
+    # company's public posts: an API key from the Google Cloud console, no
+    # review, no account linking, 10,000 quota units a day -- and reading one
+    # company's uploads costs two of them. Leave it empty and the collector
+    # reports that it is not configured rather than failing.
+    youtube_api_key: SecretStr = SecretStr("")
+    youtube_timeout_seconds: float = Field(default=30.0, gt=0)
+    #: How many recent uploads to read per channel per pass. The API caps a
+    #: single page at 50.
+    youtube_max_items: int = Field(default=25, ge=1, le=50)
+
     # -- Email --------------------------------------------------------------
     # "console" writes the message to the log instead of sending it. It is the
     # default so that development can never email a real person by accident.
@@ -140,6 +152,7 @@ class Settings(BaseSettings):
                 self.secret_key.get_secret_value(),
                 self.groq_api_key.get_secret_value(),
                 self.gemini_api_key.get_secret_value(),
+                self.youtube_api_key.get_secret_value(),
                 self.email_api_key.get_secret_value(),
             )
             if len(value) >= 8

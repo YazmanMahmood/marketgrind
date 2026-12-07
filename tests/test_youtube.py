@@ -1,0 +1,260 @@
+"""Reading a competitor's uploads, and refusing to read anything else.
+
+The collector that exists because YouTube is the one platform of the five
+that permits it. These tests cover the two things worth getting right: that
+it spends the free quota as cheaply as it claims, and that a missing key, a
+spent quota or a platform that forbids collection each produce a sentence
+somebody can act on rather than an exception or a blank screen.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from app.models.enums import SocialPlatform, SocialVerification
+from app.social import collect, platforms, youtube
+
+
+class FakeResponse:
+    def __init__(self, payload=None, status=200):
+        self._payload = payload if payload is not None else {}
+        self.status_code = status
+
+    def json(self):
+        return self._payload
+
+
+CHANNEL = {
+    "items": [
+        {
+            "id": "UC_lucky",
+            "contentDetails": {"relatedPlaylists": {"uploads": "UU_lucky"}},
+        }
+    ]
+}
+
+UPLOADS = {
+    "items": [
+        {
+            "snippet": {
+                "title": "Lucky Cement opens Line 3",
+                "description": "Our new production line at Pezu is live.",
+                "publishedAt": "2026-11-14T09:30:00Z",
+                "resourceId": {"videoId": "vid123"},
+            }
+        },
+        {
+            "snippet": {
+                "title": "Results briefing",
+                "description": "FY26 results.",
+                "publishedAt": "2026-10-02T11:00:00Z",
+                "resourceId": {"videoId": "vid456"},
+            }
+        },
+    ]
+}
+
+
+def fake_api(monkeypatch, responses: dict, calls: list | None = None):
+    """Serve canned replies keyed by endpoint, recording every request."""
+
+    def get(url, params=None, timeout=None):
+        endpoint = url.rsplit("/", 1)[-1]
+        if calls is not None:
+            calls.append((endpoint, dict(params or {})))
+        return responses.get(endpoint, FakeResponse(status=404))
+
+    monkeypatch.setattr("httpx.get", get)
+
+
+# -- the quota, which is what makes this affordable --------------------------
+
+
+def test_a_pass_costs_two_units(monkeypatch) -> None:
+    fake_api(
+        monkeypatch,
+        {"channels": FakeResponse(CHANNEL), "playlistItems": FakeResponse(UPLOADS)},
+    )
+    result = youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key="k"))
+
+    assert result.ok
+    assert result.units_spent == 2
+    assert len(result.uploads) == 2
+    # 10,000 units a day against two per company is why the quota is not the
+    # constraint on any realistic watchlist.
+    assert 10_000 // result.units_spent > 1_000
+
+
+def test_a_handle_is_resolved_by_handle_not_by_search(monkeypatch) -> None:
+    """`search.list` would cost a hundred units and return a guess. The
+    whole point of forHandle is that it costs one and returns the channel."""
+    calls: list = []
+    fake_api(
+        monkeypatch,
+        {"channels": FakeResponse(CHANNEL), "playlistItems": FakeResponse(UPLOADS)},
+        calls,
+    )
+    youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key="k"))
+
+    endpoints = [endpoint for endpoint, _ in calls]
+    assert "search" not in endpoints, "a search would cost 100 units and guess"
+    assert calls[0][0] == "channels"
+    assert calls[0][1]["forHandle"] == "LuckyCement"
+
+
+def test_a_known_channel_id_skips_the_handle_lookup(monkeypatch) -> None:
+    """Stored after the first pass precisely for this: a handle belongs to
+    its owner and can change, a channel id cannot."""
+    calls: list = []
+    fake_api(
+        monkeypatch,
+        {"channels": FakeResponse(CHANNEL), "playlistItems": FakeResponse(UPLOADS)},
+        calls,
+    )
+    youtube.collect(
+        "@LuckyCement", channel_id="UC_lucky", client=youtube.YouTubeClient(api_key="k")
+    )
+
+    assert calls[0][1].get("id") == "UC_lucky"
+    assert "forHandle" not in calls[0][1]
+
+
+# -- what comes back ---------------------------------------------------------
+
+
+def test_an_upload_carries_what_the_analysis_will_need(monkeypatch) -> None:
+    fake_api(
+        monkeypatch,
+        {"channels": FakeResponse(CHANNEL), "playlistItems": FakeResponse(UPLOADS)},
+    )
+    result = youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key="k"))
+    first = result.uploads[0]
+
+    assert first.video_id == "vid123"
+    assert "Line 3" in first.title
+    assert "Pezu" in first.description
+    assert first.published_at.year == 2026
+    assert first.url == "https://www.youtube.com/watch?v=vid123"
+
+
+def test_an_item_with_no_video_id_is_skipped(monkeypatch) -> None:
+    fake_api(
+        monkeypatch,
+        {
+            "channels": FakeResponse(CHANNEL),
+            "playlistItems": FakeResponse({"items": [{"snippet": {"title": "x"}}]}),
+        },
+    )
+    result = youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key="k"))
+    assert result.ok
+    assert result.uploads == []
+
+
+# -- the states that are not failures ---------------------------------------
+
+
+def test_no_key_is_reported_not_raised() -> None:
+    result = youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key=""))
+    assert not result.ok
+    assert "free" in result.limitation
+    assert result.units_spent == 0
+
+
+def test_a_spent_quota_says_so_and_says_when_it_resets(monkeypatch) -> None:
+    """A 403 here is almost always the daily quota. Saying it resets at
+    midnight Pacific is the difference between a bug report and a cup of
+    tea."""
+    fake_api(monkeypatch, {"channels": FakeResponse(status=403)})
+    result = youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key="k"))
+
+    assert not result.ok
+    assert "quota" in result.limitation
+    assert "midnight" in result.limitation
+
+
+def test_an_unknown_handle_is_said_plainly(monkeypatch) -> None:
+    fake_api(monkeypatch, {"channels": FakeResponse({"items": []})})
+    result = youtube.collect("@NoSuchCompany", client=youtube.YouTubeClient(api_key="k"))
+
+    assert not result.ok
+    assert "no channel" in result.limitation
+
+
+def test_a_timeout_is_a_sentence_not_a_traceback(monkeypatch) -> None:
+    import httpx
+
+    def boom(*a, **k):
+        raise httpx.TimeoutException("slow")
+
+    monkeypatch.setattr("httpx.get", boom)
+    result = youtube.collect("@LuckyCement", client=youtube.YouTubeClient(api_key="k"))
+
+    assert not result.ok
+    assert "did not answer" in result.limitation
+
+
+def test_the_key_never_reaches_a_limitation_message(monkeypatch) -> None:
+    """Error strings end up in logs and on the admin page."""
+    fake_api(monkeypatch, {"channels": FakeResponse(status=403)})
+    secret = "AIzaSyTESTKEYTESTKEYTESTKEY"
+    result = youtube.collect("@x", client=youtube.YouTubeClient(api_key=secret))
+
+    assert secret not in result.limitation
+    assert secret not in repr(result)
+
+
+# -- what may be collected from at all ---------------------------------------
+
+
+class FakeProfile:
+    def __init__(self, platform, verification=SocialVerification.DECLARED, handle="x"):
+        self.platform = platform
+        self.verification = verification
+        self.handle = handle
+        self.platform_account_id = None
+
+
+def test_only_platforms_that_permit_it_are_collectable() -> None:
+    """The collector asks `platforms.py` rather than holding its own
+    opinion, so a change in a platform's terms is one line in one file."""
+    allowed = {p.key for p in platforms.collectable()}
+    assert SocialPlatform.YOUTUBE in allowed
+    assert SocialPlatform.LINKEDIN not in allowed
+    assert SocialPlatform.X not in allowed
+
+
+def test_an_unverified_account_is_never_collected_from() -> None:
+    """The rule the whole engine rests on. Collecting from an account
+    nobody proved belongs to the company would put a stranger's posts into
+    somebody's competitor report."""
+    import inspect
+
+    source = inspect.getsource(collect.collectable_profiles)
+    assert "SocialVerification.DECLARED" in source
+
+
+def test_a_forbidden_platform_is_reported_rather_than_skipped_quietly() -> None:
+    """§5 asks for the limitation to be reported. A blank panel with no
+    explanation is the failure mode this is written against."""
+    report = collect.Report()
+    profile = FakeProfile(SocialPlatform.LINKEDIN, handle="lucky-cement")
+    report.note(profile, platforms.by_key(SocialPlatform.LINKEDIN).collection)
+
+    assert report.skipped
+    assert "linkedin/lucky-cement" in report.skipped[0]
+    assert "forbid" in report.skipped[0]
+
+
+@pytest.mark.parametrize(
+    "stamp,year",
+    [("2026-11-14T09:30:00Z", 2026), ("2026-11-14T09:30:00+00:00", 2026)],
+)
+def test_timestamps_are_read_as_aware_datetimes(stamp, year) -> None:
+    parsed = youtube._parsed(stamp)
+    assert parsed.year == year
+    assert parsed.tzinfo is not None
+
+
+def test_an_unreadable_timestamp_is_none_not_a_crash() -> None:
+    assert youtube._parsed("not a date") is None
+    assert youtube._parsed(None) is None

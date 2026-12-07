@@ -28,6 +28,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -98,6 +99,74 @@ class CompanySocialProfile(TimestampMixin, Base):
         back_populates="social_profiles"
     )
 
+    #: The platform's own id for this account, once resolved. A YouTube
+    #: handle can be changed by its owner; the channel id cannot, so this is
+    #: what collection keys on. Also saves a lookup per pass, which on a
+    #: metered API is the difference between two quota units and one.
+    platform_account_id: Mapped[str | None] = mapped_column(String(120))
+
+    posts: Mapped[list["SocialPost"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
+
     @property
     def is_verified(self) -> bool:
         return self.verification is SocialVerification.DECLARED
+
+
+class SocialPost(TimestampMixin, Base):
+    """One public post, collected through a platform's own API.
+
+    **Everything here arrived by a route the platform publishes.** Nothing is
+    scraped, no page is fetched that a platform did not offer an endpoint
+    for, and a platform with no such endpoint simply has no rows -- which is
+    the honest outcome and the one §5 asks for.
+
+    `url` is the post as a reader can open it, and `platform_post_id` is what
+    makes a second collection pass idempotent. Both matter for the same
+    reason every other claim in this product carries a link: an analysis of
+    what a competitor is doing has to be checkable against the thing they
+    actually published.
+
+    Metrics are nullable because platforms differ in what they expose and in
+    what they expose to whom. A missing view count is missing, not zero, and
+    a chart that cannot tell those apart is a chart that lies.
+    """
+
+    __tablename__ = "social_posts"
+    __table_args__ = (
+        # One row per post per account. Collection runs on a schedule and
+        # overlaps; the second pass must update rather than duplicate.
+        UniqueConstraint(
+            "profile_id", "platform_post_id", name="uq_social_post_identity"
+        ),
+        Index("ix_social_posts_published", "profile_id", "published_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("company_social_profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    #: The platform's id for the post: a YouTube video id, and whatever the
+    #: equivalent is elsewhere.
+    platform_post_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    view_count: Mapped[int | None] = mapped_column(Integer)
+    like_count: Mapped[int | None] = mapped_column(Integer)
+    comment_count: Mapped[int | None] = mapped_column(Integer)
+
+    collected_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    #: Set when the analysis step has read this post, so a pass does not pay
+    #: to reason about the same upload twice. Null means not yet analysed.
+    analysed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    profile: Mapped[CompanySocialProfile] = relationship(back_populates="posts")

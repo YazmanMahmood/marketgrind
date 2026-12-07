@@ -8,6 +8,7 @@
     python -m app.cli create-admin
     python -m app.cli seed-demo [--purge]
     python -m app.cli newsrooms [--company NAME] [--dry-run]
+    python -m app.cli social [--company NAME] [--discover-only|--collect-only]
     python -m app.cli match
     python -m app.cli send [--kind digest|immediate|both]
     python -m app.cli test-email you@example.pk
@@ -671,6 +672,80 @@ def cmd_newsrooms(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_social(args: argparse.Namespace) -> int:
+    """Find each company's social accounts, then collect what may be read.
+
+    Two steps, and the second is deliberately small. Discovery reads each
+    company's own website and records the accounts it declares there, for
+    all five platforms. Collection then reads the ones a platform lawfully
+    permits -- YouTube today -- and reports every account it may not touch
+    along with the reason.
+
+    The reasons are the useful half of the output. "LinkedIn forbids it" and
+    "no YouTube key is configured" look identical from an empty screen, and
+    only one of them is fixable this afternoon.
+    """
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models.enums import WatchStatus
+    from app.models.user import TrackedCompany
+    from app.social import collect as social_collect
+    from app.social import discovery as social_discovery
+
+    with session_scope() as db:
+        companies = list(
+            db.scalars(
+                select(TrackedCompany)
+                .where(TrackedCompany.status == WatchStatus.CONFIRMED)
+                .order_by(TrackedCompany.name)
+            )
+        )
+        if args.company:
+            wanted = args.company.lower()
+            companies = [c for c in companies if wanted in c.name.lower()]
+
+        if not companies:
+            print("No confirmed companies to look at.")
+            return 0
+
+        total_new = total_units = 0
+        notes: list[str] = []
+
+        for company in companies:
+            if not args.collect_only:
+                found = social_discovery.refresh(db, company)
+                if found.found:
+                    accounts = ", ".join(
+                        f"{item.platform.label}/{item.handle}" for item in found.found
+                    )
+                    print(f"  {company.name}: {accounts}")
+                elif found.limitation:
+                    notes.append(f"{company.name}: {found.limitation}")
+
+            if args.discover_only:
+                continue
+
+            report = social_collect.for_company(db, company)
+            total_new += report.new
+            total_units += report.units_spent
+            if report.new:
+                print(f"    collected {report.new} new post(s)")
+            notes.extend(f"{company.name}: {line}" for line in report.skipped)
+
+        print()
+        print(
+            f"{total_new} new post(s) across {len(companies)} companies, "
+            f"{total_units} YouTube quota unit(s) of 10,000 a day."
+        )
+        if notes:
+            print()
+            print("Not collected, and why:")
+            for line in notes:
+                print(f"  {line}")
+    return 0
+
+
 def cmd_send(args: argparse.Namespace) -> int:
     """Send alerts. Digests, immediate alerts, or both."""
     from app.alerts.send import run_digests, run_immediate_alerts
@@ -963,6 +1038,19 @@ def main(argv: list[str] | None = None) -> int:
         "--dry-run", action="store_true", help="report what was found, register nothing"
     )
     newsrooms.set_defaults(func=cmd_newsrooms)
+
+    social = sub.add_parser(
+        "social",
+        help="find each company's social accounts and collect what may be read",
+    )
+    social.add_argument("--company", help="only companies whose name contains this")
+    social.add_argument(
+        "--discover-only", action="store_true", help="find accounts, collect nothing"
+    )
+    social.add_argument(
+        "--collect-only", action="store_true", help="skip discovery, collect only"
+    )
+    social.set_defaults(func=cmd_social)
 
     match_cmd = sub.add_parser("match", help="match analysed articles to users")
     match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")

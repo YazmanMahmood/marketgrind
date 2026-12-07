@@ -35,7 +35,7 @@ from app.models.monitoring import (
     TopicSeed,
     TranslationLog,
 )
-from app.models.social import CompanySocialProfile
+from app.models.social import CompanySocialProfile, SocialPost
 from app.models.source import Source, SourceFetchLog
 from app.models.user import (
     BusinessBrief,
@@ -66,6 +66,7 @@ __all__ = [
     "SourceFetchLog",
     # social
     "CompanySocialProfile",
+    "SocialPost",
     # users
     "BusinessBrief",
     "BusinessDependency",

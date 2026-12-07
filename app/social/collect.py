@@ -1,0 +1,179 @@
+"""Storing what a platform's API returned, against the account it came from.
+
+The join between the two halves of §5. Discovery proved which accounts
+belong to a company; this reads the ones a platform will lawfully let us
+read, and writes the posts where the analysis step can find them.
+
+**Only verified accounts are collected from.** An account nobody has shown
+belongs to the company is not collected from at all, because the point of
+collecting is to say "your competitor announced this" -- and that sentence
+is worthless, or worse than worthless, if the account was a guess.
+
+**Only platforms that permit it.** `platforms.py` holds the per-platform
+answer and four of the five say no. This module asks that table rather than
+carrying its own opinion, so a platform's terms changing is a one-line edit
+in one file rather than a search through the collector.
+
+**Nothing is paid for silently.** `Report` carries the quota spent, so a run
+against a metered API can be costed rather than estimated.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.logging import get_logger
+from app.models.enums import SocialPlatform, SocialVerification
+from app.models.social import CompanySocialProfile, SocialPost
+from app.models.user import TrackedCompany
+from app.social import platforms, youtube
+
+log = get_logger("social")
+
+
+@dataclass
+class Report:
+    """What one collection pass did, and what it could not do."""
+
+    collected: int = 0
+    new: int = 0
+    units_spent: int = 0
+    #: One line per account we could not read, and why. Not errors: a
+    #: platform that forbids collection is behaving exactly as recorded.
+    skipped: list[str] = field(default_factory=list)
+
+    def note(self, profile: CompanySocialProfile, why: str) -> None:
+        self.skipped.append(f"{profile.platform.value}/{profile.handle}: {why}")
+
+
+def collectable_profiles(db: Session, company: TrackedCompany) -> list[CompanySocialProfile]:
+    """This company's accounts that may lawfully be read.
+
+    Verified, and on a platform that offers a method. Everything else is
+    left alone and reported rather than attempted.
+    """
+    rows = db.scalars(
+        select(CompanySocialProfile).where(
+            CompanySocialProfile.tracked_company_id == company.id,
+            CompanySocialProfile.verification == SocialVerification.DECLARED,
+        )
+    )
+    return [row for row in rows if platforms.by_key(row.platform).available]
+
+
+def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
+    """Write uploads against one account. Returns how many are new.
+
+    Idempotent on `(profile, platform_post_id)`. A second pass over a
+    channel that has published nothing new writes nothing, which is what
+    lets this run on a schedule without the row count climbing forever.
+
+    An existing post has its title and description refreshed -- a company
+    does edit a description after publishing -- but keeps `analysed_at`,
+    because a re-read is not a reason to pay to reason about it again.
+    """
+    if not uploads:
+        return 0
+
+    now = dt.datetime.now(dt.UTC)
+    existing = {
+        row.platform_post_id: row
+        for row in db.scalars(
+            select(SocialPost).where(SocialPost.profile_id == profile.id)
+        )
+    }
+
+    new = 0
+    for upload in uploads:
+        row = existing.get(upload.video_id)
+        if row is not None:
+            row.title = upload.title or row.title
+            row.body = upload.description or row.body
+            continue
+        db.add(
+            SocialPost(
+                profile_id=profile.id,
+                platform_post_id=upload.video_id,
+                url=upload.url,
+                title=upload.title or None,
+                body=upload.description or None,
+                published_at=upload.published_at,
+                collected_at=now,
+            )
+        )
+        new += 1
+
+    profile.verified_at = profile.verified_at or now
+    db.commit()
+    return new
+
+
+def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
+    """Collect every account of this company's that we may read."""
+    report = Report()
+
+    for profile in collectable_profiles(db, company):
+        if profile.platform is not SocialPlatform.YOUTUBE:
+            # The table says this platform is collectable but nothing here
+            # knows how yet. Worth saying out loud rather than passing over
+            # in silence: it means a collector is owed, not that the
+            # platform refused.
+            report.note(profile, "no collector is built for this platform yet")
+            continue
+
+        result = youtube.collect(
+            profile.handle, channel_id=profile.platform_account_id, client=client
+        )
+        report.units_spent += result.units_spent
+
+        # Even a failed lookup may have resolved the channel id, and storing
+        # it makes the next attempt cheaper.
+        if result.channel_id and not profile.platform_account_id:
+            profile.platform_account_id = result.channel_id[:120]
+            db.commit()
+
+        if not result.ok:
+            report.note(profile, result.limitation)
+            continue
+
+        report.collected += len(result.uploads)
+        report.new += store(db, profile, result.uploads)
+
+    # Platforms we verified an account on but may not read. Reported so the
+    # interface can explain an empty panel instead of leaving it blank.
+    for profile in db.scalars(
+        select(CompanySocialProfile).where(
+            CompanySocialProfile.tracked_company_id == company.id,
+            CompanySocialProfile.verification == SocialVerification.DECLARED,
+        )
+    ):
+        platform = platforms.by_key(profile.platform)
+        if not platform.available:
+            report.note(profile, platform.collection)
+
+    log.info(
+        "social collection finished",
+        extra={
+            "company": company.name,
+            "new": report.new,
+            "units": report.units_spent,
+        },
+    )
+    return report
+
+
+def recent(db: Session, company: TrackedCompany, limit: int = 20) -> list[SocialPost]:
+    """This company's collected posts, newest first."""
+    return list(
+        db.scalars(
+            select(SocialPost)
+            .join(CompanySocialProfile)
+            .where(CompanySocialProfile.tracked_company_id == company.id)
+            .order_by(SocialPost.published_at.desc().nullslast())
+            .limit(limit)
+        )
+    )
