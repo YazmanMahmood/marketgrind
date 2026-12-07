@@ -26,6 +26,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.analysis import pace
 from app.config import get_settings
 from app.logging import get_logger
 from app.models.enums import LlmPurpose
@@ -41,8 +42,9 @@ _BACKOFF_SECONDS = (1.0, 4.0, 10.0)
 #: A floor on the gap between consecutive calls from this process. Not a rate
 #: limiter -- Groq's own limits are the real constraint and we discover them
 #: from the 429s we log -- just enough to stop a batch of forty articles
-#: arriving as forty simultaneous requests.
-DEFAULT_MIN_INTERVAL_SECONDS = 0.5
+#: arriving as forty simultaneous requests. Re-exported from `pace`, which
+#: owns the gate itself.
+DEFAULT_MIN_INTERVAL_SECONDS = pace.DEFAULT_MIN_INTERVAL_SECONDS
 
 #: Models wrap JSON in a markdown fence often enough to be worth handling,
 #: instructions notwithstanding.
@@ -138,24 +140,6 @@ def _json_candidates(text: str) -> list[str]:
     return candidates
 
 
-class _Pace:
-    """Keeps consecutive calls from this process a minimum distance apart."""
-
-    def __init__(self, min_interval: float) -> None:
-        self._min_interval = min_interval
-        self._last = 0.0
-        self._lock = threading.Lock()
-
-    def wait(self) -> None:
-        if self._min_interval <= 0:
-            return
-        with self._lock:
-            gap = time.monotonic() - self._last
-            if gap < self._min_interval:
-                time.sleep(self._min_interval - gap)
-            self._last = time.monotonic()
-
-
 class GroqClient:
     """A thin, well-behaved wrapper over the official SDK.
 
@@ -180,7 +164,10 @@ class GroqClient:
         # attempts it made, and that count is one of the numbers the admin
         # page is required to show.
         self.max_retries = max_retries if max_retries is not None else settings.groq_max_retries
-        self._pace = _Pace(min_interval_seconds)
+        # Process-wide, not per-instance. Most callers build a client at the
+        # point of use, so a gate stored on the instance gave each call its
+        # own and paced nothing. See app/analysis/pace.py.
+        self._pace = pace.for_provider("groq", min_interval_seconds)
         self._client: Any = None
 
     @property

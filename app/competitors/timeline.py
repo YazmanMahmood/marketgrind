@@ -158,19 +158,39 @@ def extract(
     body: str | None,
     client: GroqClient | None = None,
 ) -> list[Development]:
-    """Ask what this article says this company did. Stores nothing."""
-    client = client or GroqClient()
-    result = client.complete(
-        system=system_prompt(TASK),
-        user=(
-            f"Company: {company.name}\n"
-            f"Publication: {article.source.name if article.source else 'unknown'}\n"
-            f"Headline: {article.display_title}\n\n"
-            f"Article:\n{(body or '')[:MAX_BODY_CHARS]}"
-        ),
-        purpose=LlmPurpose.ANALYSIS,
-        max_tokens=MAX_TOKENS,
+    """Ask what this article says this company did. Stores nothing.
+
+    Routed through `app.analysis.llm` but deliberately **not** a deep task,
+    and the distinction is the whole of §8. Reading a development out of a
+    story is structured extraction from evidence already in front of the
+    model, which is the work Groq is assigned, and it runs once per company
+    per article -- the batch path makes dozens in a pass. Judging whether
+    that company is a competitor at all is the reasoning, and that one goes
+    to Gemini.
+
+    It routes anyway so every call in the product is logged, paced and
+    costed through one layer, rather than this one going around it.
+    """
+    from app.analysis import llm
+
+    system = system_prompt(TASK)
+    prompt = (
+        f"Company: {company.name}\n"
+        f"Publication: {article.source.name if article.source else 'unknown'}\n"
+        f"Headline: {article.display_title}\n\n"
+        f"Article:\n{(body or '')[:MAX_BODY_CHARS]}"
     )
+    if client is not None:
+        result = client.complete(
+            system=system, user=prompt,
+            purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+        )
+    else:
+        result = llm.complete(
+            "competitor_development",
+            system=system, user=prompt,
+            purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+        )
     db.add(result.to_log(article_id=article.id))
 
     if not result.ok:
@@ -266,7 +286,9 @@ def run_extraction(db: Session, limit: int = 25) -> int:
         .limit(limit * 3)
     ).all()
 
-    client = GroqClient()
+    # No client built here. `extract` routes each call itself, and the pace
+    # gate is process-wide, so a shared instance bought nothing except a
+    # second place deciding which provider answers.
     written = 0
     seen: set[tuple[int, int]] = set()
 
@@ -288,7 +310,7 @@ def run_extraction(db: Session, limit: int = 25) -> int:
             if existing is not None:
                 continue
 
-            written += store(db, company, article, extract(db, company, article, body, client))
+            written += store(db, company, article, extract(db, company, article, body))
             db.commit()
             if len(seen) >= limit:
                 log.info("development extraction finished", extra={"written": written})

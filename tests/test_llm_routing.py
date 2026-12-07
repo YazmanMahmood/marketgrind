@@ -24,6 +24,7 @@ than trusted, because the one place it would surface is a crash report.
 from __future__ import annotations
 
 import datetime as dt
+import time
 
 import pytest
 
@@ -47,19 +48,53 @@ def _result() -> LlmResult:
 def test_the_judgement_tasks_go_to_gemini_when_it_is_configured(monkeypatch) -> None:
     monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
 
-    for task in ("business_profile", "competitor_classification"):
+    for task in (
+        "business_profile",
+        "competitor_classification",
+        "competitor_discovery",
+        "assistant_answer",
+    ):
         assert isinstance(llm.client_for(task), GeminiClient), task
 
 
 def test_everything_per_article_stays_on_groq(monkeypatch) -> None:
     """The collector processes a hundred articles in a run. Latency per
-    article is the whole cost, and the faster model is the right one."""
+    article is the whole cost, and the faster model is the right one.
+
+    `competitor_development` is the one worth naming. Reading what a company
+    did out of a story is structured extraction from evidence already in
+    front of the model, which §8 puts on Groq -- even though deciding
+    whether that company is a competitor at all goes to Gemini.
+    """
     from app.analysis.groq_client import GroqClient
 
     monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
 
-    for task in ("analysis", "translation", "relevance", ""):
+    for task in ("analysis", "translation", "relevance", "competitor_development", ""):
         assert isinstance(llm.client_for(task), GroqClient), task
+
+
+def test_every_deep_task_is_one_something_actually_calls() -> None:
+    """A task name routed to Gemini with no caller is a claim the product
+    does not support.
+
+    §8 names seven kinds of work for Gemini. Three -- social media
+    intelligence, market research, startup evaluation -- have no code yet
+    and are documented in a comment rather than listed, so that this stays
+    true.
+    """
+    import pathlib
+
+    source = " ".join(
+        path.read_text(encoding="utf-8")
+        for path in pathlib.Path("app").rglob("*.py")
+        if path.name != "llm.py"
+    )
+    for task in llm.DEEP_TASKS:
+        assert f'"{task}"' in source, (
+            f"{task!r} is routed to Gemini but nothing calls it. Remove it "
+            "from DEEP_TASKS until the feature exists."
+        )
 
 
 def test_without_a_gemini_key_everything_uses_groq(monkeypatch) -> None:
@@ -271,3 +306,96 @@ def test_an_answer_goes_stale() -> None:
     """A judgement about a market six months out of date is worse than no
     judgement, because it does not look out of date."""
     assert dt.timedelta(days=1) <= llm.CACHE_TTL <= dt.timedelta(days=90)
+
+
+# -- pacing ------------------------------------------------------------------
+
+
+def test_two_clients_built_separately_share_one_gate() -> None:
+    """The bug this module was extracted to fix.
+
+    `_Pace` used to live on the client instance, and almost every caller
+    wrote `GroqClient()` at the point of use -- so each call got a fresh
+    gate with a last-call time of zero and nothing ever waited. A gate that
+    is not shared is not a gate.
+    """
+    from app.analysis import pace
+    from app.analysis.groq_client import GroqClient
+
+    pace.reset()
+    first, second = GroqClient(api_key="x"), GroqClient(api_key="y")
+    assert first._pace is second._pace
+
+
+def test_each_provider_queues_on_its_own_gate() -> None:
+    """Groq and Gemini have separate limits. Making one wait behind the
+    other would spend latency to buy nothing."""
+    from app.analysis import pace
+
+    pace.reset()
+    assert pace.for_provider("groq") is not pace.for_provider("gemini")
+    assert pace.for_provider("groq") is pace.for_provider("groq")
+
+
+def test_a_gates_interval_is_fixed_when_it_is_created() -> None:
+    """Otherwise the spacing everyone gets depends on which caller built the
+    gate first, which is not something a reader could predict."""
+    from app.analysis import pace
+
+    pace.reset()
+    gate = pace.for_provider("groq", 0.5)
+    assert pace.for_provider("groq", 99.0) is gate
+    assert gate.min_interval == 0.5
+
+
+def test_a_gate_actually_delays_the_second_caller() -> None:
+    """The tolerance is not slack, it is `time.sleep`. On Windows it returns
+    a few milliseconds early, so asserting the exact interval makes a test
+    that fails on one platform and not the other. Proving the second caller
+    waited most of the gap proves the gate works."""
+    from app.analysis import pace
+
+    gate = pace.Pace(0.1)
+    started = time.monotonic()
+    gate.wait()
+    gate.wait()
+    assert time.monotonic() - started >= 0.08
+
+
+def test_a_zero_interval_gate_never_sleeps() -> None:
+    """Disabling pacing has to be free, not merely fast."""
+    from app.analysis import pace
+
+    gate = pace.Pace(0)
+    started = time.monotonic()
+    for _ in range(100):
+        gate.wait()
+    assert time.monotonic() - started < 0.05
+
+
+def test_gemini_waits_on_its_gate_before_calling(monkeypatch) -> None:
+    """Gemini had retry backoff but no pacing at all, so a batch of
+    classifications left together and collected a row of 429s."""
+    from app.analysis import pace
+
+    pace.reset()
+    waited: list[str] = []
+
+    real = pace.for_provider
+
+    def recording(name, *args, **kwargs):
+        waited.append(name)
+        return real(name, *args, **kwargs)
+
+    monkeypatch.setattr(pace, "for_provider", recording)
+    monkeypatch.setattr(
+        "httpx.post", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no network"))
+    )
+
+    client = GeminiClient(api_key="k", max_retries=0)
+    try:
+        client.complete("s", "u", LlmPurpose.ANALYSIS)
+    except RuntimeError:
+        pass
+
+    assert "gemini" in waited

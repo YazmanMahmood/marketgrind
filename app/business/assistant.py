@@ -286,17 +286,36 @@ def ask(
             "competitor developments in the last month. Once some arrive, ask again."
         )
 
+    from app.analysis import llm
+
+    system = system_prompt(TASK)
+    prompt = f"{context.as_prompt()}\n\nTHE QUESTION\n{question}"
+
+    # Routed rather than pinned to Groq. §8 puts strategic recommendations on
+    # the more capable model, and this is the surface where that shows: the
+    # reader has asked about their own position and is waiting on one answer,
+    # not on a hundred articles.
+    #
+    # Deliberately not cached, unlike the other routed tasks. The context is
+    # rebuilt from rows that change every collection run, so the prompt
+    # rarely repeats and the cache would mostly miss -- and on the occasions
+    # it hit, it would answer a question about "this month" out of last
+    # fortnight's rows.
     try:
-        client = client or GroqClient()
+        if client is not None:
+            result = client.complete(
+                system=system, user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+            )
+        else:
+            result = llm.complete(
+                "assistant_answer",
+                system=system, user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+            )
     except GroqNotConfigured:
         return Answer(error="The assistant is not configured on this deployment.")
 
-    result = client.complete(
-        system=system_prompt(TASK),
-        user=f"{context.as_prompt()}\n\nTHE QUESTION\n{question}",
-        purpose=LlmPurpose.ANALYSIS,
-        max_tokens=MAX_TOKENS,
-    )
     db.add(result.to_log())
     db.commit()
 

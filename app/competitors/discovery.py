@@ -318,25 +318,41 @@ def classify(
         f"Companies our articles have named:\n{candidates.describe(pool)}\n\n"
         f"Choose at most {WANTED}."
     )
+    def ask():
+        if client is not None:
+            answer = client.complete(
+                system=system, user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+            )
+        else:
+            answer = llm.complete(
+                "competitor_classification",
+                system=system, user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+            )
+        db.add(answer.to_log())
+        if not answer.ok:
+            log.warning(
+                "competitor classification failed",
+                extra={"user_id": user.id, "detail": (answer.error or "")[:200]},
+            )
+        return answer
+
+    # Keyed on the whole prompt, which carries both the profile and the
+    # candidate list. Either changing is a different question and gets asked
+    # again; neither changing means a reader who opens the competitor page
+    # twice is not charged for two opinions -- which would also be two
+    # slightly different ones, and read as the product changing its mind.
     if client is not None:
-        result = client.complete(
-            system=system, user=prompt,
-            purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
-        )
+        result = ask()
+        data = result.data if result.ok else None
     else:
-        result = llm.complete(
-            "competitor_classification",
-            system=system, user=prompt,
-            purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+        data = llm.cached(
+            db, user.id, "competitor_classification",
+            llm.prompt_key("competitor_classification", prompt),
+            ask,
         )
-    db.add(result.to_log())
-    if not result.ok:
-        log.warning(
-            "competitor classification failed",
-            extra={"user_id": user.id, "detail": (result.error or "")[:200]},
-        )
-        return []
-    return parse_matches(result.data, pool)
+    return parse_matches(data, pool) if data else []
 
 
 def propose(db: Session, user: User, client: GroqClient | None = None) -> list[Suggestion]:
@@ -346,24 +362,53 @@ def propose(db: Session, user: User, client: GroqClient | None = None) -> list[S
     is UNVERIFIED, because we have no record of our own that these companies
     exist, and the interface says so.
     """
-    client = client or GroqClient()
-    result = client.complete(
-        system=system_prompt(PROPOSE_TASK),
-        user=f"The business:\n\n{_profile_brief(user)}\n\nName up to {WANTED} companies.",
-        purpose=LlmPurpose.ANALYSIS,
-        max_tokens=MAX_TOKENS,
-    )
-    db.add(result.to_log())
-    if not result.ok:
-        log.warning(
-            "competitor proposal failed",
-            extra={"user_id": user.id, "detail": (result.error or "")[:200]},
+    from app.analysis import llm
+
+    brief = _profile_brief(user)
+    prompt = f"The business:\n\n{brief}\n\nName up to {WANTED} companies."
+
+    def ask():
+        if client is not None:
+            answer = client.complete(
+                system=system_prompt(PROPOSE_TASK),
+                user=prompt,
+                purpose=LlmPurpose.ANALYSIS,
+                max_tokens=MAX_TOKENS,
+            )
+        else:
+            answer = llm.complete(
+                "competitor_discovery",
+                system=system_prompt(PROPOSE_TASK),
+                user=prompt,
+                purpose=LlmPurpose.ANALYSIS,
+                max_tokens=MAX_TOKENS,
+            )
+        db.add(answer.to_log())
+        if not answer.ok:
+            log.warning(
+                "competitor proposal failed",
+                extra={"user_id": user.id, "detail": (answer.error or "")[:200]},
+            )
+        return answer
+
+    # An explicit client means a caller wanted that provider -- a test with
+    # a stub, or the admin portal checking one. Serving it a cached answer
+    # from a different provider would defeat the point, so it is skipped.
+    if client is not None:
+        result = ask()
+        data = result.data if result.ok else None
+    else:
+        data = llm.cached(
+            db, user.id, "competitor_discovery",
+            llm.prompt_key("competitor_discovery", "propose", brief),
+            ask,
         )
+    if not data:
         return []
 
     known = _known_names(db, user)
     return [
-        item for item in parse(result.data)
+        item for item in parse(data)
         if normalize_company(item.name) not in known
     ][:WANTED]
 
@@ -374,7 +419,6 @@ def suggest(db: Session, user: User, client: GroqClient | None = None) -> list[S
     Our own register is tried first and is the normal path. The model is asked
     to recall names only when the register offers nothing for this sector.
     """
-    client = client or GroqClient()
     pool = candidates.from_corpus(db, user)
 
     found: list[Suggestion] = []

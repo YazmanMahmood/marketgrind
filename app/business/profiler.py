@@ -331,10 +331,29 @@ def accept(db: Session, user: User, row: BusinessBrief, keywords: list[str],
 
 
 def refresh(db: Session, user: User) -> BusinessBrief | None:
-    """Generate and store in one step. A missing key is not an error."""
+    """Generate and store in one step. A missing key is not an error.
+
+    Passes no client, so `generate` routes and caches. It used to build a
+    `GroqClient` here and hand it down, which pinned the brief to Groq and
+    took the uncached branch -- in the one caller that most wants both,
+    since it runs unattended and a brief whose profile has not changed
+    should not be bought twice.
+    """
     try:
-        client = GroqClient()
-        return store(db, user, generate(db, user, client), model=client.model)
+        brief = generate(db, user)
     except GroqNotConfigured:
         log.info("business brief skipped: no API key")
         return None
+    return store(db, user, brief, model=_answering_model())
+
+
+def _answering_model() -> str:
+    """Which model the brief task is routed to right now.
+
+    Read back from the router rather than from a client this function built,
+    so the name stored beside a brief cannot drift from the one that
+    actually produced it when the routing table changes.
+    """
+    from app.analysis import llm
+
+    return llm.client_for("business_profile").model

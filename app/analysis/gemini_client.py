@@ -39,6 +39,7 @@ from typing import Any
 
 import httpx
 
+from app.analysis import pace
 from app.analysis.groq_client import LlmResult, extract_json
 from app.config import get_settings
 from app.logging import get_logger
@@ -76,8 +77,10 @@ class GeminiClient:
         model: str | None = None,
         timeout: float | None = None,
         max_retries: int | None = None,
+        min_interval_seconds: float = pace.DEFAULT_MIN_INTERVAL_SECONDS,
     ) -> None:
         settings = get_settings()
+        self.min_interval = min_interval_seconds
         self._api_key = (
             api_key if api_key is not None else settings.gemini_api_key.get_secret_value()
         )
@@ -142,6 +145,13 @@ class GeminiClient:
 
         url = f"{API_BASE}/models/{self.model}:generateContent"
         started = time.monotonic()
+
+        # Gemini had retry backoff but no pacing at all, so nothing stopped a
+        # batch of competitor classifications leaving together and collecting
+        # a row of 429s. The gate is shared by every client in this process
+        # and is separate from Groq's: the two have their own limits, and
+        # queueing behind each other would waste both.
+        pace.for_provider("gemini", self.min_interval).wait()
 
         for attempt in range(self.max_retries + 1):
             result.retry_count = attempt

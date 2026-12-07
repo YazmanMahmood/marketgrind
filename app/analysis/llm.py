@@ -47,7 +47,31 @@ log = get_logger("llm")
 #: The tasks Gemini answers when it is configured. Everything else is Groq.
 #: Named by task rather than by `LlmPurpose`, because purpose is what the
 #: admin page groups cost by and several tasks share one.
-DEEP_TASKS = frozenset({"business_profile", "competitor_classification"})
+#:
+#: The brief's §8 assigns Gemini seven kinds of work. Three of them have no
+#: code yet -- social media intelligence analysis, market research, startup
+#: evaluation -- and a task name with no caller is a claim the product does
+#: not support, so those are named here in prose and added when they are
+#: built. What is listed below is what exists:
+#:
+#:   business_profile           reading a business back to its owner
+#:   competitor_classification  whether a company is really a competitor
+#:   competitor_discovery       which companies a business should watch
+#:   assistant_answer           answering a question about their own position
+#:
+#: What deliberately stays on Groq is everything per-article: analysis,
+#: translation, entity extraction, and reading a development out of one
+#: story. §8 assigns those to Groq, and they are the calls the collector
+#: makes a hundred times in a run, where latency per article is the whole
+#: cost.
+DEEP_TASKS = frozenset(
+    {
+        "business_profile",
+        "competitor_classification",
+        "competitor_discovery",
+        "assistant_answer",
+    }
+)
 
 #: How long a cached judgement stays usable. Long enough that reloading a
 #: page is free; short enough that a view of a market cannot quietly go a
