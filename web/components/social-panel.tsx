@@ -11,25 +11,32 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate } from "@/lib/format";
-import type { SocialProfile } from "@/lib/types";
+import { fullDate, titleCase } from "@/lib/format";
+import type { SocialFinding, SocialProfile } from "@/lib/types";
 
 /**
- * A competitor's social accounts, and the honest reason most of them are
- * quiet.
+ * What a competitor has been announcing, and the honest reason most of their
+ * accounts are quiet.
  *
- * The temptation in this panel is to show the accounts and leave the empty
- * ones empty. That would be the worst version of it: three of the five
- * platforms forbid or charge for reading another company's page, a fourth
- * needs a key somebody has not created yet, and from a blank panel all four
- * look identical — and identical to a bug. So every account says which it
- * is, and the one a reader can fix this afternoon reads differently from
- * the one nobody can fix at all.
+ * **Findings lead, posts follow.** A list of video titles is raw material; a
+ * reader wants "they commissioned a second line at Pezu". The titles stay
+ * underneath, because a finding is a reading of a post and a reader should
+ * always be one click from the post.
  *
- * The evidence link is the other half. Every account here was found on the
- * company's own website, and a link to that page is what lets a reader
- * check rather than trust. An account we cannot evidence never appears,
- * because the backend does not return one.
+ * **Every finding says whose claim it is.** These are read out of posts the
+ * company published about itself, which makes them good evidence that an
+ * announcement was made and weak evidence that it was true. The panel says
+ * "they said" rather than asserting it, prints the words it was read from
+ * underneath, and labels an assessment as one.
+ *
+ * **The limitations are not an apology.** Three of the five platforms forbid
+ * or charge for reading another company's page, a fourth needs a key
+ * somebody has not created yet, and from a blank panel all four look
+ * identical — and identical to a bug. So every account says which it is, and
+ * the one a reader can fix this afternoon reads differently from the one
+ * nobody can fix at all. The same applies to an empty findings list: not
+ * collected, not yet analysed, and analysed with nothing to report are three
+ * different states, and the backend names which.
  */
 export function SocialPanel({
   companyId,
@@ -49,10 +56,27 @@ export function SocialPanel({
   return (
     <Card>
       <CardHeader
-        title={`${companyName} — where they post`}
-        hint="Accounts their own website links to. We record an account only when the company has published it as its own."
+        title={`${companyName} — what they are announcing`}
+        hint="Read from posts on accounts their own website links to. What a company says about itself, not what anyone has confirmed."
       />
       <CardBody className="space-y-4">
+        {data.findings.length > 0 ? (
+          <ul className="divide-y divide-line">
+            {data.findings.map((finding) => (
+              <li key={finding.id} className="py-3 first:pt-0">
+                <FindingRow finding={finding} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          data.profiles.length > 0 && (
+            <Empty
+              title="Nothing announced"
+              hint={data.findingsLimitation || undefined}
+            />
+          )
+        )}
+
         {data.profiles.length === 0 && (
           <Empty
             title="No accounts verified"
@@ -60,9 +84,18 @@ export function SocialPanel({
           />
         )}
 
-        {data.profiles.map((profile) => (
-          <ProfileRow key={profile.id} profile={profile} />
-        ))}
+        {data.profiles.length > 0 && (
+          <div className="border-t border-line pt-3">
+            <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+              Where they post
+            </p>
+            <div className="space-y-3">
+              {data.profiles.map((profile) => (
+                <ProfileRow key={profile.id} profile={profile} />
+              ))}
+            </div>
+          </div>
+        )}
 
         {data.posts.length > 0 && (
           <div className="border-t border-line pt-3">
@@ -90,6 +123,49 @@ export function SocialPanel({
         )}
       </CardBody>
     </Card>
+  );
+}
+
+function FindingRow({ finding }: { finding: SocialFinding }) {
+  // `reported` means they stated it plainly; `assessed` means the model read
+  // it from how the post is written. Neither means anyone confirmed it, so
+  // only the weaker of the two is marked — labelling both would make the
+  // distinction invisible, and labelling neither would hide it.
+  const assessed = finding.verification === "assessed";
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip>{titleCase(finding.kind)}</Chip>
+        {assessed && <Chip tone="caution">our reading</Chip>}
+        {finding.location && (
+          <span className="text-2xs text-ink-subtle">{finding.location}</span>
+        )}
+        <span className="ml-auto text-2xs text-ink-subtle">
+          {fullDate(finding.occurredOn)}
+        </span>
+      </div>
+
+      <p className="mt-1 text-sm">{finding.headline}</p>
+
+      {finding.evidence && (
+        <blockquote className="mt-1 border-l-2 border-line pl-2 text-xs text-ink-muted">
+          “{finding.evidence}”
+        </blockquote>
+      )}
+
+      <p className="mt-1 text-2xs text-ink-subtle">
+        They said this on{" "}
+        <a
+          href={finding.postUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:underline"
+        >
+          {finding.platformLabel}
+        </a>
+      </p>
+    </div>
   );
 }
 

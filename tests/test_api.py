@@ -391,6 +391,43 @@ def test_social_metrics_are_nullable_because_platforms_differ() -> None:
         assert schemas.SocialPostOut.model_fields[name].default is None
 
 
+def test_a_finding_cannot_be_shown_without_the_post_behind_it() -> None:
+    """The same rule as a development's article id, and the reason the
+    findings got a table of their own rather than a nullable `article_id`.
+
+    A finding is the model's one-line reading of a post, and `evidence` is
+    the words it read it from. Both are worth little without the upload a
+    reader can open, so neither the id nor the URL is optional.
+    """
+    fields = schemas.SocialFindingOut.model_fields
+    assert fields["post_id"].is_required()
+    assert fields["post_url"].is_required()
+
+
+def test_a_finding_says_whether_it_is_their_claim_or_our_reading() -> None:
+    """A post is the company's own and promotional.
+
+    `reported` means they said it plainly, `assessed` means we read it from
+    how the post is written -- and neither means anybody confirmed it. An
+    interface that renders these as established fact is misreading the
+    field, which is why the field is required rather than defaulted.
+    """
+    assert schemas.SocialFindingOut.model_fields["verification"].is_required()
+
+
+def test_an_empty_findings_list_says_which_kind_of_empty_it_is() -> None:
+    """Not collected, collected but not analysed, and analysed with nothing
+    to report are three different states.
+
+    Only the middle one is anybody's to act on, and from a blank list all
+    three look the same -- and like a bug. The same reasoning as the
+    per-account collection limitations.
+    """
+    fields = schemas.CompetitorSocialOut.model_fields
+    assert "findings" in fields
+    assert fields["findings_limitation"].default == ""
+
+
 def test_onboarding_is_skippable_except_for_the_industry() -> None:
     """The product's own position: a form that refuses to save until it is
     perfect is a form people abandon halfway. Industry is the exception,

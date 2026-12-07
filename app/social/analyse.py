@@ -38,7 +38,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.analysis.charter import system_prompt
 from app.logging import get_logger
@@ -372,11 +372,21 @@ def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
 def recent(
     db: Session, company: TrackedCompany, limit: int = 20
 ) -> list[SocialFinding]:
-    """What this company has been saying about itself, newest first."""
+    """What this company has been saying about itself, newest first.
+
+    The post and its profile are loaded with the findings, not after them.
+    Rendering one finding reaches through both -- for the link a reader opens
+    and for the platform it was said on -- so lazy loading would turn one
+    page load into forty-one queries, and the competitors page shows this for
+    every confirmed competitor at once.
+    """
     return list(
         db.scalars(
             select(SocialFinding)
             .where(SocialFinding.tracked_company_id == company.id)
+            .options(
+                joinedload(SocialFinding.post).joinedload(SocialPost.profile)
+            )
             .order_by(
                 SocialFinding.occurred_on.desc().nullslast(),
                 SocialFinding.id.desc(),

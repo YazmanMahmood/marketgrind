@@ -218,6 +218,54 @@ def test_the_analysis_queue_compiles_and_waits_for_the_body(db) -> None:
 # -- migrations that read as correct and do nothing --------------------------
 
 
+# -- the social engine -------------------------------------------------------
+
+
+def _company():
+    """A tracked company with an id and nothing else. The queries need no more."""
+    from app.models.user import TrackedCompany
+
+    return TrackedCompany(id=3, user_id=7, name="Lucky Cement")
+
+
+def test_the_social_analysis_queue_compiles_for_postgres(db) -> None:
+    """Posts nobody has read yet, joined back to their company.
+
+    Both of this module's queries order on a nullable column -- a post with
+    no publication date is ordinary, because not every platform gives one --
+    so both are exactly the shape that produced `NULLS LAST DESC` and a 500
+    on the very first real request.
+    """
+    from app.social import analyse as social_analyse
+
+    social_analyse.unanalysed(db, _company())
+    assert db.statements
+
+
+def test_the_social_findings_query_compiles_for_postgres(db) -> None:
+    """What the competitors panel reads on every page load."""
+    from app.social import analyse as social_analyse
+
+    social_analyse.recent(db, _company())
+    assert db.statements
+
+
+def test_the_social_queries_order_nulls_after_a_direction(db) -> None:
+    """The same guard as the feed, applied to the queries written since."""
+    from app.social import analyse as social_analyse
+    from app.social import collect as social_collect
+
+    company = _company()
+    social_analyse.unanalysed(db, company)
+    social_analyse.recent(db, company)
+    social_collect.recent(db, company)
+
+    for sql in db.statements:
+        assert "NULLS LAST DESC" not in sql.upper(), sql
+        assert "NULLS FIRST DESC" not in sql.upper(), sql
+        assert "NULLS LAST ASC" not in sql.upper(), sql
+
+
 def test_no_migration_hides_a_constraint_inside_create_table() -> None:
     """`use_alter` in an `op.create_table` is silently discarded.
 

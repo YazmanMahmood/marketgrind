@@ -354,16 +354,55 @@ class SocialProfileOut(Camel):
     post_count: int = 0
 
 
+class SocialFindingOut(Camel):
+    """Something a competitor said about itself, read out of its own post.
+
+    `post_id` and `post_url` are not decoration. The finding is the model's
+    one-line reading and `evidence` is the words it read it from; both are
+    worth little without the upload a reader can open and check. The row
+    cannot exist without one -- `social_findings.social_post_id` is NOT NULL
+    -- so the client may rely on the link being there.
+
+    **This is what the company said, not what happened.** A post is
+    first-party and promotional, which makes it good evidence that an
+    announcement was made and weak evidence that it was true. `verification`
+    separates a plainly stated claim from the model's reading of one, but
+    even `reported` here means *they said this*. An interface that renders
+    these as established facts is misreading the field.
+    """
+
+    id: int
+    kind: str
+    #: reported | assessed. See the class docstring: neither means confirmed.
+    verification: str
+    headline: str
+    #: The words from the post that support it, checked against the post
+    #: before the row was written.
+    evidence: str | None = None
+    location: str | None = None
+    occurred_on: dt.date | None = None
+    post_id: int
+    post_url: str
+    platform: str
+    platform_label: str
+
+
 class CompetitorSocialOut(Camel):
     """A competitor's accounts and what has been collected from them."""
 
     company_id: int
     profiles: list[SocialProfileOut] = Field(default_factory=list)
     posts: list[SocialPostOut] = Field(default_factory=list)
+    findings: list[SocialFindingOut] = Field(default_factory=list)
     #: Said plainly when there is nothing at all: no website on file, or a
     #: site that links no accounts. Not an error -- a perfectly ordinary
     #: state that the interface should explain rather than render as blank.
     limitation: str = ""
+    #: Why there are no findings, when there are posts to have read. Posts
+    #: collected but not yet analysed is a different state from posts
+    #: analysed and found to contain nothing, and only the first is anybody's
+    #: to act on. Empty when findings are present.
+    findings_limitation: str = ""
 
 
 class CompetitorsOut(Camel):

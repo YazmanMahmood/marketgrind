@@ -249,6 +249,33 @@ def social_post(row) -> schemas.SocialPostOut:
     )
 
 
+def social_finding(row) -> schemas.SocialFindingOut:
+    """One finding, with the upload it was read from attached.
+
+    The platform comes off the post's profile rather than being stored on
+    the finding. Denormalising it would have been a third copy of a fact the
+    row already reaches in two steps, and the only caller loads the post
+    anyway to get its URL.
+    """
+    from app.social import platforms
+
+    post = row.post
+    platform = platforms.by_key(post.profile.platform)
+    return schemas.SocialFindingOut(
+        id=row.id,
+        kind=row.kind.value,
+        verification=row.verification.value,
+        headline=row.headline,
+        evidence=row.evidence,
+        location=row.location,
+        occurred_on=row.occurred_on,
+        post_id=post.id,
+        post_url=post.url,
+        platform=post.profile.platform.value,
+        platform_label=platform.label,
+    )
+
+
 def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
     """The overview, already assembled and ranked by `app/users/overview.py`.
 

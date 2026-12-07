@@ -360,6 +360,7 @@ def competitor_social(
     dashboard already follows for Groq.
     """
     from app.models.social import SocialPost
+    from app.social import analyse as social_analyse
     from app.social import collect as social_collect
     from app.social import discovery as social_discovery
 
@@ -374,13 +375,36 @@ def competitor_social(
         ).all()
     )
 
+    posts = social_collect.recent(db, company)
+    findings = social_analyse.recent(db, company)
+
     out = schemas.CompetitorSocialOut(
         company_id=company.id,
         profiles=[
             serialise.social_profile(row, counts.get(row.id, 0)) for row in profiles
         ],
-        posts=[serialise.social_post(row) for row in social_collect.recent(db, company)],
+        posts=[serialise.social_post(row) for row in posts],
+        findings=[serialise.social_finding(row) for row in findings],
     )
+
+    # Three states look identical from an empty findings list, and only one
+    # of them is anybody's to act on. Saying which is the same rule the
+    # per-account limitations already follow.
+    if not findings:
+        if not posts:
+            out.findings_limitation = (
+                "Nothing has been collected to read yet."
+            )
+        elif any(post.analysed_at is None for post in posts):
+            out.findings_limitation = (
+                "Posts have been collected but not yet analysed."
+            )
+        else:
+            out.findings_limitation = (
+                "Their recent posts have been analysed and none of them "
+                "announced anything -- advertisements, greetings and brand "
+                "videos, which is most of what a channel carries."
+            )
 
     if not profiles:
         out.limitation = (

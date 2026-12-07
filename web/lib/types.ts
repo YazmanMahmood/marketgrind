@@ -173,11 +173,40 @@ export interface SocialProfile {
   postCount: number;
 }
 
+export interface SocialFinding {
+  id: number;
+  kind: string;
+  /**
+   * `reported` | `assessed`. Neither means confirmed. A post is the company's
+   * own and promotional, so `reported` means *they said this* — good evidence
+   * an announcement was made, weak evidence that it was true. Rendering these
+   * as established facts misreads the field.
+   */
+  verification: string;
+  headline: string;
+  /** The words from the post it was read from, checked before storing. */
+  evidence: string | null;
+  location: string | null;
+  occurredOn: string | null;
+  /** Always present: the row cannot exist without the post behind it. */
+  postId: number;
+  postUrl: string;
+  platform: string;
+  platformLabel: string;
+}
+
 export interface CompetitorSocial {
   companyId: number;
   profiles: SocialProfile[];
   posts: SocialPost[];
+  findings: SocialFinding[];
   limitation: string;
+  /**
+   * Why there are no findings. Not collected, collected but not analysed, and
+   * analysed with nothing to report are three different states, and only the
+   * middle one is anybody's to act on. Empty when findings are present.
+   */
+  findingsLimitation: string;
 }
 
 export interface OverviewStats {
