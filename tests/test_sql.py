@@ -218,6 +218,45 @@ def test_the_analysis_queue_compiles_and_waits_for_the_body(db) -> None:
 # -- migrations that read as correct and do nothing --------------------------
 
 
+# -- startup evaluation ------------------------------------------------------
+
+
+def test_the_startup_evidence_queries_compile_for_postgres(db, user) -> None:
+    """Three queries, all ordering on `published_at`, which is nullable.
+
+    The same shape that compiled to `NULLS LAST DESC` and answered 500 on
+    the dashboard's first real request. Worth saying again here: this module
+    had never run against a database when it was written, and the suite does
+    not have one.
+    """
+    from app.startup import evaluate as startup
+
+    startup.retrieve(db, user, "furniture", "PK")
+    assert db.statements
+
+    for sql in db.statements:
+        assert "NULLS LAST DESC" not in sql.upper(), sql
+        assert "NULLS FIRST DESC" not in sql.upper(), sql
+
+
+def test_the_startup_competitor_query_is_scoped_to_one_user(db, user) -> None:
+    """The price and news evidence is corpus-wide, which is right -- a cement
+    price is not one business's property.
+
+    The competitor half is not. A watchlist is a list of who a business
+    considers a rival, and leaking it into another business's evaluation
+    would be the one place this feature could expose a tenant to a tenant.
+    """
+    from app.startup import evaluate as startup
+
+    startup.retrieve(db, user, "furniture", "PK")
+
+    tracked = [sql for sql in db.statements if "tracked_companies" in sql.lower()]
+    assert tracked, "no query touched the watchlist at all"
+    for sql in tracked:
+        assert "user_id" in sql.lower(), sql
+
+
 # -- the impact page ---------------------------------------------------------
 
 

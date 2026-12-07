@@ -817,6 +817,64 @@ def cmd_social_analyse(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_evaluate(args: argparse.Namespace) -> int:
+    """Evaluate a venture against what the corpus actually holds.
+
+    Prints the gaps as prominently as the findings, because for several of
+    §3's nine dimensions the gap *is* the answer -- we hold no market sizes,
+    no demand figures and no customer counts, and saying so is the honest
+    output rather than a failure of this command.
+    """
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models.user import User
+    from app.startup import evaluate as startup
+
+    with session_scope() as db:
+        user = db.scalars(
+            select(User).where(User.email == args.email)
+        ).first()
+        if user is None:
+            print(f"No user with that email: {args.email}")
+            return 1
+
+        profile = user.profile
+        industry = args.industry or (profile.industry if profile else "")
+        country = args.country or (profile.country if profile else "PK")
+        if not industry:
+            print("No industry on the profile, and none given. Pass --industry.")
+            return 1
+
+        result = startup.evaluate(db, user, args.idea, industry, country)
+
+        print(f"{result.industry_label} · {result.country_name}")
+        print(f"{result.idea}")
+        print()
+        if result.limitation:
+            print(result.limitation)
+            return 0
+        if result.summary:
+            print(result.summary)
+            print()
+
+        for section in result.sections:
+            print(f"{section.label}")
+            if section.answered:
+                print(f"  {section.finding}")
+                for source in section.used:
+                    print(f"    [{source.index}] {source.title or source.text[:70]}")
+            else:
+                print(f"  not answerable: {section.gap}")
+            print()
+
+        print(
+            f"{result.answered_count} of {len(result.sections)} dimensions "
+            f"answered from {len(result.sources)} source(s)."
+        )
+    return 0
+
+
 def cmd_send(args: argparse.Namespace) -> int:
     """Send alerts. Digests, immediate alerts, or both."""
     from app.alerts.send import run_digests, run_immediate_alerts
@@ -1131,6 +1189,16 @@ def main(argv: list[str] | None = None) -> int:
         "--company", help="only companies whose name contains this"
     )
     social_analyse_cmd.set_defaults(func=cmd_social_analyse)
+
+    evaluate_cmd = sub.add_parser(
+        "evaluate",
+        help="evaluate a venture against the evidence we hold, gaps included",
+    )
+    evaluate_cmd.add_argument("email", help="the business to evaluate it for")
+    evaluate_cmd.add_argument("idea", help="the venture, in a sentence")
+    evaluate_cmd.add_argument("--industry", help="defaults to their profile's")
+    evaluate_cmd.add_argument("--country", help="defaults to their profile's")
+    evaluate_cmd.set_defaults(func=cmd_evaluate)
 
     match_cmd = sub.add_parser("match", help="match analysed articles to users")
     match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")

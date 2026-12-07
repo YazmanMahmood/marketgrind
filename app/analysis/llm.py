@@ -59,6 +59,7 @@ log = get_logger("llm")
 #:   competitor_discovery       which companies a business should watch
 #:   assistant_answer           answering a question about their own position
 #:   social_intelligence        what a competitor said about itself
+#:   startup_evaluation         whether the evidence supports a venture
 #:
 #: What deliberately stays on Groq is everything per-article: analysis,
 #: translation, entity extraction, and reading a development out of one
@@ -72,6 +73,11 @@ log = get_logger("llm")
 #: runs once per competitor rather than once per post, and the work is
 #: judgement rather than extraction: telling an announcement from an
 #: advertisement in a company's own promotional writing.
+#:
+#: `startup_evaluation` is the same shape of work and the one where getting
+#: it wrong is most expensive: it is asked nine questions, four of which the
+#: corpus cannot answer, and the failure is a fluent paragraph rather than a
+#: refusal. It runs once per idea and is cached for a fortnight.
 DEEP_TASKS = frozenset(
     {
         "business_profile",
@@ -79,6 +85,7 @@ DEEP_TASKS = frozenset(
         "competitor_discovery",
         "assistant_answer",
         "social_intelligence",
+        "startup_evaluation",
     }
 )
 
