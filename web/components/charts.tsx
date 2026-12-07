@@ -3,8 +3,8 @@
 import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
 
-import { percent, shortDate } from "@/lib/format";
-import type { Indicator } from "@/lib/types";
+import { fullDate, percent, shortDate } from "@/lib/format";
+import type { DependencyHistory, Indicator } from "@/lib/types";
 
 /**
  * Charts.
@@ -240,6 +240,78 @@ export function ExposureChart({
           color: MUTED,
           fontSize: 10,
         },
+      },
+    ],
+  };
+
+  return <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />;
+}
+
+/**
+ * One dependency's price over time.
+ *
+ * Taller than `IndicatorChart` and labelled on both axes, because this is the
+ * view a reader opened deliberately rather than a sparkline they glanced at.
+ *
+ * The caller is responsible for not rendering this when `hasData` is false.
+ * A chart component that invents an empty state is a chart component that
+ * will one day invent a series, and the whole point of this screen is that
+ * it never does.
+ */
+export function PriceHistoryChart({
+  history,
+  height = 260,
+}: {
+  history: DependencyHistory;
+  height?: number;
+}) {
+  const rising = (history.change ?? 0) > 0;
+  const colour = rising ? TERRACOTTA : OLIVE;
+  const unit = history.unit ?? "";
+
+  const option: EChartsOption = {
+    ...BASE,
+    grid: { left: 8, right: 16, top: 20, bottom: 8, containLabel: true },
+    xAxis: {
+      type: "category",
+      data: history.points.map((point) => point.date),
+      boundaryGap: false,
+      ...axisStyle(true),
+      splitLine: { show: false },
+      axisLabel: {
+        color: SUBTLE,
+        fontSize: 10,
+        formatter: (value: string) => shortDate(value),
+      },
+    },
+    yAxis: { type: "value", scale: true, ...axisStyle(true), name: unit, nameTextStyle: { color: SUBTLE, fontSize: 10, align: "left" } },
+    tooltip: {
+      ...BASE.tooltip,
+      formatter: (params: unknown) => {
+        const rows = params as Array<{ dataIndex: number; data: number }>;
+        const point = history.points[rows[0]?.dataIndex ?? 0];
+        if (!point) return "";
+        const corroborated =
+          point.corroborations > 1
+            ? `<br/><span style="color:${SUBTLE}">${point.corroborations} sources agree</span>`
+            : "";
+        return [
+          `<strong>${point.value.toLocaleString()}</strong> ${unit}`,
+          `<span style="color:${MUTED}">${fullDate(point.date)}</span>`,
+          `<span style="color:${SUBTLE}">${point.sourceName}</span>${corroborated}`,
+        ].join("<br/>");
+      },
+    },
+    series: [
+      {
+        type: "line",
+        data: history.points.map((point) => point.value),
+        smooth: false,
+        symbol: "circle",
+        symbolSize: 6,
+        lineStyle: { width: 2, color: colour },
+        itemStyle: { color: colour },
+        areaStyle: { color: colour, opacity: 0.07 },
       },
     ],
   };

@@ -525,3 +525,40 @@ class BusinessBrief(TimestampMixin, Base):
     @property
     def awaiting_review(self) -> bool:
         return self.generated_at is not None and self.reviewed_at is None
+
+
+class BusinessDependency(TimestampMixin, Base):
+    """One thing this business says it depends on.
+
+    The catalogue in `app/business/catalogue.py` proposes a list per industry.
+    This table is what the owner did with it: kept, removed, or added
+    something we never thought of. Their answer always wins, and `source`
+    records where each row came from so the interface can say "we suggested
+    this" without claiming the owner agreed.
+
+    A removed row is kept with `enabled = False` rather than deleted. Deleting
+    it would mean the industry default reappeared the next time the list was
+    seeded, and a dependency somebody has dismissed coming back is the kind of
+    thing that makes a product feel like it is not listening.
+    """
+
+    __tablename__ = "business_dependencies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: Matches a catalogue slug where it came from there. A user-added
+    #: dependency we have never heard of keeps its own slugified name.
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    label: Mapped[str] = mapped_column(String(120), nullable=False)
+    category: Mapped[str] = mapped_column(String(20), nullable=False, default="material")
+    unit: Mapped[str | None] = mapped_column(String(40))
+    #: "industry" (seeded from the catalogue), "user" (they typed it) or
+    #: "profile" (read out of what they told us at sign-up).
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="industry")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "slug", name="uq_business_dependency"),
+    )

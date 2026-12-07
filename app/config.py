@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     groq_timeout_seconds: float = Field(default=60.0, gt=0)
     groq_max_retries: int = Field(default=1, ge=0, le=5)
 
+    # -- Gemini -------------------------------------------------------------
+    # A second model, used for the two reasoning-heavy, user-triggered jobs:
+    # building a business profile and judging whether a company is really a
+    # competitor. Leave the key empty and those fall back to Groq, which is
+    # what every per-article call uses regardless.
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.5-flash"
+    gemini_timeout_seconds: float = Field(default=90.0, gt=0)
+    gemini_max_retries: int = Field(default=1, ge=0, le=5)
+
     # -- Email --------------------------------------------------------------
     # "console" writes the message to the log instead of sending it. It is the
     # default so that development can never email a real person by accident.
@@ -129,6 +139,7 @@ class Settings(BaseSettings):
             for value in (
                 self.secret_key.get_secret_value(),
                 self.groq_api_key.get_secret_value(),
+                self.gemini_api_key.get_secret_value(),
                 self.email_api_key.get_secret_value(),
             )
             if len(value) >= 8

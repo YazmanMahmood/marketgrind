@@ -238,3 +238,70 @@ def overview(data) -> schemas.OverviewOut:
             for company, count, article in data.competitor_moves
         ],
     )
+
+
+# -- what a business depends on ----------------------------------------------
+
+
+def dependency(row, found=None) -> schemas.DependencyOut:
+    """One dependency row, with whatever price we hold for it.
+
+    `found` is its `History`, built for the whole list in one query rather
+    than one per row -- a construction profile has thirty-one of them, and
+    thirty-one round trips to draw one grid is how a page gets slow without
+    anybody noticing. It may be None, and it may hold no points; both mean
+    "no price yet", which the card states rather than hiding the row.
+    """
+    latest = found.latest if found is not None else None
+    return schemas.DependencyOut(
+        slug=row.slug,
+        label=row.label,
+        category=row.category,
+        # The unit a publication actually used beats the one we expected.
+        unit=(found.unit if found is not None else None) or row.unit,
+        source=row.source,
+        enabled=row.enabled,
+        observations=len(found.points) if found is not None else 0,
+        latest_value=latest.value if latest else None,
+        change=found.change if found is not None else None,
+        direction=found.direction if found is not None else "unchanged",
+    )
+
+
+def observation(point) -> schemas.ObservationOut:
+    return schemas.ObservationOut(
+        date=point.date,
+        value=point.value,
+        unit=point.unit,
+        article_id=point.article_id,
+        source_name=point.source_name,
+        evidence=point.evidence,
+        corroborations=point.corroborations,
+    )
+
+
+def dependency_history(found, ranges: list[str]) -> schemas.DependencyHistoryOut:
+    """A price series, with the derived figures computed once here.
+
+    `change`, `direction` and the rest are properties on the domain object.
+    Serialising them rather than letting the client recompute keeps one
+    definition of what "the change" means -- between the last two recorded
+    prices, not across the window edges.
+    """
+    return schemas.DependencyHistoryOut(
+        slug=found.slug,
+        label=found.label,
+        unit=found.unit,
+        category=found.category,
+        range_key=found.range_key,
+        ranges=ranges,
+        points=[observation(point) for point in found.points],
+        searched_terms=found.searched_terms,
+        latest=observation(found.latest) if found.latest else None,
+        previous=observation(found.previous) if found.previous else None,
+        change=found.change,
+        window_change=found.window_change,
+        direction=found.direction,
+        has_data=found.has_data,
+        plottable=found.plottable,
+    )

@@ -194,22 +194,63 @@ def parse(payload: dict | None) -> Brief:
 
 
 def generate(db: Session, user: User, client: GroqClient | None = None) -> Brief:
-    """Ask for a reading of this business. Stores nothing."""
-    client = client or GroqClient()
-    result = client.complete(
-        system=system_prompt(TASK),
-        user=f"The business:\n\n{describe(user)}",
-        purpose=LlmPurpose.ANALYSIS,
-        max_tokens=MAX_TOKENS,
-    )
-    db.add(result.to_log())
-    if not result.ok:
-        log.warning(
-            "business brief failed",
-            extra={"user_id": user.id, "detail": (result.error or "")[:200]},
+    """Ask for a reading of this business. Stores nothing.
+
+    Routed through `app.analysis.llm`, which sends this to Gemini where one is
+    configured: reading a paragraph somebody wrote about their own company and
+    working out what it exposes them to is the kind of judgement that repays a
+    more capable model, and it happens once rather than per article.
+
+    `client` is still honoured, because the tests pass a stub and the caller
+    that wants a specific provider should get it.
+    """
+    from app.analysis import llm
+
+    prompt = f"The business:\n\n{describe(user)}"
+
+    if client is not None:
+        result = client.complete(
+            system=system_prompt(TASK),
+            user=prompt,
+            purpose=LlmPurpose.ANALYSIS,
+            max_tokens=MAX_TOKENS,
         )
-        return Brief()
-    return parse(result.data)
+        db.add(result.to_log())
+        if not result.ok:
+            log.warning(
+                "business brief failed",
+                extra={"user_id": user.id, "detail": (result.error or "")[:200]},
+            )
+            return Brief()
+        return parse(result.data)
+
+    # Cached on the prompt, which is built from the profile. Nothing about
+    # this business changed means nothing to ask about, and a reader who
+    # reloads the page should not be buying a second opinion -- it would also
+    # be a slightly different one, which reads as the product changing its
+    # mind. `describe(user)` changing is what expires it.
+    def ask():
+        answer = llm.complete(
+            "business_profile",
+            system=system_prompt(TASK),
+            user=prompt,
+            purpose=LlmPurpose.ANALYSIS,
+            max_tokens=MAX_TOKENS,
+        )
+        db.add(answer.to_log())
+        if not answer.ok:
+            log.warning(
+                "business brief failed",
+                extra={"user_id": user.id, "detail": (answer.error or "")[:200]},
+            )
+        return answer
+
+    data = llm.cached(
+        db, user.id, "business_profile",
+        llm.prompt_key("business_profile", prompt),
+        ask,
+    )
+    return parse(data) if data else Brief()
 
 
 def existing(db: Session, user: User) -> BusinessBrief | None:

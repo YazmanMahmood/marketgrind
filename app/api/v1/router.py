@@ -159,6 +159,127 @@ def toggle_save(
     return schemas.OkOut(ok=True, message="Saved." if saved else "Removed from saved.")
 
 
+# -- what a business depends on ----------------------------------------------
+
+
+@router.get("/dependencies", response_model=schemas.DependenciesOut)
+def dependencies_list(
+    range_key: str = Query("3m", alias="range"),
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Everything this business buys or pays for, with or without a price.
+
+    The list and the prices are separate questions. An earlier version
+    rendered only the dependencies we happened to hold a figure for, so a
+    Lahore construction company saw cement and diesel and concluded we did
+    not know what a builder buys. Every row is returned; `observations` says
+    which of them have a series behind them.
+    """
+    from app.business import catalogue, dependencies as deps, industries
+
+    rows = deps.ensure(db, user)
+    found = deps.summarise(db, user, range_key)
+    profile = user.profile
+    industry = profile.industry if profile else None
+
+    items = [serialise.dependency(row, found.get(row.slug)) for row in rows]
+    held = {row.slug for row in rows}
+    available = [
+        schemas.DependencyOut(
+            slug=item.slug, label=item.label, category=item.category,
+            unit=item.unit or None, source="industry", enabled=False,
+        )
+        for item in catalogue.for_industry(industry)
+        if item.slug not in held
+    ]
+
+    return schemas.DependenciesOut(
+        industry=industry,
+        industry_label=industries.label_for(industry),
+        range_key=range_key if range_key in deps.RANGES else deps.DEFAULT_RANGE,
+        ranges=list(deps.RANGES),
+        items=items,
+        available=available,
+    )
+
+
+@router.get("/dependencies/{slug}", response_model=schemas.DependencyHistoryOut)
+def dependency_history(
+    slug: str,
+    range_key: str = Query("3m", alias="range"),
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """One dependency's price over time.
+
+    Scoped to the caller's own list: a slug they have dismissed, or never
+    had, is a 404 rather than a free read of the catalogue. An empty `points`
+    is a 200 -- "we have collected no price for this yet" is an answer, and
+    the client renders it as one.
+    """
+    from app.business import dependencies as deps
+
+    row = next((item for item in deps.ensure(db, user) if item.slug == slug), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Not one of your dependencies.")
+
+    found = deps.history(db, slug, range_key, row.label, row.unit or "")
+    return serialise.dependency_history(found, list(deps.RANGES))
+
+
+@router.post(
+    "/dependencies/{slug}",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def toggle_dependency(
+    slug: str,
+    body: schemas.DependencyToggleIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Keep or dismiss one dependency.
+
+    A dismissed row is kept and disabled rather than deleted, so re-adding it
+    restores what we knew about it instead of starting again.
+    """
+    from app.business import dependencies as deps
+
+    if not deps.set_enabled(db, user, slug, body.enabled):
+        raise HTTPException(status_code=404, detail="Not one of your dependencies.")
+    return schemas.OkOut(
+        ok=True, message="Added back." if body.enabled else "Removed from your list."
+    )
+
+
+@router.post(
+    "/dependencies",
+    response_model=schemas.DependencyOut,
+    dependencies=[Depends(require_csrf)],
+)
+def add_dependency(
+    body: schemas.DependencyAddIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Add something they buy that our industry table did not think of.
+
+    Matched against the catalogue first, so typing "sariya" revives the steel
+    entry -- which the price lookup knows how to search for -- rather than
+    creating a second row it knows nothing about.
+    """
+    from app.business import dependencies as deps
+
+    deps.ensure(db, user)
+    row = deps.add(db, user, body.label)
+    if row is None:
+        raise HTTPException(status_code=422, detail="Give it a name of two letters or more.")
+
+    return serialise.dependency(row, deps.history(db, row.slug, deps.DEFAULT_RANGE,
+                                                  row.label, row.unit or ""))
+
+
 # -- competitors -------------------------------------------------------------
 
 
@@ -398,6 +519,14 @@ def save_onboarding(
             )
 
     db.commit()
+
+    # Everything we have judged about this business was judged from the
+    # profile they just rewrote. Keeping a cached reading of the old one would
+    # mean the product quietly disagreeing with what they had just told it.
+    from app.analysis import llm
+
+    llm.invalidate(db, user.id)
+
     return schemas.OkOut(ok=True, message="Saved.")
 
 

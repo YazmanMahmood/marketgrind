@@ -355,3 +355,87 @@ class OnboardingIn(Camel):
 
     priorities: list[str] = Field(default_factory=list)
     keywords: str | None = Field(default=None, max_length=1000)
+
+
+# -- what a business depends on ----------------------------------------------
+
+
+class DependencyOut(Camel):
+    """One thing a business buys or pays for, and whether we hold a price.
+
+    `observations` is the count in the requested window and may be zero. That
+    is a normal state, not a failure, and the client shows "no price data
+    yet" rather than hiding the row: a builder who buys bricks depends on
+    bricks whether or not a newspaper has printed a brick price this quarter.
+    """
+
+    slug: str
+    label: str
+    category: str
+    unit: str | None = None
+    #: "industry" (our guess from their sector), "profile" (what they typed at
+    #: sign-up) or "user" (added later). Shown so a suggestion reads as one.
+    source: str = "industry"
+    enabled: bool = True
+    observations: int = 0
+    latest_value: float | None = None
+    change: float | None = None
+    direction: str = "unchanged"
+
+
+class DependenciesOut(Camel):
+    industry: str | None = None
+    industry_label: str | None = None
+    range_key: str = "3m"
+    ranges: list[str] = Field(default_factory=list)
+    items: list[DependencyOut] = Field(default_factory=list)
+    #: Everything in the catalogue for this industry that is not already on
+    #: their list, so "add" can suggest rather than demand free text.
+    available: list[DependencyOut] = Field(default_factory=list)
+
+
+class ObservationOut(Camel):
+    """One price, read out of one article, on one day."""
+
+    date: dt.date
+    value: float
+    unit: str | None = None
+    article_id: int
+    source_name: str = ""
+    evidence: str | None = None
+    corroborations: int = 1
+
+
+class DependencyHistoryOut(Camel):
+    """A dependency's price over time.
+
+    `points` may be empty. The client must render that as "no price data
+    collected yet" and draw nothing -- never a flat line, never a placeholder
+    series. `searched_terms` is returned so the empty state can say what was
+    looked for, which turns a dead end into something a reader can act on.
+    """
+
+    slug: str
+    label: str
+    unit: str | None = None
+    category: str = "material"
+    range_key: str = "3m"
+    ranges: list[str] = Field(default_factory=list)
+    points: list[ObservationOut] = Field(default_factory=list)
+    searched_terms: list[str] = Field(default_factory=list)
+
+    latest: ObservationOut | None = None
+    previous: ObservationOut | None = None
+    change: float | None = None
+    window_change: float | None = None
+    direction: str = "unchanged"
+    has_data: bool = False
+    plottable: bool = False
+
+
+class DependencyToggleIn(Camel):
+    enabled: bool = True
+
+
+class DependencyAddIn(Camel):
+    label: str = Field(min_length=2, max_length=120)

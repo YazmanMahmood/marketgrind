@@ -154,6 +154,96 @@ def cmd_test_groq(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_test_gemini(args: argparse.Namespace) -> int:
+    """Prove the Gemini key works and the configured model id still exists.
+
+    The same check as `test-groq`, for the same reason: model ids get retired,
+    and Google's answer to a retired one is an HTTP 404 that names the
+    replacement. Finding that out here takes a second. Finding it out from a
+    user whose business profile silently fell back to the other model takes
+    rather longer.
+    """
+    import httpx
+
+    from app.analysis.gemini_client import API_BASE, GeminiClient
+    from app.analysis.charter import system_prompt
+    from app.config import get_settings
+    from app.models.enums import LlmPurpose
+
+    settings = get_settings()
+    client = GeminiClient()
+
+    if not client.configured:
+        print("GEMINI_API_KEY is not set.")
+        print("The business profiler and competitor classifier will use Groq.")
+        print("See .env.example; get a key from https://aistudio.google.com/apikey")
+        return 1
+
+    print(f"Configured model: {settings.gemini_model}")
+
+    key = settings.gemini_api_key.get_secret_value()
+    try:
+        listing = httpx.get(f"{API_BASE}/models", params={"key": key}, timeout=30)
+    except httpx.HTTPError as exc:
+        print(f"Could not list models: {type(exc).__name__}: {exc}")
+        listing = None
+
+    if listing is not None and listing.status_code == 200:
+        usable = [
+            model["name"].removeprefix("models/")
+            for model in listing.json().get("models", [])
+            if "generateContent" in model.get("supportedGenerationMethods", [])
+        ]
+        print(f"Models this key can use ({len(usable)}):")
+        for model_id in usable:
+            marker = "  <- configured" if model_id == settings.gemini_model else ""
+            print(f"  {model_id}{marker}")
+        if settings.gemini_model not in usable:
+            print()
+            print(f"WARNING: {settings.gemini_model} is not in that list.")
+            print("Set GEMINI_MODEL in .env to one of the ids above.")
+    elif listing is not None:
+        print(f"Listing models failed: HTTP {listing.status_code}")
+        if listing.status_code in (401, 403):
+            print("  That is an authentication failure. An AI Studio API key")
+            print("  (from https://aistudio.google.com/apikey) is what this needs;")
+            print("  an OAuth access token is rejected with 401.")
+
+    print()
+    print("Making one real call...")
+    result = client.complete(
+        system=system_prompt("health_check"),
+        user='Reply with exactly {"ok": true}.',
+        purpose=LlmPurpose.HEALTH_CHECK,
+        max_tokens=512,
+    )
+    if result.ok:
+        print(f"  OK in {result.latency_ms} ms, {result.total_tokens} tokens.")
+        print(f"  Replied: {(result.text or '').strip()[:120]}")
+        return 0
+
+    print(f"  Failed: {result.error}")
+    if result.rate_limited:
+        print("  That was a rate limit, not a bad key. Wait and try again.")
+    return 1
+
+
+def cmd_llm_status(args: argparse.Namespace) -> int:
+    """Which model answers which question in this deployment."""
+    from app.analysis import llm
+
+    state = llm.describe()
+    for name in ("groq", "gemini"):
+        row = state[name]
+        mark = "configured" if row["configured"] else "NOT configured"
+        print(f"{name:8} {mark:16} {row['model']}")
+    print()
+    print(f"Per-article work      -> groq ({state['groq']['model']})")
+    print(f"Judgement work        -> {state['deep_task_provider']}")
+    print(f"  {', '.join(state['deep_tasks'])}")
+    return 0
+
+
 def cmd_extract(args: argparse.Namespace) -> int:
     """Fetch the article text behind collected headlines.
 
@@ -347,9 +437,7 @@ def cmd_create_admin(args: argparse.Namespace) -> int:
     return 0
 
 
-#: Demo rows live on the reserved .invalid top-level domain, which can never
-#: resolve. That makes them impossible to confuse with anything collected.
-DEMO_MARKER = "demo.marketgrind.invalid"
+from app.sources import DEMO_MARKER
 
 
 def cmd_seed_demo(args: argparse.Namespace) -> int:
@@ -758,6 +846,16 @@ def main(argv: list[str] | None = None) -> int:
         "test-groq", help="check the API key and the configured model id"
     )
     test_groq.set_defaults(func=cmd_test_groq)
+
+    test_gemini = sub.add_parser(
+        "test-gemini", help="check the Gemini key and the configured model id"
+    )
+    test_gemini.set_defaults(func=cmd_test_gemini)
+
+    llm_status = sub.add_parser(
+        "llm-status", help="which model answers which question"
+    )
+    llm_status.set_defaults(func=cmd_llm_status)
 
     analyse = sub.add_parser("analyse", help="analyse pending articles with Groq")
     analyse.add_argument("--limit", type=int, default=40, help="articles in this pass")

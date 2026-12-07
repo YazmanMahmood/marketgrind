@@ -1,0 +1,273 @@
+"""Two models, and the rules about which one answers what.
+
+The product runs on Groq for everything per-article and Gemini for the two
+judgement calls. Four properties matter and none of them are obvious from
+reading either client:
+
+**Nothing breaks without a Gemini key.** A deployment that has not set one
+gets Groq for those tasks too. Slightly less capable, not broken.
+
+**An empty reply is a failure, not an empty answer.** Gemini 3.x spends
+tokens thinking before it answers and they come out of the same budget. The
+same trap on Groq's reasoning model once produced an empty response and a
+false report that the API key was broken. A result that says `ok` with no
+text would be recorded as a successful call that said nothing.
+
+**The cache is scoped to one tenant.** It holds analysis of a business's own
+description of itself. A key collision across tenants would be the one place
+in the application where that could reach another company's screen.
+
+**No key ever reaches a log line, a result or an error.** Checked here rather
+than trusted, because the one place it would surface is a crash report.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from app.analysis import llm
+from app.analysis.gemini_client import GeminiClient, GeminiNotConfigured, _fill_from
+from app.analysis.groq_client import LlmResult
+from app.models.enums import LlmPurpose
+
+
+def _result() -> LlmResult:
+    return LlmResult(
+        purpose=LlmPurpose.ANALYSIS,
+        model="gemini-test",
+        started_at=dt.datetime.now(dt.UTC),
+    )
+
+
+# -- routing -----------------------------------------------------------------
+
+
+def test_the_judgement_tasks_go_to_gemini_when_it_is_configured(monkeypatch) -> None:
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+
+    for task in ("business_profile", "competitor_classification"):
+        assert isinstance(llm.client_for(task), GeminiClient), task
+
+
+def test_everything_per_article_stays_on_groq(monkeypatch) -> None:
+    """The collector processes a hundred articles in a run. Latency per
+    article is the whole cost, and the faster model is the right one."""
+    from app.analysis.groq_client import GroqClient
+
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+
+    for task in ("analysis", "translation", "relevance", ""):
+        assert isinstance(llm.client_for(task), GroqClient), task
+
+
+def test_without_a_gemini_key_everything_uses_groq(monkeypatch) -> None:
+    """A deployment that has not set one is slightly less capable, not
+    broken. This is the default state of a fresh checkout."""
+    from app.analysis.groq_client import GroqClient
+
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: False))
+
+    for task in ("business_profile", "competitor_classification", "analysis"):
+        assert isinstance(llm.client_for(task), GroqClient), task
+
+
+def test_a_gemini_failure_falls_back_to_groq(monkeypatch) -> None:
+    """A judgement that cannot be made because one provider is down is worse
+    than one made by the faster model. Both calls are logged, so the admin
+    page shows the fallback rather than hiding it."""
+    from app.analysis.groq_client import GroqClient
+
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+    monkeypatch.setattr(GroqClient, "configured", property(lambda self: True))
+
+    failed = _result()
+    failed.error = "HTTP 503"
+    monkeypatch.setattr(GeminiClient, "complete", lambda self, *a, **k: failed)
+
+    rescued = _result()
+    rescued.ok = True
+    rescued.model = "groq-test"
+    rescued.data = {"ok": True}
+    monkeypatch.setattr(GroqClient, "complete", lambda self, *a, **k: rescued)
+
+    out = llm.complete("business_profile", "sys", "user", LlmPurpose.ANALYSIS)
+    assert out.ok
+    assert out.model == "groq-test"
+
+
+def test_a_groq_failure_is_not_retried_on_groq(monkeypatch) -> None:
+    """There is nothing to fall back to. Retrying the same provider in the
+    same breath doubles the latency of a failure for no benefit."""
+    from app.analysis.groq_client import GroqClient
+
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: False))
+
+    calls = {"n": 0}
+
+    def once(self, *args, **kwargs):
+        calls["n"] += 1
+        out = _result()
+        out.error = "HTTP 500"
+        return out
+
+    monkeypatch.setattr(GroqClient, "complete", once)
+    monkeypatch.setattr(GroqClient, "configured", property(lambda self: True))
+
+    llm.complete("business_profile", "sys", "user", LlmPurpose.ANALYSIS)
+    assert calls["n"] == 1
+
+
+# -- reading a reply ---------------------------------------------------------
+
+
+def test_a_reply_spent_entirely_on_thinking_is_a_failure() -> None:
+    """Gemini 3.x reasons before it answers out of the same budget. The same
+    trap on Groq's reasoning model once produced a false report that the key
+    was broken: 32 tokens, 96 spent thinking, nothing left to say."""
+    out = _result()
+    _fill_from(
+        out,
+        {
+            "candidates": [{"content": {"parts": []}, "finishReason": "MAX_TOKENS"}],
+            "usageMetadata": {"totalTokenCount": 140, "thoughtsTokenCount": 139},
+        },
+        True,
+    )
+
+    assert not out.ok
+    assert "thinking" in (out.error or ""), out.error
+    assert out.total_tokens == 140
+
+
+def test_a_floor_on_the_output_budget_keeps_room_for_an_answer() -> None:
+    from app.analysis.gemini_client import MIN_OUTPUT_TOKENS
+
+    assert MIN_OUTPUT_TOKENS >= 256
+
+
+def test_a_reply_that_is_not_json_is_recorded_as_such() -> None:
+    """`invalid_json` is a column on the call log, and the admin page counts
+    it separately from a network failure because the fix is different."""
+    out = _result()
+    _fill_from(
+        out,
+        {"candidates": [{"content": {"parts": [{"text": "Sorry, I cannot."}]}}]},
+        True,
+    )
+
+    assert not out.ok
+    assert out.invalid_json
+    assert out.raw_response, "the reply is kept so the prompt can be fixed"
+
+
+def test_json_wrapped_in_a_markdown_fence_is_still_json() -> None:
+    out = _result()
+    _fill_from(
+        out,
+        {"candidates": [{"content": {"parts": [{"text": '```json\n{"ok": true}\n```'}]}}]},
+        True,
+    )
+
+    assert out.ok and out.data == {"ok": True}
+
+
+def test_prose_is_allowed_when_json_was_not_asked_for() -> None:
+    out = _result()
+    _fill_from(out, {"candidates": [{"content": {"parts": [{"text": "Hello."}]}}]}, False)
+
+    assert out.ok and out.text == "Hello." and not out.invalid_json
+
+
+def test_a_missing_key_is_raised_rather_than_returned() -> None:
+    """A deployment problem, not a call that failed. Returning it as a result
+    would put a row in the call log describing a call nobody made."""
+    client = GeminiClient(api_key="")
+    assert not client.configured
+    with pytest.raises(GeminiNotConfigured):
+        client.complete("sys", "user", LlmPurpose.HEALTH_CHECK)
+
+
+# -- the key never escapes ---------------------------------------------------
+
+
+def test_the_key_is_not_in_the_result_of_a_failed_call() -> None:
+    """The one place a secret surfaces is a crash report."""
+    secret = "AIzaSyTESTKEYTESTKEYTESTKEY"
+    client = GeminiClient(api_key=secret, model="nope", max_retries=0, timeout=0.001)
+
+    result = client.complete("sys", "user", LlmPurpose.HEALTH_CHECK)
+
+    serialised = f"{result!r}{result.error}{result.raw_response}"
+    assert secret not in serialised
+
+
+def test_settings_offer_the_gemini_key_for_redaction() -> None:
+    """`app/logging.py` redacts these from any line that carries one."""
+    from app.config import Settings
+
+    settings = Settings(
+        secret_key="x" * 40,
+        groq_api_key="g" * 40,
+        gemini_api_key="AIza" + "z" * 36,
+        email_api_key="e" * 40,
+    )
+    assert "AIza" + "z" * 36 in settings.secret_values()
+
+
+def test_the_key_is_never_in_the_repr_of_settings() -> None:
+    from app.config import Settings
+
+    settings = Settings(gemini_api_key="AIza" + "z" * 36)
+    assert "AIza" not in repr(settings)
+    assert "AIza" not in str(settings.gemini_api_key)
+
+
+# -- not asking twice --------------------------------------------------------
+
+
+def test_a_prompt_key_depends_on_every_part_of_the_question() -> None:
+    first = llm.prompt_key("business_profile", "a cement trader in Lahore")
+    same = llm.prompt_key("business_profile", "a cement trader in Lahore")
+    other_text = llm.prompt_key("business_profile", "a cement trader in Karachi")
+    other_task = llm.prompt_key("competitor_classification", "a cement trader in Lahore")
+
+    assert first == same
+    assert first != other_text
+    assert first != other_task
+
+
+def test_a_prompt_key_does_not_contain_the_prompt() -> None:
+    """A prompt carries a business's own description of itself. There is no
+    reason for a cache table to hold a second copy of it."""
+    key = llm.prompt_key("business_profile", "Hussain Traders, Lahore, cement")
+
+    assert "Hussain" not in key
+    assert len(key) == 64 and all(ch in "0123456789abcdef" for ch in key)
+
+
+def test_the_cache_is_keyed_on_the_tenant() -> None:
+    """A collision across tenants would be the one place in the application
+    where one business's analysis could reach another's screen."""
+    from app.models.monitoring import LlmCache
+
+    index = next(
+        item for item in LlmCache.__table__.indexes if item.name == "uq_llm_cache_question"
+    )
+    assert [column.name for column in index.columns] == ["user_id", "task", "prompt_key"]
+    assert index.unique
+
+
+def test_a_cached_row_dies_with_its_user() -> None:
+    """Deleting an account must not leave analysis of its business behind."""
+    from app.models.monitoring import LlmCache
+
+    foreign_key = next(iter(LlmCache.__table__.c.user_id.foreign_keys))
+    assert foreign_key.ondelete == "CASCADE"
+
+
+def test_an_answer_goes_stale() -> None:
+    """A judgement about a market six months out of date is worse than no
+    judgement, because it does not look out of date."""
+    assert dt.timedelta(days=1) <= llm.CACHE_TTL <= dt.timedelta(days=90)

@@ -55,6 +55,8 @@ def client():
         "/api/v1/competitors/1",
         "/api/v1/competitors/1/developments",
         "/api/v1/ask/suggestions",
+        "/api/v1/dependencies",
+        "/api/v1/dependencies/cement",
     ],
 )
 def test_every_read_route_answers_401_rather_than_redirecting(client, path: str) -> None:
@@ -71,6 +73,8 @@ def test_every_read_route_answers_401_rather_than_redirecting(client, path: str)
         "/api/v1/competitors/1/decide?confirm=true",
         "/api/v1/competitors/suggest",
         "/api/v1/ask",
+        "/api/v1/dependencies",
+        "/api/v1/dependencies/cement",
     ],
 )
 def test_every_write_route_refuses_without_a_session(client, path: str) -> None:
@@ -119,6 +123,8 @@ def test_the_api_describes_itself_for_client_generation(client) -> None:
         "/api/v1/events/{article_id}",
         "/api/v1/competitors",
         "/api/v1/ask",
+        "/api/v1/dependencies",
+        "/api/v1/dependencies/{slug}",
     ):
         assert expected in paths, expected
 
@@ -232,3 +238,46 @@ def test_no_read_endpoint_reaches_the_internet() -> None:
         source = inspect.getsource(module)
         for forbidden in ("PoliteClient", "httpx.", "requests."):
             assert forbidden not in source, f"{module.__name__} fetches at read time"
+
+
+# -- what a business depends on ----------------------------------------------
+
+
+def test_a_dependency_with_no_price_is_still_returned() -> None:
+    """The complaint that started this work: a Lahore construction company saw
+    cement and diesel, because the panel rendered only what we held a figure
+    for. The list and the prices are separate questions, and `observations`
+    carries the answer to the second one."""
+    out = schemas.DependencyOut(
+        slug="bricks", label="Bricks and blocks", category="material",
+        unit="PKR per thousand", observations=0,
+    )
+    body = out.model_dump(by_alias=True)
+
+    assert body["observations"] == 0
+    assert body["unit"] == "PKR per thousand", "an empty view still says what a price would mean"
+    assert body["latestValue"] is None
+
+
+def test_an_empty_history_says_what_it_looked_for() -> None:
+    """So the empty state can read "no price for bricks, blocks or concrete
+    block has appeared in what we collect" rather than just going blank."""
+    out = schemas.DependencyHistoryOut(
+        slug="bricks", label="Bricks and blocks",
+        searched_terms=["brick", "bricks", "concrete block"],
+    )
+    body = out.model_dump(by_alias=True)
+
+    assert body["points"] == []
+    assert not body["hasData"] and not body["plottable"]
+    assert body["searchedTerms"]
+
+
+def test_a_price_point_cannot_be_serialised_without_its_article() -> None:
+    """Same rule as a development: a figure with no source behind it has
+    nowhere to go. This is what stops a chart being drawn from invented
+    data -- every point has an article id a reader can open."""
+    fields = schemas.ObservationOut.model_fields
+    assert fields["article_id"].is_required()
+    assert fields["date"].is_required()
+    assert fields["value"].is_required()

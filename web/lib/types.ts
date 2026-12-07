@@ -231,3 +231,78 @@ export interface Ok {
   ok: boolean;
   message: string;
 }
+
+/* -- what a business depends on ------------------------------------------- */
+
+/**
+ * One thing a business buys or pays for.
+ *
+ * `observations` is how many points its chart would draw in the current
+ * window, and it is often zero. That is a normal state: a builder who buys
+ * bricks depends on bricks whether or not a newspaper has printed a brick
+ * price this quarter. The row is shown either way — hiding it was the bug
+ * that made a Lahore construction company look like it bought two things.
+ */
+export interface Dependency {
+  slug: string;
+  label: string;
+  category: "material" | "operational" | string;
+  unit: string | null;
+  /** "industry" — our guess from their sector; "profile" — what they typed
+   *  at sign-up; "user" — added afterwards. Shown so a guess reads as one. */
+  source: "industry" | "profile" | "user" | string;
+  enabled: boolean;
+  observations: number;
+  latestValue: number | null;
+  change: number | null;
+  direction: string;
+}
+
+export interface Dependencies {
+  industry: string | null;
+  industryLabel: string | null;
+  rangeKey: string;
+  ranges: string[];
+  items: Dependency[];
+  /** In the catalogue for their industry but not on their list. */
+  available: Dependency[];
+}
+
+/** One price, read out of one article, on one day. */
+export interface Observation {
+  date: string;
+  value: number;
+  unit: string | null;
+  articleId: number;
+  sourceName: string;
+  evidence: string | null;
+  /** How many articles printed this same figure for this day. */
+  corroborations: number;
+}
+
+/**
+ * A dependency's price over time.
+ *
+ * `points` may be empty, and the view must render that as "no price data
+ * collected yet" — never a flat line, never a placeholder series.
+ * `searchedTerms` says what was looked for, which turns a dead end into
+ * something a reader can judge.
+ */
+export interface DependencyHistory {
+  slug: string;
+  label: string;
+  unit: string | null;
+  category: string;
+  rangeKey: string;
+  ranges: string[];
+  points: Observation[];
+  searchedTerms: string[];
+  latest: Observation | null;
+  previous: Observation | null;
+  /** Between the last two recorded prices, not across the window edges. */
+  change: number | null;
+  windowChange: number | null;
+  direction: string;
+  hasData: boolean;
+  plottable: boolean;
+}

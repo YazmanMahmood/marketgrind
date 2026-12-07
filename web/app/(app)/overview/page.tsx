@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
-import { ComparisonChart, IndicatorChart } from "@/components/charts";
+import { DependencyPanel } from "@/components/dependency-panel";
 import { EventCard } from "@/components/event-card";
 import {
   Card,
@@ -56,7 +56,7 @@ export default function OverviewPage() {
   }
   if (!data) return null;
 
-  const { stats, risks, opportunities, recent, indicators, companies } = data;
+  const { stats, risks, opportunities, recent, companies } = data;
   const hasAnything = risks.length + opportunities.length + recent.length > 0;
 
   return (
@@ -153,6 +153,22 @@ export default function OverviewPage() {
         </Card>
       )}
 
+      {/* ------------------------------------------------ what you depend on */}
+      {/*
+        Outside the "has anything matched" branch on purpose. What a business
+        buys does not depend on whether an article reached them this week, and
+        a new account that sees nothing but "Nothing yet." has been told less
+        than we know. This panel is the one thing on the page that is true on
+        day one.
+
+        It shows everything on their list, not only what we hold a price for.
+        The earlier version rendered the priced items alone, so a construction
+        company read "you depend on cement and diesel" when what we meant was
+        "we have prices for two of the thirty-one things you depend on". Those
+        are different statements and only one of them is true.
+      */}
+      <DependencyPanel />
+
       {!hasAnything ? (
         <Empty
           title="Nothing yet."
@@ -244,73 +260,6 @@ export default function OverviewPage() {
               )}
             </div>
           </div>
-
-          {/* ---------------------------------------------- what you depend on */}
-          <Card>
-            <CardHeader
-              title="What you depend on"
-              hint="Only the figures your business depends on, and only prices printed in an article and checked against its text."
-            />
-            <CardBody>
-              {indicators.length === 0 ? (
-                <p className="py-6 text-center text-xs text-ink-subtle">
-                  No price history yet for what you buy. It builds up as articles
-                  naming those figures come through.
-                </p>
-              ) : (
-                <>
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {indicators.map((indicator) => (
-                      <div
-                        key={indicator.commodity}
-                        className="rounded-md border border-line p-3"
-                      >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-medium capitalize">
-                            {indicator.label}
-                          </span>
-                          {indicator.change !== null && (
-                            <span
-                              className={`tabular text-xs ${
-                                indicator.direction === "up"
-                                  ? "text-terracotta-ink"
-                                  : indicator.direction === "down"
-                                    ? "text-olive-ink"
-                                    : "text-ink-subtle"
-                              }`}
-                            >
-                              {percent(indicator.change, true)}
-                            </span>
-                          )}
-                        </div>
-                        <p className="tabular mt-0.5 text-lg font-semibold">
-                          {indicator.points.at(-1)?.value ?? "—"}
-                          <span className="ml-1 text-2xs font-normal text-ink-subtle">
-                            {indicator.unit}
-                          </span>
-                        </p>
-                        <IndicatorChart indicator={indicator} height={88} />
-                      </div>
-                    ))}
-                  </div>
-
-                  {indicators.filter((indicator) => indicator.plottable).length > 1 && (
-                    <div className="mt-5 border-t border-line pt-4">
-                      <p className="mb-2 text-xs font-medium">
-                        Change since the first reading
-                      </p>
-                      <ComparisonChart indicators={indicators} height={220} />
-                      <p className="mt-1 text-2xs text-ink-subtle">
-                        Rebased to percentage change so a price per bag and a rate
-                        per dollar can share an axis. These are percentage changes,
-                        not percentage points.
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-            </CardBody>
-          </Card>
 
           {/* ------------------------------------------------ everything else */}
           {recent.length > 0 && (

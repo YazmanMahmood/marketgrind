@@ -269,3 +269,50 @@ class TopicSeed(TimestampMixin, Base):
     # False means the Phase 8 estimator gives a qualitative answer only.
     impact_quantifiable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class LlmCache(TimestampMixin, Base):
+    """An answer we already paid for, keyed by the exact question.
+
+    The expensive calls in this product are the judgements: building a
+    business profile from what somebody wrote about their company, deciding
+    whether a company named in an article is really their competitor. Neither
+    changes between one page load and the next, and asking again costs money,
+    latency and a little consistency -- the same question answered twice is
+    answered slightly differently, which reads as the product changing its
+    mind.
+
+    **Scoped to one user, always.** The `user_id` is part of the lookup, not
+    a column that happens to be stored. A cache shared across tenants would
+    be the one place in the application where one business's analysis could
+    reach another's screen, and the saving is not worth that.
+
+    `prompt_key` is a hash rather than the prompt. A prompt carries a
+    business's own description of itself and there is no reason to hold a
+    second copy of it here.
+    """
+
+    __tablename__ = "llm_cache"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: Which question this answers: "business_profile", "competitor_classification".
+    task: Mapped[str] = mapped_column(String(60), nullable=False)
+    #: SHA-256 of the task and the exact prompt that produced this answer.
+    prompt_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: The parsed JSON the model returned, as text. Stored rather than
+    #: re-derived because that is the whole point.
+    payload: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    #: Which model answered, so a cached answer can be told apart from one a
+    #: different provider would give now.
+    model: Mapped[str | None] = mapped_column(String(100))
+    #: After this, ask again. A view of a market should not go a season stale.
+    expires_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+    __table_args__ = (
+        Index("uq_llm_cache_question", "user_id", "task", "prompt_key", unique=True),
+    )

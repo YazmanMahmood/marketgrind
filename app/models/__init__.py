@@ -28,6 +28,7 @@ from app.models.monitoring import (
     AuditLog,
     Incident,
     JobRun,
+    LlmCache,
     LlmCallLog,
     LogEntry,
     PipelineEvent,
@@ -37,6 +38,7 @@ from app.models.monitoring import (
 from app.models.source import Source, SourceFetchLog
 from app.models.user import (
     BusinessBrief,
+    BusinessDependency,
     BusinessProfile,
     CompanyAlias,
     CompanyDevelopment,
@@ -63,6 +65,7 @@ __all__ = [
     "SourceFetchLog",
     # users
     "BusinessBrief",
+    "BusinessDependency",
     "BusinessProfile",
     "CompanyAlias",
     "CompanyDevelopment",
@@ -83,6 +86,7 @@ __all__ = [
     "AuditLog",
     "Incident",
     "JobRun",
+    "LlmCache",
     "LlmCallLog",
     "LogEntry",
     "PipelineEvent",

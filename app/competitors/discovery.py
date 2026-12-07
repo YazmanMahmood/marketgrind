@@ -304,18 +304,31 @@ def classify(
     The model chooses from a numbered list and returns indices. A name it
     invents has no index and is therefore impossible to return, which is a
     stronger guarantee than asking it not to invent one.
+
+    Routed through `app.analysis.llm`, which sends this to Gemini where one is
+    configured. Deciding whether a company that appeared in the same article
+    is a rival, a supplier or merely adjacent is the judgement this feature
+    stands on, and getting it wrong puts a stranger on somebody's watchlist.
     """
-    client = client or GroqClient()
-    result = client.complete(
-        system=system_prompt(CLASSIFY_TASK),
-        user=(
-            f"The business:\n\n{_profile_brief(user)}\n\n"
-            f"Companies our articles have named:\n{candidates.describe(pool)}\n\n"
-            f"Choose at most {WANTED}."
-        ),
-        purpose=LlmPurpose.ANALYSIS,
-        max_tokens=MAX_TOKENS,
+    from app.analysis import llm
+
+    system = system_prompt(CLASSIFY_TASK)
+    prompt = (
+        f"The business:\n\n{_profile_brief(user)}\n\n"
+        f"Companies our articles have named:\n{candidates.describe(pool)}\n\n"
+        f"Choose at most {WANTED}."
     )
+    if client is not None:
+        result = client.complete(
+            system=system, user=prompt,
+            purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+        )
+    else:
+        result = llm.complete(
+            "competitor_classification",
+            system=system, user=prompt,
+            purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+        )
     db.add(result.to_log())
     if not result.ok:
         log.warning(

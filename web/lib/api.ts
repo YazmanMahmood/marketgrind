@@ -25,6 +25,9 @@ import type {
   Answer,
   Competitor,
   Competitors,
+  Dependencies,
+  Dependency,
+  DependencyHistory,
   Development,
   Feed,
   MarketEvent,
@@ -165,6 +168,23 @@ export const api = {
   /** Save the progressive onboarding form. Validated again server-side. */
   saveOnboarding: (payload: Record<string, unknown>) =>
     post<Ok>("/api/v1/onboarding", payload),
+
+  /** Everything they depend on, with or without a price behind it. */
+  dependencies: (range?: string) =>
+    request<Dependencies>(`/api/v1/dependencies${query({ range })}`),
+
+  /** One dependency's price history. An empty series is a 200, not a 404. */
+  dependencyHistory: (slug: string, range?: string) =>
+    request<DependencyHistory>(`/api/v1/dependencies/${slug}${query({ range })}`),
+
+  /** Keep or dismiss one. Dismissed rows are disabled, never deleted, so
+   *  adding it back restores what we knew rather than starting again. */
+  toggleDependency: (slug: string, enabled: boolean) =>
+    post<Ok>(`/api/v1/dependencies/${slug}`, { enabled }),
+
+  /** Add something our industry table did not think of. Matched against the
+   *  catalogue first, so "sariya" revives the steel entry. */
+  addDependency: (label: string) => post<Dependency>("/api/v1/dependencies", { label }),
 
   ask: (question: string) => post<Answer>("/api/v1/ask", { question }),
 

@@ -1,0 +1,243 @@
+"""Which model answers which question, and when we do not ask at all.
+
+The product runs on two models and the split is not arbitrary.
+
+**Groq handles the pipeline.** Every per-article call -- analysis,
+translation -- goes to Groq, because the collector processes a hundred
+articles in a run and latency per article is the whole cost. It is the
+default, and it is what runs when nothing else is configured.
+
+**Gemini handles judgement.** Building a business profile out of what
+somebody wrote about their company, and deciding whether a company named in
+an article is really their competitor, are one-off, user-triggered and
+reasoning-heavy. A reader waits three seconds once rather than a worker
+waiting three seconds a hundred times, and the answer shapes what they are
+shown for months afterwards.
+
+**Neither is asked twice for the same thing.** `cached()` keys on the task
+and a hash of the exact prompt. A business profile that has not changed does
+not get rebuilt because somebody reloaded the page, and a competitor
+assessment is not repurchased every time the list is opened. The cache lives
+in the database, is scoped to the user whose data produced it, and expires --
+a judgement about a market six months stale is worse than no judgement.
+
+Choosing a provider never changes what a caller does with the answer. Both
+clients return an `LlmResult`, both get logged to `llm_call_log`, and the
+`model` column says which one answered, so the admin portal's cost and
+latency figures split by provider without any further work.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+from typing import Any, Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.analysis.groq_client import LlmResult
+from app.config import get_settings
+from app.logging import get_logger
+from app.models.enums import LlmPurpose
+
+log = get_logger("llm")
+
+#: The tasks Gemini answers when it is configured. Everything else is Groq.
+#: Named by task rather than by `LlmPurpose`, because purpose is what the
+#: admin page groups cost by and several tasks share one.
+DEEP_TASKS = frozenset({"business_profile", "competitor_classification"})
+
+#: How long a cached judgement stays usable. Long enough that reloading a
+#: page is free; short enough that a view of a market cannot quietly go a
+#: season out of date.
+CACHE_TTL = dt.timedelta(days=14)
+
+
+class Completer(Protocol):
+    """What both clients offer. The only thing a caller needs."""
+
+    model: str
+
+    @property
+    def configured(self) -> bool: ...
+
+    def complete(
+        self,
+        system: str,
+        user: str,
+        purpose: LlmPurpose,
+        *,
+        json_object: bool = True,
+        temperature: float = 0.1,
+        max_tokens: int = 1600,
+    ) -> LlmResult: ...
+
+
+def client_for(task: str) -> Completer:
+    """The model that should answer this task.
+
+    Falls back to Groq whenever Gemini is not configured, so a deployment
+    without a Gemini key is a slightly less capable product rather than a
+    broken one.
+    """
+    from app.analysis.groq_client import GroqClient
+
+    if task in DEEP_TASKS:
+        from app.analysis.gemini_client import GeminiClient
+
+        gemini = GeminiClient()
+        if gemini.configured:
+            return gemini
+        log.debug("gemini not configured, using groq", extra={"task": task})
+
+    return GroqClient()
+
+
+def complete(
+    task: str,
+    system: str,
+    user: str,
+    purpose: LlmPurpose,
+    *,
+    json_object: bool = True,
+    temperature: float = 0.1,
+    max_tokens: int = 1600,
+    allow_fallback: bool = True,
+) -> LlmResult:
+    """Answer one task with whichever model should answer it.
+
+    On a Gemini failure this retries once on Groq, when `allow_fallback`. A
+    competitor assessment that cannot be made because one provider is down is
+    a worse outcome than one made by the faster model, and both results are
+    logged, so the admin page shows the fallback happening rather than hiding
+    it.
+    """
+    chosen = client_for(task)
+    result = chosen.complete(
+        system, user, purpose,
+        json_object=json_object, temperature=temperature, max_tokens=max_tokens,
+    )
+    if result.ok or not allow_fallback or task not in DEEP_TASKS:
+        return result
+
+    from app.analysis.groq_client import GroqClient
+
+    if isinstance(chosen, GroqClient):
+        return result
+
+    log.warning(
+        "falling back to groq",
+        extra={"task": task, "error": result.error, "model": chosen.model},
+    )
+    fallback = GroqClient()
+    if not fallback.configured:
+        return result
+    return fallback.complete(
+        system, user, purpose,
+        json_object=json_object, temperature=temperature, max_tokens=max_tokens,
+    )
+
+
+# -- not asking twice --------------------------------------------------------
+
+
+def prompt_key(task: str, *parts: str) -> str:
+    """A stable key for one question.
+
+    Hashed rather than stored verbatim: a prompt carries a business's own
+    description of itself, and there is no reason for a cache table to hold a
+    second copy of it.
+    """
+    digest = hashlib.sha256()
+    digest.update(task.encode("utf-8"))
+    for part in parts:
+        digest.update(b"\x00")
+        digest.update((part or "").encode("utf-8"))
+    return digest.hexdigest()
+
+
+def cached(
+    db: Session,
+    user_id: int,
+    task: str,
+    key: str,
+    build: Any,
+    ttl: dt.timedelta = CACHE_TTL,
+) -> dict[str, Any] | None:
+    """Return a stored answer for this exact question, or make and store one.
+
+    Scoped to `user_id`, always. A cache shared across tenants would be the
+    one place in the application where one business's analysis could reach
+    another's screen, and the saving is not worth that.
+
+    `build` is called only on a miss, and only its parsed data is stored. A
+    failed call is not cached: a model that was rate-limited for a second
+    should not make a business wait a fortnight to be asked again.
+    """
+    from app.models.monitoring import LlmCache
+
+    now = dt.datetime.now(dt.UTC)
+    row = db.scalars(
+        select(LlmCache).where(
+            LlmCache.user_id == user_id,
+            LlmCache.task == task,
+            LlmCache.prompt_key == key,
+        )
+    ).first()
+
+    if row is not None and row.expires_at > now:
+        log.debug("llm cache hit", extra={"task": task, "user_id": user_id})
+        return json.loads(row.payload)
+
+    result = build()
+    if result is None or not getattr(result, "ok", False) or not result.data:
+        return None
+
+    payload = json.dumps(result.data)
+    if row is None:
+        row = LlmCache(user_id=user_id, task=task, prompt_key=key)
+        db.add(row)
+    row.payload = payload
+    row.model = result.model
+    row.expires_at = now + ttl
+    db.commit()
+    return result.data
+
+
+def invalidate(db: Session, user_id: int, task: str | None = None) -> int:
+    """Forget what we decided for this business.
+
+    Called when the thing the judgement was made from changes -- they rewrote
+    their profile, or confirmed a competitor we had only suggested. Returns
+    how many answers were dropped.
+    """
+    from app.models.monitoring import LlmCache
+
+    query = select(LlmCache).where(LlmCache.user_id == user_id)
+    if task is not None:
+        query = query.where(LlmCache.task == task)
+
+    rows = list(db.scalars(query))
+    for row in rows:
+        db.delete(row)
+    if rows:
+        db.commit()
+    return len(rows)
+
+
+def describe() -> dict[str, Any]:
+    """Which providers this deployment has, for the admin page and the CLI."""
+    from app.analysis.gemini_client import GeminiClient
+    from app.analysis.groq_client import GroqClient
+
+    settings = get_settings()
+    groq = GroqClient()
+    gemini = GeminiClient()
+    return {
+        "groq": {"configured": groq.configured, "model": settings.groq_model},
+        "gemini": {"configured": gemini.configured, "model": settings.gemini_model},
+        "deep_tasks": sorted(DEEP_TASKS),
+        "deep_task_provider": "gemini" if gemini.configured else "groq (no gemini key)",
+    }
