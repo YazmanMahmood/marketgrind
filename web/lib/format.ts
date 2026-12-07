@@ -11,10 +11,13 @@
  *     before it was centralised.
  *   - Below a hundredth of a per cent, print a threshold rather than "0.00%".
  *     "The rupee strengthened 0.00%" reads as a bug.
- *   - Rupees get three significant figures and lakh/crore above a lakh,
- *     because every figure here is an estimate carrying a wide band and
- *     "Rs 6,192.37" claims a precision the arithmetic does not have.
+ *   - Money gets three significant figures and an abbreviation above the
+ *     market's own threshold, because every figure here is an estimate
+ *     carrying a wide band and "Rs 6,192.37" claims a precision the
+ *     arithmetic does not have.
  */
+
+import { marketFor } from "@/lib/markets";
 
 /** A fraction as a percentage. 0.0123 -> "1.23%". */
 export function percent(value: number | null | undefined, signed = false): string {
@@ -42,27 +45,67 @@ export function points(value: number | null | undefined, signed = true): string 
   return `${sign}${Math.abs(value).toFixed(2).replace(/\.00$/, "")} pp`;
 }
 
-/** Rupees, written the way they are read in Pakistan. */
-export function rupees(value: number | null | undefined): string {
+/**
+ * An amount, written the way its own market writes it.
+ *
+ * The currency is the one the figure was stored with — an impact estimate
+ * carries its own, a total carries the business's. Omitting it falls back to
+ * rupees, which is right for every row in the database today and would have
+ * stayed right up until it silently was not.
+ *
+ * `money` rather than `rupees`, because a function named for one currency is
+ * how the assumption gets back in.
+ */
+export function money(
+  value: number | null | undefined,
+  currency?: string | null
+): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const market = marketFor(currency);
   const sign = value < 0 ? "−" : "";
   const amount = Math.abs(value);
+  const { symbol } = market;
 
-  if (amount >= 10_000_000) return `${sign}Rs ${threeFigures(amount / 10_000_000)} crore`;
-  if (amount >= 100_000) return `${sign}Rs ${threeFigures(amount / 100_000)} lakh`;
-  if (amount >= 1000) {
-    return `${sign}Rs ${Math.round(amount / 100) * 100}`.replace(
-      /\B(?=(\d{3})+(?!\d))/g,
-      ","
-    );
+  if (market.grouping === "south_asian") {
+    if (amount >= 10_000_000)
+      return `${sign}${symbol} ${threeFigures(amount / 10_000_000)} crore`;
+    if (amount >= 100_000)
+      return `${sign}${symbol} ${threeFigures(amount / 100_000)} lakh`;
+  } else {
+    if (amount >= 1_000_000_000)
+      return `${sign}${symbol} ${threeFigures(amount / 1_000_000_000)}bn`;
+    if (amount >= 1_000_000)
+      return `${sign}${symbol} ${threeFigures(amount / 1_000_000)}m`;
   }
-  return `${sign}Rs ${Math.round(amount)}`;
+
+  if (amount >= 1000) {
+    // To the nearest hundred: the hundreds digit of an estimate is already
+    // further than the arithmetic can honestly see.
+    return `${sign}${symbol} ${grouped(Math.round(amount / 100) * 100)}`;
+  }
+  return `${sign}${symbol} ${Math.round(amount)}`;
+}
+
+/**
+ * A formatter bound to one currency, for `range()`.
+ *
+ * `range` takes a one-argument formatter, and the currency belongs to the
+ * figures rather than to the call site repeating it twice.
+ */
+export function moneyIn(
+  currency: string | null | undefined
+): (value: number | null | undefined) => string {
+  return (value) => money(value, currency);
 }
 
 function threeFigures(value: number): string {
-  if (value >= 100) return value.toFixed(0);
+  if (value >= 100) return grouped(Math.round(value));
   if (value >= 10) return value.toFixed(0);
   return value.toFixed(1);
+}
+
+function grouped(value: number): string {
+  return `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 /**

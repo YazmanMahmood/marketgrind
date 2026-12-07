@@ -17,6 +17,7 @@ from typing import Any
 from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
+from app.countries import abbreviate_money
 from app.design.tokens import (
     tone_for_confidence,
     tone_for_direction,
@@ -172,19 +173,17 @@ def sparkline(points, width: int = 240, height: int = 48) -> str:
     return " ".join(parts)
 
 
-def rupees(value: Any) -> str:
-    """A rupee figure, rounded and written the way it is read in Pakistan.
+def money(value: Any, currency: str | None = None) -> str:
+    """An amount, written the way its own market writes it.
 
-    Two decisions:
+    The currency comes from the row being rendered -- a business profile, or
+    an impact estimate stored with the currency it was computed in. Omitting
+    it falls back to Pakistan, which is correct for every row in the database
+    today and would have stayed correct right up until it silently was not.
 
-    **Lakh and crore above a hundred thousand.** "Rs 1.2 crore" is read at a
-    glance; "Rs 12,000,000" has to be counted. Below a lakh, plain thousands
-    separators are clearer than "Rs 0.38 lakh".
-
-    **Three significant figures, never more.** Every number this formats is
-    an estimate carrying a band of thirty per cent or so around it. Printing
-    "Rs 38,412.73" would be claiming a precision the arithmetic does not have,
-    and a reader would be right to believe it.
+    The formatting itself lives in `app.countries` beside the market table,
+    because the frontend needs the identical rules and a filter module is not
+    somewhere a second implementation can read from.
     """
     if value is None:
         return "—"
@@ -192,27 +191,7 @@ def rupees(value: Any) -> str:
         amount = float(value)
     except (TypeError, ValueError):
         return "—"
-
-    sign = "−" if amount < 0 else ""
-    amount = abs(amount)
-
-    if amount >= 10_000_000:
-        return f"{sign}Rs {_three_figures(amount / 10_000_000)} crore"
-    if amount >= 100_000:
-        return f"{sign}Rs {_three_figures(amount / 100_000)} lakh"
-    if amount >= 1000:
-        # To the nearest hundred: the hundreds digit of an estimate is already
-        # further than the arithmetic can honestly see.
-        return f"{sign}Rs {round(amount, -2):,.0f}"
-    return f"{sign}Rs {amount:,.0f}"
-
-
-def _three_figures(value: float) -> str:
-    if value >= 100:
-        return f"{value:,.0f}"
-    if value >= 10:
-        return f"{value:.0f}"
-    return f"{value:.1f}"
+    return abbreviate_money(amount, currency)
 
 
 def percent_of_cost(value: Any, places: int = 1) -> str:
@@ -255,7 +234,7 @@ templates.env.filters.update(
         "ago": ago,
         "duration": duration,
         "num": num,
-        "rupees": rupees,
+        "money": money,
         "cost_share": percent_of_cost,
         "shorten": shorten,
     }

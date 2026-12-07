@@ -32,6 +32,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.business.industries import Dependencies, dependencies_for
+from app.countries import DEFAULT_CURRENCY
 from app.models.content import Article, ArticleCompany, ExtractedFact
 from app.models.enums import MatchReason, Topic, Urgency
 from app.models.impact import ImpactEstimate
@@ -188,6 +189,11 @@ class Overview:
     priced_count: int = 0
     exposure_low: float = 0.0
     exposure_high: float = 0.0
+    #: What the two exposure figures are denominated in. They are a sum over
+    #: this user's estimates, so the currency belongs to the total rather than
+    #: to whatever renders it -- a template reaching back to the profile for
+    #: it would be deciding, in markup, what a number means.
+    currency: str = DEFAULT_CURRENCY
     tracked_companies: int = 0
     #: True when we could price things but have not been told enough to try.
     #: Drives the one nudge on the page, because "nothing priced yet" without
@@ -393,7 +399,10 @@ def build(db: Session, user: User) -> Overview:
     """Everything the overview page shows, in one pass over this user's matches."""
     since = dt.datetime.now(dt.UTC) - WINDOW
     dependencies = dependencies_for(user.profile)
-    overview = Overview(dependencies=dependencies)
+    overview = Overview(
+        dependencies=dependencies,
+        currency=(user.profile.currency if user.profile else None) or DEFAULT_CURRENCY,
+    )
 
     rows = db.execute(
         select(Match, Article, ImpactEstimate)

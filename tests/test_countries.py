@@ -147,3 +147,76 @@ def test_the_defaults_agree_with_each_other():
 )
 def test_money_is_written_the_way_its_market_writes_it(amount, code, expected):
     assert countries.format_money(amount, code) == expected
+
+
+@pytest.mark.parametrize(
+    "amount,currency,expected",
+    [
+        # Pakistan groups in lakh and crore.
+        (12_000_000, "PKR", "Rs 1.2 crore"),
+        (2_400_000_000, "PKR", "Rs 240 crore"),
+        (380_000, "PKR", "Rs 3.8 lakh"),
+        (6192.37, "PKR", "Rs 6,200"),
+        (450, "PKR", "Rs 450"),
+        # The Gulf does not. This is the whole point of the grouping field:
+        # "SR 1.2 crore" would be a symbol swap that changed nothing.
+        (12_000_000, "SAR", "SR 12m"),
+        (2_400_000_000, "SAR", "SR 2.4bn"),
+        (380_000, "SAR", "SR 380,000"),
+        (6192.37, "AED", "AED 6,200"),
+        (450, "QAR", "QR 450"),
+        # A saving is a negative band, and the sign has to survive.
+        (-3802, "PKR", "−Rs 3,800"),
+        # Unknown and missing both degrade to the default rather than failing.
+        (450, "EUR", "Rs 450"),
+        (450, None, "Rs 450"),
+        (None, "PKR", "—"),
+    ],
+)
+def test_amounts_are_abbreviated_the_way_their_market_abbreviates(
+    amount, currency, expected
+):
+    assert countries.abbreviate_money(amount, currency) == expected
+
+
+def test_every_market_declares_a_grouping_we_can_format():
+    """A new market with a typo in its grouping would silently format western.
+
+    `abbreviate_money` branches on `south_asian` and treats everything else
+    as western, which is the right default but the wrong thing to reach by
+    accident.
+    """
+    for country in countries.COUNTRIES:
+        assert country.grouping in {"south_asian", "western"}, (
+            f"{country.name} has grouping {country.grouping!r}"
+        )
+
+
+def test_the_browser_writes_money_the_same_way_python_does():
+    """`web/lib/markets.ts` is a second copy of this table in another language.
+
+    The frontend formats amounts that never pass through a Jinja template, so
+    it needs the rules locally. Two implementations of "how is money written"
+    that disagree is how a dashboard shows one figure two ways on two pages.
+    """
+    import pathlib
+    import re
+
+    source = pathlib.Path("web/lib/markets.ts").read_text(encoding="utf-8")
+    block = re.search(r"MARKETS: Record<string, Market> = \{(.*?)\n\};", source, re.DOTALL)
+    assert block, "could not find the MARKETS table in markets.ts"
+
+    offered = re.findall(
+        r'\w+:\s*\{\s*currency:\s*"([^"]+)",\s*symbol:\s*"([^"]+)",\s*'
+        r'grouping:\s*"([^"]+)"\s*\}',
+        block.group(1),
+    )
+    python = [(c.currency, c.currency_symbol, c.grouping) for c in countries.COUNTRIES]
+
+    assert offered == python, (
+        "web/lib/markets.ts and app/countries.py disagree about how money is "
+        f"written.\n  browser: {offered}\n  python:  {python}"
+    )
+
+    default = re.search(r'DEFAULT_CURRENCY = "([^"]+)"', source)
+    assert default and default.group(1) == countries.DEFAULT_CURRENCY

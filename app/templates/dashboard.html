@@ -58,12 +58,12 @@
         <div class="kpi__label">Cost exposure</div>
         <div class="kpi__value {{ 'kpi__value--danger' if overview.has_exposure }}">
           {% if overview.has_exposure %}
-            {{ overview.exposure_low | rupees }}
+            {{ overview.exposure_low | money(overview.currency) }}
           {% else %}—{% endif %}
         </div>
         <div class="kpi__hint">
           {% if overview.has_exposure %}
-            to {{ overview.exposure_high | rupees }} a month, added up across
+            to {{ overview.exposure_high | money(overview.currency) }} a month, added up across
             {{ overview.priced_count }} priced change{{ '' if overview.priced_count == 1 else 's' }}
           {% else %}
             nothing priced yet

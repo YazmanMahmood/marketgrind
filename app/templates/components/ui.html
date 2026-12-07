@@ -184,8 +184,8 @@
     {% set high = estimate.impact_high_amount %}
     {#- Which way round it reads is decided by whichever figure we actually
         have. An interest-rate estimate for somebody who has not told us their
-        turnover has rupees and no share of cost; the exchange-rate one for the
-        same person has the share and no rupees. -#}
+        turnover has an amount and no share of cost; the exchange-rate one for the
+        same person has the share and no amount. -#}
     {% set sign_low = low if low is not none else estimate.impact_low_pct %}
     {% set sign_high = high if high is not none else estimate.impact_high_pct %}
     {% set costs = (sign_low or 0) + (sign_high or 0) > 0 %}
@@ -203,11 +203,11 @@
         {% set ends = [low | abs, high | abs] | sort %}
         <p class="impact__lead">{{ 'This may add' if costs else 'This may save you' }}</p>
         <p class="impact__range impact__range--{{ 'cost' if costs else 'saving' }}">
-          {{ ends[0] | rupees }} – {{ ends[1] | rupees }}
+          {{ ends[0] | money(estimate.currency) }} – {{ ends[1] | money(estimate.currency) }}
           <span class="small muted" style="font-weight: 400;">a month</span>
         </p>
       {% else %}
-        {#- No revenue figure, so rupees are impossible and the share is not. -#}
+        {#- No revenue figure, so an amount is impossible and the share is not. -#}
         <p class="impact__lead">{{ 'This may add' if costs else 'This may save you' }}</p>
         {% set shares = [estimate.impact_low_pct | abs, estimate.impact_high_pct | abs] | sort %}
         <p class="impact__range impact__range--{{ 'cost' if costs else 'saving' }}">
@@ -273,7 +273,7 @@
     <span class="small truncate">{{ article.display_title | shorten(70) }}</span>
     {% set ends = [estimate.impact_low_amount | abs, estimate.impact_high_amount | abs] | sort %}
     <span class="nowrap tabular {{ 'strong' if estimate.impact_low_amount else '' }}">
-      {{ ends[0] | rupees }} – {{ ends[1] | rupees }}
+      {{ ends[0] | money(estimate.currency) }} – {{ ends[1] | money(estimate.currency) }}
     </span>
   </a>
 {%- endmacro %}
@@ -382,7 +382,7 @@
       {% if estimate and estimate.estimated and estimate.impact_low_amount is not none %}
         {% set ends = [estimate.impact_low_amount | abs, estimate.impact_high_amount | abs] | sort %}
         <span class="event__money event__money--{{ 'saving' if item.is_opportunity else 'cost' }}">
-          {{ ends[0] | rupees }}–{{ ends[1] | rupees }} a month
+          {{ ends[0] | money(estimate.currency) }}–{{ ends[1] | money(estimate.currency) }} a month
         </span>
       {% elif estimate and not estimate.estimated %}
         <span class="event__money event__money--none">Not priced</span>

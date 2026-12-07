@@ -27,6 +27,14 @@ doing that work would be the dishonest kind of internationalisation.
 but Gulf expansion runs into the Kuwaiti and Bahraini dinar at three, and a
 money formatter that assumes two is wrong by a factor of ten. The field
 exists so the assumption is written down rather than implied.
+
+**Neither is the grouping system.** Lakh and crore are not a property of the
+rupee, they are the South Asian numbering system, and they are the trap a
+symbol swap leaves behind: swapping "Rs" for "SR" and printing "SR 1.2 crore"
+to a reader in Riyadh is worse than printing rupees, because it looks
+deliberate. Pakistan groups in lakh and crore; the Gulf markets group in
+thousands and millions. `grouping` carries that, so the one formatter can
+serve both.
 """
 
 from __future__ import annotations
@@ -58,6 +66,10 @@ class Country:
     #: Decimal places in this currency. Two everywhere so far; the Gulf
     #: dinars use three, which is why this is a field and not a constant.
     minor_units: int
+    #: How large numbers are broken up here. "south_asian" is lakh and crore;
+    #: "western" is thousands and millions. Not derivable from the currency --
+    #: see the module docstring.
+    grouping: str
     #: The timezone the market's business day runs on.
     timezone: str
     #: Languages a source in this market may publish in, most common first.
@@ -81,6 +93,7 @@ COUNTRIES: tuple[Country, ...] = (
         currency="PKR",
         currency_symbol="Rs",
         minor_units=2,
+        grouping="south_asian",
         timezone="Asia/Karachi",
         languages=("en", "ur"),
         launched=True,
@@ -91,6 +104,7 @@ COUNTRIES: tuple[Country, ...] = (
         currency="SAR",
         currency_symbol="SR",
         minor_units=2,
+        grouping="western",
         timezone="Asia/Riyadh",
         languages=("ar", "en"),
     ),
@@ -100,6 +114,7 @@ COUNTRIES: tuple[Country, ...] = (
         currency="AED",
         currency_symbol="AED",
         minor_units=2,
+        grouping="western",
         timezone="Asia/Dubai",
         languages=("ar", "en"),
     ),
@@ -109,6 +124,7 @@ COUNTRIES: tuple[Country, ...] = (
         currency="QAR",
         currency_symbol="QR",
         minor_units=2,
+        grouping="western",
         timezone="Asia/Qatar",
         languages=("ar", "en"),
     ),
@@ -176,3 +192,78 @@ def format_money(amount: float | None, country_code: str | None = None) -> str:
         return ""
     country = by_code(country_code)
     return f"{country.currency_symbol} {amount:,.0f}"
+
+
+def market_for(currency: str | None, country_code: str | None = None) -> Country:
+    """The market whose conventions an amount should be written in.
+
+    Currency first, country second. A business keeps its books in a currency,
+    and an estimate is stored with the currency it was computed in -- that is
+    the more specific fact. The country is the fallback for rows that predate
+    the currency column or carry something we do not recognise.
+    """
+    return country_for_currency(currency) or by_code(country_code)
+
+
+def _three_figures(value: float) -> str:
+    """Three significant figures, never more.
+
+    Every number this formats is an estimate carrying a band of thirty per
+    cent or so around it. A fourth digit would be claiming a precision the
+    arithmetic does not have, and a reader would be right to believe it.
+    """
+    if value >= 100:
+        return f"{value:,.0f}"
+    if value >= 10:
+        return f"{value:.0f}"
+    return f"{value:.1f}"
+
+
+def abbreviate_money(
+    amount: float | None,
+    currency: str | None = None,
+    country_code: str | None = None,
+) -> str:
+    """An amount at a glance, written the way its own market writes it.
+
+    The companion to `format_money`, which prints every digit. This one is
+    for the interface, where "Rs 1.2 crore" is read at a glance and
+    "Rs 12,000,000" has to be counted.
+
+    The abbreviation follows the market's `grouping`, not its currency
+    symbol. Printing lakh and crore to a reader in Riyadh under a Saudi riyal
+    sign would be a symbol swap that changed nothing -- see the module
+    docstring.
+
+    An em dash for anything unparseable, because a dashboard tile showing
+    "0" where the answer is "we do not know" is a lie a reader cannot see.
+    """
+    if amount is None:
+        return "—"
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
+        return "—"
+
+    market = market_for(currency, country_code)
+    symbol = market.currency_symbol
+    # A true minus, not a hyphen. These sit in large type beside a figure.
+    sign = "−" if value < 0 else ""
+    value = abs(value)
+
+    if market.grouping == "south_asian":
+        if value >= 10_000_000:
+            return f"{sign}{symbol} {_three_figures(value / 10_000_000)} crore"
+        if value >= 100_000:
+            return f"{sign}{symbol} {_three_figures(value / 100_000)} lakh"
+    else:
+        if value >= 1_000_000_000:
+            return f"{sign}{symbol} {_three_figures(value / 1_000_000_000)}bn"
+        if value >= 1_000_000:
+            return f"{sign}{symbol} {_three_figures(value / 1_000_000)}m"
+
+    if value >= 1000:
+        # To the nearest hundred: the hundreds digit of an estimate is
+        # already further than the arithmetic can honestly see.
+        return f"{sign}{symbol} {round(value, -2):,.0f}"
+    return f"{sign}{symbol} {value:,.0f}"

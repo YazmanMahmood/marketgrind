@@ -59,7 +59,7 @@ from app.models.enums import (
     Topic,
 )
 from app.models.user import BusinessProfile
-from app.web.templates import percent_of_cost, rupees, templates
+from app.web.templates import money, percent_of_cost, templates
 
 MIGRATION = (
     Path(__file__).resolve().parents[1]
@@ -787,8 +787,11 @@ def test_money_is_written_the_way_it_is_read_in_pakistan(value, expected: str) -
     """Lakh and crore above a hundred thousand, and never more than three
     significant figures -- every one of these is an estimate carrying a band
     of thirty per cent, and printing Rs 6,192.37 would claim a precision the
-    arithmetic does not have."""
-    assert rupees(value) == expected
+    arithmetic does not have.
+
+    No currency passed, which is the filter's Pakistani default. The same
+    figures in a Gulf currency are covered in `tests/test_countries.py`."""
+    assert money(value) == expected
 
 
 @pytest.mark.parametrize(
