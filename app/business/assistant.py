@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 from app.analysis.charter import system_prompt
 from app.analysis.groq_client import GroqClient, GroqNotConfigured
 from app.business.industries import dependencies_for, industry_by_slug
+from app.countries import DEFAULT_CURRENCY, symbol_for
 from app.impact.formulas import money_range
 from app.logging import get_logger
 from app.models.content import Article
@@ -90,6 +91,10 @@ class Context:
     """Everything retrieved for one question. All of it this user's own."""
 
     user_id: int = 0
+    #: What the estimates below are denominated in. The model repeats this
+    #: symbol back to the reader, so a literal here would have the assistant
+    #: quoting rupees to a business that does not keep its books in them.
+    currency: str = DEFAULT_CURRENCY
     profile_text: str = ""
     alerts: list = field(default_factory=list)       # (index, Article, Match)
     estimates: list = field(default_factory=list)    # (Article, ImpactEstimate)
@@ -114,6 +119,7 @@ class Context:
             parts.append("RECENT ALERTS\n" + "\n".join(lines))
 
         if self.estimates:
+            symbol = symbol_for(self.currency)
             lines = []
             for article, estimate in self.estimates:
                 if estimate.estimated and estimate.impact_low_amount is not None:
@@ -122,7 +128,7 @@ class Context:
                     smaller, larger = money_range(low, high)
                     lines.append(
                         f"- {article.display_title[:80]}: {direction} roughly "
-                        f"Rs {smaller:,.0f} to Rs {larger:,.0f} a month "
+                        f"{symbol} {smaller:,.0f} to {symbol} {larger:,.0f} a month "
                         f"({estimate.confidence.value if estimate.confidence else 'unrated'} confidence)"
                     )
                 elif estimate.unestimable_reason:
@@ -180,7 +186,11 @@ def retrieve(db: Session, user: User) -> Context:
     never put it in the request.
     """
     since = dt.datetime.now(dt.UTC) - WINDOW
-    context = Context(user_id=user.id, profile_text=_profile_text(user))
+    context = Context(
+        user_id=user.id,
+        currency=(user.profile.currency if user.profile else None) or DEFAULT_CURRENCY,
+        profile_text=_profile_text(user),
+    )
 
     rows = db.execute(
         select(Match, Article)

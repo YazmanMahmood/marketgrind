@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from app.countries import DEFAULT_CURRENCY, abbreviate_money
 from app.impact.coefficients import Coefficients
 from app.models.enums import RevenueRange
 from app.models.user import BusinessProfile
@@ -71,6 +72,10 @@ class Exposure:
     """
 
     industry: str = ""
+    #: What every figure on this Exposure is denominated in, and what the
+    #: formulas' explanations must say. Carried here rather than looked up
+    #: in `formulas.py`, which has no profile and should not acquire one.
+    currency: str = DEFAULT_CURRENCY
     monthly_cost: float | None = None
     monthly_revenue: float | None = None
     #: True when the user gave an exact revenue figure rather than a band.
@@ -122,12 +127,14 @@ class Exposure:
 
 
 def revenue_of(profile: BusinessProfile) -> tuple[float | None, bool, str]:
-    """Monthly revenue in rupees: the value, whether it is exact, and why.
+    """Monthly revenue in the business's own currency: the value, whether it
+    is exact, and why.
 
     Returns `(None, False, reason)` when the user has disclosed neither an
     exact figure nor a band -- which is a perfectly reasonable thing for them
     to decline, and which the card then says plainly.
     """
+    currency = profile.currency or DEFAULT_CURRENCY
     exact = _as_float(profile.monthly_revenue, 0.0)
     if exact > 0:
         return exact, True, "the monthly revenue figure you gave us"
@@ -139,17 +146,24 @@ def revenue_of(profile: BusinessProfile) -> tuple[float | None, bool, str]:
     # Geometric, not arithmetic: see the module docstring.
     midpoint = math.sqrt(band[0] * band[1])
     return midpoint, False, (
-        f"the middle of the {_band_words(band)} a month band you chose"
+        f"the middle of the {_band_words(band, currency)} a month band you chose"
     )
 
 
-def _band_words(band: tuple[float, float]) -> str:
-    def words(value: float) -> str:
-        if value >= 10_000_000:
-            return f"Rs {value / 10_000_000:g} crore"
-        return f"Rs {value / 100_000:g} lakh"
+def _band_words(band: tuple[float, float], currency: str | None = None) -> str:
+    """The revenue band a business picked, in its own market's words.
 
-    return f"{words(band[0])}–{words(band[1])}"
+    Delegates to `abbreviate_money`, which knows that lakh and crore are the
+    South Asian numbering system rather than a property of the rupee. This
+    used to write "Rs ... lakh" whatever the currency, and it is read back to
+    the owner as an assumption on every estimate -- so a business in Riyadh
+    was told we had assumed a figure in a currency and a counting system
+    neither of which were theirs.
+    """
+    return (
+        f"{abbreviate_money(band[0], currency)}"
+        f"–{abbreviate_money(band[1], currency)}"
+    )
 
 
 def exposure_of(profile: BusinessProfile | None, coefficients: Coefficients) -> Exposure:
@@ -178,6 +192,7 @@ def exposure_of(profile: BusinessProfile | None, coefficients: Coefficients) -> 
 
     exposure = Exposure(
         industry=(profile.industry or "").strip().lower(),
+        currency=profile.currency or DEFAULT_CURRENCY,
         monthly_cost=monthly_cost,
         monthly_revenue=revenue,
         revenue_is_exact=exact,

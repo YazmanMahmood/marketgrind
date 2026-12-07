@@ -220,3 +220,81 @@ def test_the_browser_writes_money_the_same_way_python_does():
 
     default = re.search(r'DEFAULT_CURRENCY = "([^"]+)"', source)
     assert default and default.group(1) == countries.DEFAULT_CURRENCY
+
+
+# -- the literals that got past the formatters -------------------------------
+
+
+def test_the_symbol_helper_exists_so_a_sentence_need_not_inline_one() -> None:
+    """`abbreviate_money` owns the whole string, which is right where a figure
+    stands alone and wrong inside a written sentence.
+
+    "Diesel rose from Rs 272.5 to Rs 281.9" needs the paisa that rounding
+    takes away, and a commodity price is not an estimate carrying a thirty
+    per cent band. Without a symbol-only helper the only way to write that
+    sentence is to inline "Rs" -- which is how seven of them survived the
+    currency work.
+    """
+    assert countries.symbol_for("PKR") == "Rs"
+    assert countries.symbol_for("SAR") == "SR"
+    assert countries.symbol_for("QAR") == "QR"
+    # Same forgiving fallback as everything else on a render path.
+    assert countries.symbol_for("EUR") == "Rs"
+    assert countries.symbol_for(None) == "Rs"
+
+
+def test_no_live_string_in_the_application_hard_codes_a_currency_symbol() -> None:
+    """The guard that stops this coming back.
+
+    `a6a36b7` fixed the two formatters, and rupees were called the last PKR
+    assumption standing. They were not: seven "Rs" literals were sitting
+    inside explanation text and inside the assistant's prompt, where no
+    formatter was ever called -- so nothing failed, and a business in Riyadh
+    would have been told what it owed in rupees.
+
+    The fix for that class of bug is not seven edits. It is a test that reads
+    every string the application can print and fails on a symbol spelled out
+    by hand. Docstrings are excluded, because explaining the rule needs to
+    name the thing.
+    """
+    import ast
+    import pathlib
+
+    symbols = {country.currency_symbol for country in countries.COUNTRIES}
+    symbols.add("\u20a8")  # the rupee sign
+
+    offenders: list[str] = []
+
+    for path in sorted(pathlib.Path("app").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+        # Docstrings are bare string expressions. Collect them so the walk
+        # below can tell "the rule says Rs" from "the output says Rs".
+        docstrings = set()
+        for node in ast.walk(tree):
+            body = getattr(node, "body", None)
+            if not isinstance(body, list) or not body:
+                continue
+            first = body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                if isinstance(first.value.value, str):
+                    docstrings.add(id(first.value))
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            if id(node) in docstrings:
+                continue
+            for symbol in symbols:
+                # A symbol followed by a space is a price being written.
+                # "Rs" inside a word, or a bare slug, is not.
+                if f"{symbol} " in node.value:
+                    offenders.append(
+                        f"{path.as_posix()}:{node.lineno} {node.value[:60]!r}"
+                    )
+                    break
+
+    assert not offenders, (
+        "these strings spell out a currency symbol instead of asking "
+        "app/countries.py for one:\n  " + "\n  ".join(offenders)
+    )

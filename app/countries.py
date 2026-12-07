@@ -219,6 +219,22 @@ def _three_figures(value: float) -> str:
     return f"{value:.1f}"
 
 
+def symbol_for(currency: str | None = None, country_code: str | None = None) -> str:
+    """Just the symbol, for text that formats its own number.
+
+    `format_money` and `abbreviate_money` own the whole string, which is
+    right wherever a figure stands on its own. It is wrong inside a written
+    sentence about a price read out of an article: "diesel rose from Rs 272.5
+    to Rs 281.9" needs the paisa that `abbreviate_money` rounds away, and a
+    commodity price is not an estimate carrying a thirty per cent band.
+
+    So this returns the symbol and leaves the number to the caller. The
+    temptation is to inline a literal instead, which is exactly how "Rs"
+    ended up in seven explanation strings that a6a36b7 did not reach.
+    """
+    return market_for(currency, country_code).currency_symbol
+
+
 def abbreviate_money(
     amount: float | None,
     currency: str | None = None,

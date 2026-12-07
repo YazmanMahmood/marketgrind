@@ -31,6 +31,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
+from app.countries import DEFAULT_CURRENCY, symbol_for
 from app.models.enums import Confidence, Direction, Topic
 
 # -- units -------------------------------------------------------------------
@@ -189,6 +190,20 @@ class FactView:
     effective_date: dt.date | None = None
     evidence: str | None = None
     fact_id: int | None = None
+    #: What the figure was quoted in, off the fact's own row rather than off
+    #: the reader's profile. A dollar price in a Pakistani article is still a
+    #: dollar price, and writing "Rs" in front of it would be a new claim.
+    currency: str = DEFAULT_CURRENCY
+
+    @property
+    def symbol(self) -> str:
+        """For an explanation that formats its own number.
+
+        A commodity price needs the paisa that `abbreviate_money` rounds
+        away -- diesel at 272.5 a litre is not "Rs 273" -- so the symbol
+        comes from here and the number stays the caller's.
+        """
+        return symbol_for(self.currency)
 
     @classmethod
     def of(cls, row) -> FactView:
@@ -198,6 +213,7 @@ class FactView:
             return None if value is None else float(value)
 
         return cls(
+            currency=(getattr(row, "currency", None) or DEFAULT_CURRENCY),
             commodity=(row.commodity or "").strip().lower().replace("_", " "),
             direction=row.direction.value if row.direction else None,
             magnitude=number(row.magnitude),
@@ -517,7 +533,7 @@ def fuel(facts: list[FactView], exposure, coefficients) -> Outcome:
             f"{fact.label.capitalize()} {_rose(change.relative)} "
             f"{_percent(change.relative)}"
             + (
-                f" (Rs {fact.previous_value:g} to Rs {fact.new_value:g})"
+                f" ({fact.symbol} {fact.previous_value:g} to {fact.symbol} {fact.new_value:g})"
                 if fact.previous_value and fact.new_value
                 else ""
             )
@@ -587,7 +603,7 @@ def exchange_rate(facts: list[FactView], exposure, coefficients) -> Outcome:
             f"The rupee {'weakened' if weaker else 'strengthened'} "
             f"{_percent(change.relative)}"
             + (
-                f" (Rs {fact.previous_value:g} to Rs {fact.new_value:g} to the dollar)"
+                f" ({fact.symbol} {fact.previous_value:g} to {fact.symbol} {fact.new_value:g} to the dollar)"
                 if fact.previous_value and fact.new_value
                 else ""
             )
@@ -677,7 +693,7 @@ def interest_rate(facts: list[FactView], exposure, coefficients) -> Outcome:
                 if fact.previous_value is not None and fact.new_value is not None
                 else ""
             )
-            + f". On the Rs {exposure.borrowings:,.0f} you told us you owe, between "
+            + f". On the {symbol_for(exposure.currency)} {exposure.borrowings:,.0f} you told us you owe, between "
             f"{_share(dial.low)} and {_share(dial.high)} of that reprices."
         ),
         assumptions=[dial.description],
@@ -892,7 +908,7 @@ def commodity_prices(facts: list[FactView], exposure, coefficients) -> Outcome:
             f"{matched.label.capitalize()} {_rose(change.relative)} "
             f"{_percent(change.relative)}"
             + (
-                f" (Rs {matched.previous_value:g} to Rs {matched.new_value:g})"
+                f" ({matched.symbol} {matched.previous_value:g} to {matched.symbol} {matched.new_value:g})"
                 if matched.previous_value and matched.new_value
                 else ""
             )

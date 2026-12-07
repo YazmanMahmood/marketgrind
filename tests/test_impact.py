@@ -1036,3 +1036,89 @@ def test_a_cost_also_reads_smallest_first() -> None:
     html = render_impact(as_row(outcome, Topic.FUEL))
     numbers = _range_in(html)
     assert numbers[0] <= numbers[1], f"range reads backwards: {numbers}"
+
+
+# -- the symbol in the sentence, not just in the formatter -------------------
+
+
+def test_an_explanation_quotes_a_price_in_the_currency_it_was_quoted_in() -> None:
+    """A fact carries its own currency, and it is not the reader's.
+
+    A dollar price in a Pakistani article is a dollar price. Writing "Rs" in
+    front of it, which is what this explanation used to do, turns a
+    quotation into a new and wrong claim.
+    """
+    outcome = fuel(
+        [
+            fact(
+                commodity="diesel",
+                previous_value=250.0,
+                new_value=252.0,
+                currency="SAR",
+            )
+        ],
+        exposure_for(
+            monthly_revenue=Decimal("10000000"), pct_fuel_transport=Decimal("20")
+        ),
+        coefficients_for(Topic.FUEL, "construction"),
+    )
+
+    assert "SR 250 to SR 252" in outcome.explanation
+    assert "Rs" not in outcome.explanation
+
+
+def test_a_borrowing_is_quoted_in_the_business_own_currency() -> None:
+    """Unlike a commodity price this figure is the reader's own -- they typed
+    it into their profile -- so it follows the profile rather than a fact."""
+    exposure = exposure_for(
+        Topic.INTEREST_RATE_SBP,
+        monthly_revenue=Decimal("10000000"),
+        borrowings=Decimal("4000000"),
+        currency="AED",
+        country="AE",
+    )
+    outcome = interest_rate(
+        [
+            fact(
+                commodity="policy rate",
+                previous_value=20.0,
+                new_value=21.0,
+                unit="percent",
+            )
+        ],
+        exposure,
+        coefficients_for(Topic.INTEREST_RATE_SBP, "construction"),
+    )
+
+    assert "AED 4,000,000" in outcome.explanation
+    assert "Rs" not in outcome.explanation
+
+
+def test_the_revenue_band_is_read_back_in_its_market_own_counting() -> None:
+    """This sentence is an assumption shown on every estimate a business
+    gets, so it is among the most-read strings in the product.
+
+    Lakh and crore are the South Asian numbering system rather than a
+    property of the rupee, so a Gulf business should see neither the symbol
+    nor the counting.
+    """
+    from app.impact.profile import revenue_of
+
+    # No exact figure, so `revenue_of` falls to the band -- which is the
+    # branch that writes the sentence under test.
+    pakistani = make_profile(
+        monthly_revenue=None, revenue_range=RevenueRange.R5M_25M, currency="PKR"
+    )
+    gulf = make_profile(
+        monthly_revenue=None,
+        revenue_range=RevenueRange.R5M_25M,
+        currency="SAR",
+        country="SA",
+    )
+
+    _, _, pk_basis = revenue_of(pakistani)
+    _, _, sa_basis = revenue_of(gulf)
+
+    assert "lakh" in pk_basis and "Rs" in pk_basis
+    assert "lakh" not in sa_basis and "crore" not in sa_basis
+    assert "SR" in sa_basis
