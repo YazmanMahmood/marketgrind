@@ -398,6 +398,46 @@ def test_social_metrics_are_nullable_because_platforms_differ() -> None:
         assert schemas.SocialPostOut.model_fields[name].default is None
 
 
+def test_an_evaluation_section_can_say_it_has_no_answer() -> None:
+    """The brief asks for nine dimensions and forbids inventing four of them.
+
+    We hold no market sizes, demand figures or customer counts, so `answered`
+    has to be a first-class field rather than something inferred from an
+    empty string. A client that cannot tell "we looked and found nothing"
+    from "this failed to render" will show one as the other.
+    """
+    fields = schemas.EvaluationSectionOut.model_fields
+    assert fields["answered"].is_required()
+    assert "gap" in fields, "a gap has to say what closing it would take"
+
+
+def test_an_evaluation_carries_the_sources_each_claim_rests_on() -> None:
+    """The backend demotes an uncited claim to a gap before it gets here, so
+    anything arriving as a finding has at least one source -- and the client
+    can only show it if the contract carries it."""
+    assert "used" in schemas.EvaluationSectionOut.model_fields
+    assert "sources" in schemas.EvaluationOut.model_fields
+
+
+def test_an_evaluation_source_may_have_no_article_behind_it() -> None:
+    """A cited competitor is this business's own watchlist entry rather than
+    something published. Requiring an article id would make the competitor
+    dimension unrepresentable, and the client must not render a link for it.
+    """
+    fields = schemas.EvaluationSourceOut.model_fields
+    assert not fields["article_id"].is_required()
+    assert not fields["url"].is_required()
+    assert fields["kind"].is_required(), "price, news and competitor differ"
+
+
+def test_an_idea_has_to_be_a_sentence_rather_than_a_word() -> None:
+    """"furniture" cannot be evaluated, and running a model against it would
+    spend money to produce nine gaps."""
+    field = schemas.EvaluateIn.model_fields["idea"]
+    constraints = {meta.__class__.__name__: meta for meta in field.metadata}
+    assert constraints, "the length bounds are the whole validation here"
+
+
 def test_the_impact_page_never_offers_an_expected_case() -> None:
     """The brief asks for best, expected and worst. There is no expected.
 

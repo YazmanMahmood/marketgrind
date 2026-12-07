@@ -209,6 +209,47 @@ export interface CompetitorSocial {
   findingsLimitation: string;
 }
 
+export interface EvaluationSource {
+  index: number;
+  /** `price` | `news` | `competitor`. */
+  kind: string;
+  text: string;
+  /** Null for a competitor row: that is the watchlist, not an article. */
+  articleId: number | null;
+  url: string | null;
+  title: string | null;
+  publishedAt: string | null;
+}
+
+/**
+ * One of the nine dimensions.
+ *
+ * `answered: false` is a result, not a failure — we hold no market sizes,
+ * demand figures or customer counts, so several dimensions are gaps almost
+ * every time, and `gap` says what closing one would take. A section is never
+ * `answered` with an empty `used`: the backend demotes an uncited claim to a
+ * gap before it reaches here.
+ */
+export interface EvaluationSection {
+  dimension: string;
+  label: string;
+  answered: boolean;
+  finding: string;
+  gap: string;
+  used: EvaluationSource[];
+}
+
+export interface Evaluation {
+  idea: string;
+  industryLabel: string;
+  countryName: string;
+  summary: string;
+  sections: EvaluationSection[];
+  sources: EvaluationSource[];
+  answeredCount: number;
+  limitation: string;
+}
+
 export interface ImpactChange {
   articleId: number;
   title: string;

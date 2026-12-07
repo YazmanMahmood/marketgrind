@@ -249,6 +249,47 @@ def social_post(row) -> schemas.SocialPostOut:
     )
 
 
+def evaluation_source(source) -> schemas.EvaluationSourceOut:
+    return schemas.EvaluationSourceOut(
+        index=source.index,
+        kind=source.kind,
+        text=source.text,
+        article_id=source.article_id,
+        url=source.url,
+        title=source.title,
+        published_at=source.published_at,
+    )
+
+
+def evaluation(data) -> schemas.EvaluationOut:
+    """A venture evaluation, already assembled by `app/startup/evaluate.py`.
+
+    A renderer. The demotion of uncited claims to gaps happened in `parse`,
+    beside the evidence it was checked against; doing it here would mean the
+    CLI and the API could disagree about what counts as answered.
+    """
+    return schemas.EvaluationOut(
+        idea=data.idea,
+        industry_label=data.industry_label,
+        country_name=data.country_name,
+        summary=data.summary,
+        sections=[
+            schemas.EvaluationSectionOut(
+                dimension=section.dimension,
+                label=section.label,
+                answered=section.answered,
+                finding=section.finding,
+                gap=section.gap,
+                used=[evaluation_source(source) for source in section.used],
+            )
+            for section in data.sections
+        ],
+        sources=[evaluation_source(source) for source in data.sources],
+        answered_count=data.answered_count,
+        limitation=data.limitation,
+    )
+
+
 def impact_change(change) -> schemas.ImpactChangeOut:
     """One priced change, band ends absolute and smallest first.
 

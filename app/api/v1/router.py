@@ -85,6 +85,41 @@ def overview(user: User = Depends(require_api_user), db: Session = Depends(get_d
     return serialise.overview(overview_module.build(db, user), currency)
 
 
+# -- startup evaluation ------------------------------------------------------
+
+
+@router.post("/evaluate", response_model=schemas.EvaluationOut)
+def evaluate(
+    payload: schemas.EvaluateIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Evaluate a venture against the evidence we hold.
+
+    A POST because it may call a model and spend money, which is not
+    something a page should do on a GET somebody can refresh. The result is
+    cached per user for a fortnight, so asking the same question twice is
+    free.
+
+    Industry and country default to the asking business's own. An unknown
+    industry falls back to the default rather than 422-ing: the evaluation
+    is still honest, it simply has fewer commodities to look for, and taking
+    the page down over a slug is the wrong trade.
+    """
+    from app.startup import evaluate as startup
+
+    profile = user.profile
+    industry = payload.industry or (profile.industry if profile else "") or ""
+    country = (
+        payload.country
+        or (profile.country if profile else None)
+        or countries.DEFAULT_COUNTRY
+    )
+
+    result = startup.evaluate(db, user, payload.idea, industry, country)
+    return serialise.evaluation(result)
+
+
 # -- business impact ---------------------------------------------------------
 
 
