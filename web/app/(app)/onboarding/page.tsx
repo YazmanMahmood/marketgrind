@@ -17,6 +17,7 @@ import {
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
+  COUNTRIES,
   INDUSTRIES,
   MONITORING_PRIORITIES,
   accountSchema,
@@ -154,7 +155,15 @@ export default function OnboardingPage() {
                 />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  label="Country"
+                  options={COUNTRIES.map((item) => ({ ...item }))}
+                  {...field("country")}
+                  hint="Pakistan for now. Other markets open when we have sources there."
+                />
                 <Field label="Primary city" {...field("primaryCity")} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <Select
                   label="Size"
                   options={[
@@ -165,13 +174,13 @@ export default function OnboardingPage() {
                   ]}
                   {...field("size")}
                 />
+                <Field label="Website" {...field("website")} hint="Optional." />
               </div>
               <Field
                 label="Other places you operate"
                 {...field("operatingRegions")}
                 hint="Separate with commas. Local disruption follows these."
               />
-              <Field label="Website" {...field("website")} hint="Optional." />
               {form.formState.errors.website && (
                 <p className="text-xs text-terracotta-ink">
                   {String(form.formState.errors.website.message)}
@@ -220,13 +229,27 @@ export default function OnboardingPage() {
                 {...field("commodities")}
                 hint="The inputs you spend most on. We only price a commodity move when the commodity is one you listed."
               />
-              <Field label="Supply chain dependencies" {...field("supplyDependencies")} />
+              <Field
+                label="Other things you depend on"
+                {...field("supplyDependencies")}
+                hint="Power, water, imported parts — anything a disruption would reach you through."
+              />
+              <Field
+                label="Your main suppliers"
+                {...field("suppliers")}
+                hint="Company names, separated by commas. Watched like competitors are, but a supplier winning a contract reads differently from a rival winning one."
+              />
               <Field
                 label="Competitors you already know of"
                 {...field("knownCompetitors")}
                 hint="Separate with commas. These are watched straight away — you do not need to confirm your own answer."
               />
               <Field label="Your main challenges" {...field("challenges")} />
+              <Area
+                label="What you are trying to achieve"
+                {...field("objectives")}
+                hint="Growth, a new city, a new line, margin. It shapes which opportunities we lead with."
+              />
             </>
           )}
         </StepForm>

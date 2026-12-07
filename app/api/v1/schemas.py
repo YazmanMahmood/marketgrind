@@ -378,7 +378,17 @@ class OnboardingIn(Camel):
     sales_model: str | None = None
     target_markets: str | None = Field(default=None, max_length=500)
     known_competitors: str | None = Field(default=None, max_length=1000)
+    #: Company names, comma-separated. Kept apart from `supply_dependencies`
+    #: because a supplier is a company and a dependency is a thing: the first
+    #: becomes a watched company, the second a commodity to match price news
+    #: against. Merging them fed company names to the commodity matcher,
+    #: where they could never match anything.
+    suppliers: str | None = Field(default=None, max_length=1000)
     supply_dependencies: str | None = Field(default=None, max_length=1000)
+    #: What they are trying to achieve. §2 asks for it and nothing collected
+    #: it. Free text on purpose: an objective does not fit a dropdown, and it
+    #: is read by the profiler rather than matched on.
+    objectives: str | None = Field(default=None, max_length=1000)
     commodities: str | None = Field(default=None, max_length=1000)
     challenges: str | None = Field(default=None, max_length=1000)
 

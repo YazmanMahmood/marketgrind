@@ -40,6 +40,18 @@ export const INDUSTRIES = [
   { value: "other", label: "Other" },
 ] as const;
 
+/**
+ * The markets registration can offer. Must match the `launched` countries in
+ * app/countries.py — a code only here is a sign-up for a feed we cannot
+ * fill, and the API rejects it with a 422 rather than storing it. A test
+ * compares the two lists.
+ *
+ * Saudi Arabia, the UAE and Qatar are defined in the Python table and are
+ * deliberately absent here: the schema can carry them, but there are no
+ * sources behind them yet.
+ */
+export const COUNTRIES = [{ value: "PK", label: "Pakistan" }] as const;
+
 export const MONITORING_PRIORITIES = [
   { value: "competitor", label: "Competitor activity" },
   { value: "commodity_prices", label: "Raw material prices" },
@@ -71,6 +83,7 @@ export const identitySchema = z.object({
       (value) => !value || /^https?:\/\/.+\..+/.test(value) || /^[\w-]+\.\w{2,}/.test(value),
       "That does not look like a web address."
     ),
+  country: z.string().length(2).optional(),
   industry: z.string().min(1, "Pick the closest one. You can change it later."),
   subIndustry: z.string().optional(),
   businessType: z.enum(["startup", "small_business", "medium_business", "other"]).optional(),
@@ -87,7 +100,9 @@ export const modelSchema = z.object({
   salesModel: z.enum(["b2b", "b2c", "b2g", "mixed"]).optional(),
   targetMarkets: z.string().optional(),
   knownCompetitors: z.string().optional(),
+  suppliers: z.string().optional(),
   supplyDependencies: z.string().optional(),
+  objectives: z.string().optional(),
   commodities: z.string().optional(),
   challenges: z.string().optional(),
 });

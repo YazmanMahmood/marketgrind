@@ -54,6 +54,33 @@ def test_a_market_is_only_launched_once_it_has_sources():
         )
 
 
+def test_registration_offers_exactly_the_launched_markets():
+    """The browser's country list is a second copy, in another language.
+
+    A code offered there but not launched here signs somebody up for a feed
+    we cannot fill -- and the API answers their own onboarding with a 422,
+    which is a strange thing to do to a person who picked from the menu we
+    handed them. A launched market missing from the list cannot be chosen
+    at all.
+    """
+    import pathlib
+    import re
+
+    source = pathlib.Path("web/lib/onboarding-schema.ts").read_text(encoding="utf-8")
+    block = re.search(r"COUNTRIES = \[(.*?)\] as const;", source, re.DOTALL)
+    assert block, "could not find the COUNTRIES list in onboarding-schema.ts"
+
+    offered = re.findall(
+        r'\{\s*value:\s*"([^"]+)",\s*label:\s*"([^"]+)"\s*\}', block.group(1)
+    )
+    launched = [(c.code, c.name) for c in countries.launched_countries()]
+
+    assert offered == launched, (
+        "web/lib/onboarding-schema.ts offers different markets than "
+        f"app/countries.py has launched.\n  browser: {offered}\n  python:  {launched}"
+    )
+
+
 def test_an_unknown_code_falls_back_rather_than_raising():
     """Rendering must not fail on a bad code; validation must still see it."""
     assert countries.by_code("ZZ").code == "PK"

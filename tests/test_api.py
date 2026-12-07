@@ -309,3 +309,57 @@ def test_a_price_point_cannot_be_serialised_without_its_article() -> None:
     assert fields["article_id"].is_required()
     assert fields["date"].is_required()
     assert fields["value"].is_required()
+
+
+# -- what onboarding is allowed to collect -----------------------------------
+
+
+def test_onboarding_collects_everything_the_brief_asks_for() -> None:
+    """§2's list, against the shape that actually receives it.
+
+    Written as a checklist because the gap it closed was not one anybody
+    could see: the form simply never asked, and a field nothing asks for
+    looks exactly like a field nobody filled in.
+    """
+    fields = schemas.OnboardingIn.model_fields
+    for name in (
+        "company_name",         # business name
+        "country",              # which market
+        "operating_regions",    # and where else they work
+        "primary_city",
+        "industry",
+        "sub_industry",
+        "business_type",        # business model
+        "sales_model",          # B2B, B2C or both
+        "products",             # products and services
+        "target_customers",
+        "known_competitors",
+        "suppliers",            # suppliers...
+        "supply_dependencies",  # ...and dependencies, which are not the same
+        "objectives",           # business objectives
+    ):
+        assert name in fields, f"onboarding does not collect {name}"
+
+
+def test_a_supplier_is_not_a_commodity() -> None:
+    """They were one field, and the merge was quietly lossy.
+
+    `supply_dependencies` is folded into `main_materials`, which is what the
+    commodity matcher reads. A supplier's *name* in that field can never
+    match a price story -- it is a company, not a thing with a price -- so
+    naming your suppliers bought you nothing at all. They are separate
+    fields now, and suppliers become watched companies instead.
+    """
+    fields = schemas.OnboardingIn.model_fields
+    assert "suppliers" in fields and "supply_dependencies" in fields
+
+
+def test_onboarding_is_skippable_except_for_the_industry() -> None:
+    """The product's own position: a form that refuses to save until it is
+    perfect is a form people abandon halfway. Industry is the exception,
+    because it decides whether anything reaches the reader at all."""
+    required = [
+        name for name, field in schemas.OnboardingIn.model_fields.items()
+        if field.is_required()
+    ]
+    assert required == ["industry"], required

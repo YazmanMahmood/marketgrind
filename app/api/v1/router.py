@@ -447,9 +447,11 @@ def save_onboarding(
     profile.website = body.website or None
     profile.primary_city = body.primary_city or None
     profile.main_products = body.products or None
-    # Commodities and supply dependencies both describe what a business buys,
-    # which is the field matching reads. Merged rather than kept apart, so a
-    # user who answered either one gets the benefit.
+    # Commodities and supply dependencies both describe *things* a business
+    # buys or relies on, which is what matching reads, so they are merged.
+    # Suppliers used to be merged in here too and are not any more: a
+    # supplier is a company, and a company name in the commodity matcher
+    # could never match a price. They become watched companies below.
     bought = ", ".join(part for part in (body.commodities, body.supply_dependencies) if part)
     profile.main_materials = bought[:2000] or None
     profile.monitoring_keywords = body.keywords or None
@@ -462,8 +464,13 @@ def save_onboarding(
             "sales_model": body.sales_model,
             "target_markets": body.target_markets,
             "known_competitors": body.known_competitors,
+            "suppliers": body.suppliers,
             "operating_regions": body.operating_regions,
             "challenges": body.challenges,
+            # What they are trying to achieve. Read by the profiler when it
+            # reasons about opportunities; never matched on, because an
+            # objective is not an event.
+            "objectives": body.objectives,
         }.items()
         if value
     }
@@ -518,10 +525,14 @@ def save_onboarding(
             have.add(city.lower())
             db.add(UserCity(user_id=user.id, city=city[:120]))
 
-    # Competitors the user already named are theirs, so they are confirmed
-    # rather than suggested. Nobody needs to be asked to agree with himself.
-    if body.known_competitors:
-        from app.models.enums import WatchStatus
+    # Companies the user named themselves, competitors and suppliers alike.
+    # Both are confirmed rather than suggested -- nobody needs to be asked to
+    # agree with himself -- and both are stored with what they are to this
+    # business, because a supplier winning a contract is a delivery that may
+    # slip and a competitor winning the same one is a threat. The interface
+    # cannot say which unless the row does.
+    if body.known_competitors or body.suppliers:
+        from app.models.enums import CompanyRelationship, WatchStatus
         from app.models.user import TrackedCompany
         from app.sources.normalize import normalize_company
 
@@ -531,7 +542,14 @@ def save_onboarding(
                 select(TrackedCompany).where(TrackedCompany.user_id == user.id)
             )
         }
-        for name in (part.strip() for part in body.known_competitors.split(",")):
+        named = (
+            [(name, CompanyRelationship.COMPETITOR)
+             for name in (body.known_competitors or "").split(",")]
+            + [(name, CompanyRelationship.SUPPLIER)
+               for name in (body.suppliers or "").split(",")]
+        )
+        for raw, relationship in named:
+            name = raw.strip()
             key = normalize_company(name)
             if not key or key in known:
                 continue
@@ -539,7 +557,7 @@ def save_onboarding(
             db.add(
                 TrackedCompany(
                     user_id=user.id, name=name[:200], normalized_name=key[:200],
-                    status=WatchStatus.CONFIRMED,
+                    status=WatchStatus.CONFIRMED, relationship_type=relationship,
                 )
             )
 
