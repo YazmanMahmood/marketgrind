@@ -152,6 +152,164 @@ class ImpactOut(Camel):
         return self.pct_low + self.pct_high < 0
 
 
+class ImpactChangeOut(Camel):
+    """One priced change, as the impact page lists it.
+
+    `amount_low` and `amount_high` are the two ends of the band with the
+    sign dropped, smallest first, because a saving is stored as a negative
+    band and printing its ends in stored order reads backwards. `is_saving`
+    carries the direction instead, so the client never has to infer it from
+    the sign of a number it has already been handed in absolute form.
+    """
+
+    article_id: int
+    title: str
+    url: str
+    published_at: dt.datetime | None = None
+    topic: str | None = None
+    amount_low: float
+    amount_high: float
+    pct_low: float | None = None
+    pct_high: float | None = None
+    currency: str = DEFAULT_CURRENCY
+    #: True when this is money not spent rather than money owed.
+    is_saving: bool = False
+    confidence: str | None = None
+    time_horizon: str | None = None
+    effect_channel: str | None = None
+
+
+class ImpactMonthOut(Camel):
+    """One month of cost exposure, for the line.
+
+    Months with nothing priced are present with zeroes rather than omitted.
+    Closing the gap would draw a line implying costs moved steadily between
+    two points a quarter apart, and "nothing we could price happened" is a
+    real reading.
+    """
+
+    month: str
+    low: float = 0.0
+    high: float = 0.0
+    changes: int = 0
+
+
+class ImpactReasonOut(Camel):
+    """One reason the estimator declined, and how often it gave it.
+
+    Grouped rather than listed per article: forty articles blocked by the
+    same unanswered profile question is one thing to fix, not forty.
+    """
+
+    reason: str
+    count: int
+
+
+class ImpactLedgerOut(Camel):
+    """Everything the impact page shows.
+
+    `ImpactLedgerOut` rather than `ImpactOut`: that name was taken years of
+    commits ago by the per-event estimate the feed renders, and two shapes
+    called the same thing in one schema module is a mistake waiting for
+    whoever reads it next.
+
+    **There is no expected case.** §7 asks for best, expected and worst; the
+    estimator produces a band from coefficient ranges, so the ends are
+    honest and a midpoint would be a figure nothing computed, carrying more
+    authority than either end it came from. The client labels which end is
+    the better outcome instead.
+
+    Costs and savings are totalled separately and never netted. A diesel
+    saving set against a cement rise hides both, and they are not the same
+    decision.
+    """
+
+    currency: str = DEFAULT_CURRENCY
+    cost_low: float = 0.0
+    cost_high: float = 0.0
+    saving_low: float = 0.0
+    saving_high: float = 0.0
+    costs: list[ImpactChangeOut] = Field(default_factory=list)
+    savings: list[ImpactChangeOut] = Field(default_factory=list)
+    months: list[ImpactMonthOut] = Field(default_factory=list)
+    #: Why matched articles could not be priced, commonest first.
+    unpriced_reasons: list[ImpactReasonOut] = Field(default_factory=list)
+    unpriced_count: int = 0
+    #: Matched articles looked at, priced or not. The denominator for
+    #: "12 of 40 could be priced", which is the honest way to show coverage.
+    considered: int = 0
+    priced_count: int = 0
+    #: False when the profile lacks what every formula needs. Drives the one
+    #: nudge on the page; "nothing priced" with no way to fix it is a dead
+    #: end rather than an empty state.
+    can_price: bool = True
+
+
+class ImpactFactOut(Camel):
+    """One figure the estimate was worked out from, as it was stored.
+
+    Copied into the estimate at calculation time, evidence sentence and all,
+    so this answers "where did this number come from?" without a join to an
+    article that may since have been re-analysed.
+    """
+
+    commodity: str | None = None
+    direction: str | None = None
+    magnitude: float | None = None
+    unit: str | None = None
+    previous_value: float | None = None
+    new_value: float | None = None
+    evidence: str | None = None
+
+
+class ImpactCoefficientOut(Camel):
+    """One dial the formula multiplied by, at the value it then had."""
+
+    key: str
+    low: float
+    high: float
+    #: True when an admin had changed it from the shipped default.
+    edited: bool = False
+
+
+class ImpactWorkingOut(Camel):
+    """How one figure was arrived at.
+
+    The audit trail the estimator has written since Phase 4 and nothing has
+    ever shown. Every part of it is a stored snapshot rather than a fresh
+    lookup: the facts as read, the dials at the values then in force, and
+    the profile as it stood. A figure explained by today's profile and
+    today's coefficients would not be an explanation of this figure.
+
+    `assumptions` is the part to read first. §7 asks that verified figures
+    be distinguishable from assumptions, and this is where that is kept.
+    """
+
+    article_id: int
+    title: str | None = None
+    estimated: bool = False
+    unestimable_reason: str | None = None
+    amount_low: float | None = None
+    amount_high: float | None = None
+    pct_low: float | None = None
+    pct_high: float | None = None
+    currency: str = DEFAULT_CURRENCY
+    confidence: str | None = None
+    time_horizon: str | None = None
+    effect_channel: str | None = None
+    explanation: str | None = None
+    assumptions: list[str] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
+    facts: list[ImpactFactOut] = Field(default_factory=list)
+    coefficients: list[ImpactCoefficientOut] = Field(default_factory=list)
+    #: The business profile as it was when this was computed. A dict rather
+    #: than a typed shape because its keys follow the profile, and freezing
+    #: them here would mean two places to change every time one is added.
+    profile_snapshot: dict = Field(default_factory=dict)
+    formula_version: str | None = None
+    computed_at: dt.datetime | None = None
+
+
 class EventOut(Camel):
     """One development, as the feed and the overview show it."""
 

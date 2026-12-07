@@ -85,6 +85,63 @@ def overview(user: User = Depends(require_api_user), db: Session = Depends(get_d
     return serialise.overview(overview_module.build(db, user), currency)
 
 
+# -- business impact ---------------------------------------------------------
+
+
+@router.get("/impact", response_model=schemas.ImpactLedgerOut)
+def impact(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(90, ge=7, le=365),
+):
+    """What the last quarter did to this business's costs.
+
+    Reads only. Every figure here was computed when its article was analysed
+    and written to `impact_estimates` with its full working; this adds them
+    up and calls nothing. A page that re-ran the estimator on load would be
+    slow, non-deterministic, and would quietly re-price old news against a
+    profile that has since changed.
+
+    One entry per real change rather than per article -- three outlets on one
+    OGRA revision are one fuel rise -- using the same deduplication the
+    dashboard's exposure tile obeys, so the two can never disagree.
+    """
+    import datetime as dt
+
+    from app.impact import ledger as impact_ledger
+
+    data = impact_ledger.build(db, user, window=dt.timedelta(days=days))
+    return serialise.impact_ledger(data)
+
+
+@router.get("/impact/{article_id}/working", response_model=schemas.ImpactWorkingOut)
+def impact_working(
+    article_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Where one figure came from: the facts, the dials and the profile.
+
+    All three are snapshots stored with the estimate, not fresh lookups. A
+    figure explained by today's coefficients would not be an explanation of
+    that figure, and the columns exist precisely so the answer survives a
+    retune and a profile edit.
+
+    404 when this user has no estimate for the article -- including when the
+    article exists and belongs to somebody else's feed. An estimate is
+    computed against one business's profile and is nobody else's business.
+    """
+    from app.impact import ledger as impact_ledger
+    from app.models.content import Article
+
+    estimate = impact_ledger.working(db, user, article_id)
+    if estimate is None:
+        raise HTTPException(status_code=404, detail="No estimate for that article.")
+
+    article = db.get(Article, article_id)
+    return serialise.impact_working(estimate, article)
+
+
 # -- the intelligence feed ---------------------------------------------------
 
 

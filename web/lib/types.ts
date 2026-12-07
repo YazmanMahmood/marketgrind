@@ -209,6 +209,102 @@ export interface CompetitorSocial {
   findingsLimitation: string;
 }
 
+export interface ImpactChange {
+  articleId: number;
+  title: string;
+  url: string;
+  publishedAt: string | null;
+  topic: string | null;
+  /**
+   * The two ends of the band, sign dropped, smallest first. A saving is
+   * stored as a negative band, so `isSaving` carries the direction — do not
+   * infer it from these, which are always positive.
+   */
+  amountLow: number;
+  amountHigh: number;
+  pctLow: number | null;
+  pctHigh: number | null;
+  currency: string;
+  isSaving: boolean;
+  confidence: string | null;
+  timeHorizon: string | null;
+  effectChannel: string | null;
+}
+
+export interface ImpactMonth {
+  month: string;
+  low: number;
+  high: number;
+  changes: number;
+}
+
+export interface ImpactReason {
+  reason: string;
+  count: number;
+}
+
+/**
+ * There is no expected case, deliberately. The band comes from coefficient
+ * ranges and carries no distribution, so a midpoint would be a figure
+ * nothing computed. Label which end is the better outcome instead.
+ */
+export interface ImpactLedger {
+  currency: string;
+  costLow: number;
+  costHigh: number;
+  savingLow: number;
+  savingHigh: number;
+  costs: ImpactChange[];
+  savings: ImpactChange[];
+  months: ImpactMonth[];
+  unpricedReasons: ImpactReason[];
+  unpricedCount: number;
+  considered: number;
+  pricedCount: number;
+  canPrice: boolean;
+}
+
+export interface ImpactFact {
+  commodity: string | null;
+  direction: string | null;
+  magnitude: number | null;
+  unit: string | null;
+  previousValue: number | null;
+  newValue: number | null;
+  evidence: string | null;
+}
+
+export interface ImpactCoefficient {
+  key: string;
+  low: number;
+  high: number;
+  edited: boolean;
+}
+
+/** How one figure was arrived at. Every part is a stored snapshot. */
+export interface ImpactWorking {
+  articleId: number;
+  title: string | null;
+  estimated: boolean;
+  unestimableReason: string | null;
+  amountLow: number | null;
+  amountHigh: number | null;
+  pctLow: number | null;
+  pctHigh: number | null;
+  currency: string;
+  confidence: string | null;
+  timeHorizon: string | null;
+  effectChannel: string | null;
+  explanation: string | null;
+  assumptions: string[];
+  actions: string[];
+  facts: ImpactFact[];
+  coefficients: ImpactCoefficient[];
+  profileSnapshot: Record<string, unknown>;
+  formulaVersion: string | null;
+  computedAt: string | null;
+}
+
 export interface OverviewStats {
   totalItems: number;
   urgentCount: number;

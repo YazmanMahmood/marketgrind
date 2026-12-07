@@ -249,6 +249,126 @@ def social_post(row) -> schemas.SocialPostOut:
     )
 
 
+def impact_change(change) -> schemas.ImpactChangeOut:
+    """One priced change, band ends absolute and smallest first.
+
+    A saving is stored as a negative band, so its stored order reads
+    backwards -- "Rs 3,800 to Rs 2,400" looks like a mistake and undermines
+    the figure beside it. The sign is carried by `is_saving` instead, which
+    is one field the client cannot misread.
+    """
+    estimate, article = change.estimate, change.article
+    return schemas.ImpactChangeOut(
+        article_id=article.id,
+        title=article.display_title,
+        url=article.url,
+        published_at=article.published_at,
+        topic=article.effective_topic.value if article.effective_topic else None,
+        amount_low=change.smaller,
+        amount_high=change.larger,
+        pct_low=_float(estimate.impact_low_pct),
+        pct_high=_float(estimate.impact_high_pct),
+        currency=estimate.currency or DEFAULT_CURRENCY,
+        is_saving=change.is_saving,
+        confidence=estimate.confidence.value if estimate.confidence else None,
+        time_horizon=estimate.time_horizon,
+        effect_channel=estimate.effect_channel,
+    )
+
+
+def impact_ledger(data) -> schemas.ImpactLedgerOut:
+    """The impact page, already assembled by `app/impact/ledger.py`.
+
+    A renderer and nothing more: every total here is a property on the
+    ledger, computed once beside the deduplication rule that makes it
+    meaningful rather than re-added in the serialiser.
+    """
+    from app.impact.ledger import _reasons
+
+    return schemas.ImpactLedgerOut(
+        currency=data.currency,
+        cost_low=data.cost_low,
+        cost_high=data.cost_high,
+        saving_low=data.saving_low,
+        saving_high=data.saving_high,
+        costs=[impact_change(change) for change in data.costs],
+        savings=[impact_change(change) for change in data.savings],
+        months=[
+            schemas.ImpactMonthOut(
+                month=month.month,
+                low=month.low,
+                high=month.high,
+                changes=month.changes,
+            )
+            for month in data.months
+        ],
+        unpriced_reasons=[
+            schemas.ImpactReasonOut(reason=reason, count=count)
+            for reason, count in _reasons(data.unpriced)
+        ],
+        unpriced_count=len(data.unpriced),
+        considered=data.considered,
+        priced_count=data.priced_count,
+        can_price=data.can_price,
+    )
+
+
+def impact_working(estimate: ImpactEstimate, article: Article | None) -> schemas.ImpactWorkingOut:
+    """How one figure was arrived at, out of the stored audit trail.
+
+    Everything read here is a snapshot taken when the estimate was made.
+    Explaining a figure with today's coefficients and today's profile would
+    not be explaining that figure, which is the whole reason those columns
+    exist.
+    """
+    facts = [
+        schemas.ImpactFactOut(
+            commodity=row.get("commodity"),
+            direction=row.get("direction"),
+            magnitude=row.get("magnitude"),
+            unit=row.get("unit"),
+            previous_value=row.get("previous_value"),
+            new_value=row.get("new_value"),
+            evidence=row.get("evidence"),
+        )
+        for row in (estimate.facts_used or [])
+        if isinstance(row, dict)
+    ]
+    coefficients = [
+        schemas.ImpactCoefficientOut(
+            key=key,
+            low=float(value.get("low", 0)),
+            high=float(value.get("high", 0)),
+            edited=bool(value.get("edited", False)),
+        )
+        for key, value in sorted((estimate.coefficients_used or {}).items())
+        if isinstance(value, dict)
+    ]
+
+    return schemas.ImpactWorkingOut(
+        article_id=estimate.article_id,
+        title=article.display_title if article is not None else None,
+        estimated=estimate.estimated,
+        unestimable_reason=estimate.unestimable_reason,
+        amount_low=_float(estimate.impact_low_amount),
+        amount_high=_float(estimate.impact_high_amount),
+        pct_low=_float(estimate.impact_low_pct),
+        pct_high=_float(estimate.impact_high_pct),
+        currency=estimate.currency or DEFAULT_CURRENCY,
+        confidence=estimate.confidence.value if estimate.confidence else None,
+        time_horizon=estimate.time_horizon,
+        effect_channel=estimate.effect_channel,
+        explanation=estimate.explanation,
+        assumptions=list(estimate.assumptions or []),
+        actions=list(estimate.suggested_actions or []),
+        facts=facts,
+        coefficients=coefficients,
+        profile_snapshot=dict(estimate.profile_snapshot or {}),
+        formula_version=estimate.formula_version,
+        computed_at=estimate.created_at,
+    )
+
+
 def social_finding(row) -> schemas.SocialFindingOut:
     """One finding, with the upload it was read from attached.
 

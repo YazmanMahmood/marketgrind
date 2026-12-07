@@ -248,6 +248,88 @@ export function ExposureChart({
 }
 
 /**
+ * Cost exposure by month, drawn as the band it actually is.
+ *
+ * Two stacked bars per month: the nearer end of the band solid, the distance
+ * to the far end lighter above it. A single bar would have to pick an end —
+ * the low one understates and the high one alarms — or split the difference,
+ * which would draw a figure nothing computed. The band carries no
+ * distribution inside it, so the gap is left looking like what it is: the
+ * part we do not know.
+ *
+ * Months with nothing priced arrive with zeroes rather than dropped, and are
+ * drawn as the flat stretch they were. Closing the gap would imply costs
+ * moved steadily between two points a quarter apart.
+ */
+export function MonthlyImpactChart({
+  months,
+  format,
+  height = 200,
+}: {
+  months: Array<{ month: string; low: number; high: number; changes: number }>;
+  format: (value: number) => string;
+  height?: number;
+}) {
+  if (months.length < 2) return null;
+
+  const labels = months.map((row) =>
+    new Date(`${row.month}-01T00:00:00Z`).toLocaleDateString("en-GB", {
+      month: "short",
+      timeZone: "UTC",
+    })
+  );
+
+  const option: EChartsOption = {
+    ...BASE,
+    xAxis: { type: "category", data: labels, ...axisStyle(true) },
+    yAxis: {
+      type: "value",
+      ...axisStyle(true),
+      axisLabel: {
+        color: SUBTLE,
+        fontSize: 10,
+        formatter: (value: number) => format(value),
+      },
+    },
+    tooltip: {
+      ...BASE.tooltip,
+      formatter: (params: unknown) => {
+        const points = params as Array<{ dataIndex: number }>;
+        const row = months[points[0]?.dataIndex ?? 0];
+        if (!row) return "";
+        if (row.changes === 0) return `${row.month}<br/>nothing priced`;
+        const count = `${row.changes} priced change${row.changes === 1 ? "" : "s"}`;
+        return `${row.month}<br/><strong>${format(row.low)} – ${format(
+          row.high
+        )}</strong><br/>${count}`;
+      },
+    },
+    series: [
+      {
+        type: "bar",
+        stack: "band",
+        data: months.map((row) => row.low),
+        barMaxWidth: 28,
+        itemStyle: { color: TERRACOTTA },
+      },
+      {
+        // The width of the uncertainty, not a second quantity. Lighter, and
+        // never labelled with a figure of its own.
+        type: "bar",
+        stack: "band",
+        data: months.map((row) => Math.max(row.high - row.low, 0)),
+        barMaxWidth: 28,
+        itemStyle: { color: TERRACOTTA, opacity: 0.3 },
+      },
+    ],
+  };
+
+  return (
+    <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />
+  );
+}
+
+/**
  * One dependency's price over time.
  *
  * Taller than `IndicatorChart` and labelled on both axes, because this is the

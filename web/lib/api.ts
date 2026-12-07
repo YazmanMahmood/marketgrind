@@ -31,6 +31,8 @@ import type {
   DependencyHistory,
   Development,
   Feed,
+  ImpactLedger,
+  ImpactWorking,
   MarketEvent,
   Me,
   Ok,
@@ -194,6 +196,20 @@ export const api = {
   /** Add something our industry table did not think of. Matched against the
    *  catalogue first, so "sariya" revives the steel entry. */
   addDependency: (label: string) => post<Dependency>("/api/v1/dependencies", { label }),
+
+  /**
+   * What the window did to their costs. Reads stored estimates and totals
+   * them; it computes nothing, so it is safe on a page load.
+   */
+  impact: (days?: number) => request<ImpactLedger>(`/api/v1/impact${query({ days })}`),
+
+  /**
+   * Where one figure came from — the facts, the dials and the profile, all
+   * as they stood when it was computed. 404 when this user has no estimate
+   * for the article, including when it is somebody else's.
+   */
+  impactWorking: (articleId: number) =>
+    request<ImpactWorking>(`/api/v1/impact/${articleId}/working`),
 
   ask: (question: string) => post<Answer>("/api/v1/ask", { question }),
 

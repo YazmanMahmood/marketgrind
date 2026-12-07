@@ -218,6 +218,39 @@ def test_the_analysis_queue_compiles_and_waits_for_the_body(db) -> None:
 # -- migrations that read as correct and do nothing --------------------------
 
 
+# -- the impact page ---------------------------------------------------------
+
+
+def test_the_impact_ledger_query_compiles_for_postgres(db, user) -> None:
+    """What `/impact` runs on every load.
+
+    It orders on `published_at`, which is nullable -- plenty of sources give
+    no date -- so it is the same shape that produced `NULLS LAST DESC` and a
+    500 on the dashboard's first real request.
+    """
+    from app.impact import ledger
+
+    ledger.build(db, user)
+    assert db.statements
+    for sql in db.statements:
+        assert "NULLS LAST DESC" not in sql.upper(), sql
+
+
+def test_the_impact_working_query_is_scoped_to_one_user(db, user) -> None:
+    """An estimate is computed against one business's profile.
+
+    Shown to another it would be meaningless and none of their business, so
+    the user is in the WHERE clause rather than checked afterwards -- a
+    filter that cannot be forgotten by a later caller.
+    """
+    from app.impact import ledger
+
+    ledger.working(db, user, 42)
+    sql = db.statements[-1].lower()
+    assert "user_id" in sql
+    assert "article_id" in sql
+
+
 # -- the social engine -------------------------------------------------------
 
 

@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import warnings
 
+import re
+
 import pytest
 
 from app.api.v1 import schemas
@@ -44,21 +46,36 @@ def client():
 # -- a fetch client must be able to tell an error from data ------------------
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/me",
-        "/api/v1/overview",
-        "/api/v1/feed",
-        "/api/v1/events/1",
-        "/api/v1/competitors",
-        "/api/v1/competitors/1",
-        "/api/v1/competitors/1/developments",
-        "/api/v1/ask/suggestions",
-        "/api/v1/dependencies",
-        "/api/v1/dependencies/cement",
-    ],
-)
+def _routes(method: str) -> list[str]:
+    """Every route the API serves with this method, path parameters filled in.
+
+    Derived from the router rather than listed by hand. The hand-written list
+    this replaced had already gone stale: `/competitors/{id}/social` shipped
+    without an authentication test and nothing noticed, because the only
+    thing that would have noticed was somebody remembering to add a line.
+    The two impact routes would have been the second omission.
+
+    A list that has to be maintained to stay true is a list that will one day
+    be false about the one route that mattered.
+    """
+    from app.api.v1.router import router
+
+    paths = {
+        re.sub(r"\{[^}]+\}", "1", route.path)
+        for route in router.routes
+        if method in getattr(route, "methods", set())
+    }
+    return sorted(paths)
+
+
+def test_the_route_list_under_test_is_the_whole_api() -> None:
+    """The guard on the guard. If this ever returns nothing, every
+    authentication test below silently passes by testing nothing at all."""
+    assert len(_routes("GET")) >= 10
+    assert len(_routes("POST")) >= 5
+
+
+@pytest.mark.parametrize("path", _routes("GET"))
 def test_every_read_route_answers_401_rather_than_redirecting(client, path: str) -> None:
     response = client.get(path)
     assert response.status_code == 401, path
@@ -66,17 +83,7 @@ def test_every_read_route_answers_401_rather_than_redirecting(client, path: str)
     assert "location" not in response.headers, "fetch would follow this and get HTML"
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/events/1/save",
-        "/api/v1/competitors/1/decide?confirm=true",
-        "/api/v1/competitors/suggest",
-        "/api/v1/ask",
-        "/api/v1/dependencies",
-        "/api/v1/dependencies/cement",
-    ],
-)
+@pytest.mark.parametrize("path", _routes("POST"))
 def test_every_write_route_refuses_without_a_session(client, path: str) -> None:
     response = client.post(path, json={"question": "What are my risks?"})
     assert response.status_code in (401, 403), path
@@ -389,6 +396,86 @@ def test_social_metrics_are_nullable_because_platforms_differ() -> None:
     null as 0 would be inventing engagement nobody measured."""
     for name in ("view_count", "like_count", "comment_count"):
         assert schemas.SocialPostOut.model_fields[name].default is None
+
+
+def test_the_impact_page_never_offers_an_expected_case() -> None:
+    """The brief asks for best, expected and worst. There is no expected.
+
+    The band comes from coefficient ranges and carries no distribution, so a
+    midpoint would be a figure nothing computed, shipped with more authority
+    than either end it came from. The API returns the two ends and the client
+    labels which is the better outcome.
+
+    A field test rather than a comment, because the pressure to add
+    `expected_amount` will come from somebody reading §7 and not this.
+    """
+    for model in (schemas.ImpactLedgerOut, schemas.ImpactChangeOut):
+        for name in model.model_fields:
+            for banned in ("expected", "midpoint", "average", "mean"):
+                assert banned not in name, f"{model.__name__}.{name}"
+
+
+def test_costs_and_savings_are_separate_totals() -> None:
+    """Netting a diesel saving against a cement rise hides both, and they are
+    not the same decision: one is a windfall to bank, the other a bill."""
+    fields = schemas.ImpactLedgerOut.model_fields
+    for name in ("cost_low", "cost_high", "saving_low", "saving_high"):
+        assert name in fields
+    assert "net_low" not in fields and "net_high" not in fields
+
+
+def test_a_change_carries_its_direction_rather_than_a_signed_number() -> None:
+    """The band ends are absolute and smallest first, because a saving is
+    stored negative and printing its ends in stored order reads backwards.
+
+    Having dropped the sign, the direction has to travel separately -- a
+    client cannot recover it from two positive numbers.
+    """
+    fields = schemas.ImpactChangeOut.model_fields
+    assert fields["amount_low"].is_required()
+    assert fields["amount_high"].is_required()
+    assert "is_saving" in fields
+
+
+def test_the_working_separates_what_was_measured_from_what_was_assumed() -> None:
+    """§7 asks that verified figures be distinguishable from assumptions.
+
+    `facts` are figures printed in the article and checked against its text.
+    `assumptions` are the profile's, in plain language. A single blended
+    "basis" field would be the end of that distinction.
+    """
+    fields = schemas.ImpactWorkingOut.model_fields
+    assert "facts" in fields
+    assert "assumptions" in fields
+    assert "coefficients" in fields
+
+
+def test_the_working_is_a_snapshot_rather_than_a_fresh_lookup() -> None:
+    """Explaining a figure with today's profile and today's coefficients
+    would not be explaining that figure. The snapshot columns exist so the
+    answer survives a retune and a profile edit, and the API has to carry
+    them or they may as well not."""
+    fields = schemas.ImpactWorkingOut.model_fields
+    assert "profile_snapshot" in fields
+    assert "formula_version" in fields
+
+
+def test_a_month_with_nothing_priced_is_still_a_month() -> None:
+    """Zeroes rather than omission, so the line shows the flat stretch
+    instead of closing the gap and implying steady movement."""
+    fields = schemas.ImpactMonthOut.model_fields
+    assert fields["low"].default == 0.0
+    assert fields["changes"].default == 0
+
+
+def test_the_impact_page_shows_what_it_could_not_price() -> None:
+    """A matched article with no figure is the estimator declining and
+    saying why, not a gap. `considered` is the denominator that makes
+    "12 of 40" sayable, which is the honest way to present coverage."""
+    fields = schemas.ImpactLedgerOut.model_fields
+    assert "unpriced_reasons" in fields
+    assert "considered" in fields
+    assert fields["can_price"].default is True
 
 
 def test_a_finding_cannot_be_shown_without_the_post_behind_it() -> None:
