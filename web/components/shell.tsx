@@ -3,20 +3,25 @@
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { cn } from "@/lib/cn";
 import { NAV } from "@/lib/nav";
+import {
+  getSidebarCollapsed,
+  getSidebarServerSnapshot,
+  setSidebarCollapsed,
+  subscribeSidebar,
+} from "@/lib/sidebar";
 import type { Me } from "@/lib/types";
 
 /**
  * The application shell: a persistent collapsible sidebar on desktop, a
  * slide-out on mobile.
  *
- * Collapsed state is remembered in localStorage. That is a per-viewer
- * convenience and nothing depends on it, so every access is wrapped — in a
- * private window with site data blocked it throws, and a sidebar preference
- * is not worth a blank page.
+ * Collapsed state is remembered in localStorage, read through the external
+ * store in `lib/sidebar` rather than copied into React state. It is a
+ * per-viewer convenience and nothing depends on it surviving.
  *
  * Navigation items that are not ready are rendered as text rather than links.
  * Making them look clickable and then doing nothing is worse than admitting
@@ -24,31 +29,25 @@ import type { Me } from "@/lib/types";
  */
 export function Shell({ me, children }: { me: Me | null; children: React.ReactNode }) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(
+    subscribeSidebar,
+    getSidebarCollapsed,
+    getSidebarServerSnapshot
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem("mg-sidebar") === "collapsed");
-    } catch {
-      /* private window, blocked storage: expanded is a fine default */
-    }
-  }, []);
-
-  useEffect(() => {
+  // Navigating closes the slide-out. This is the route changing, not an
+  // external system to synchronise with, so React's documented pattern is to
+  // adjust during render rather than to schedule an effect: the drawer is
+  // never painted open on the page it has just left.
+  const [shownFor, setShownFor] = useState(pathname);
+  if (shownFor !== pathname) {
+    setShownFor(pathname);
     setMobileOpen(false);
-  }, [pathname]);
+  }
 
   function toggleCollapsed() {
-    setCollapsed((previous) => {
-      const next = !previous;
-      try {
-        localStorage.setItem("mg-sidebar", next ? "collapsed" : "expanded");
-      } catch {
-        /* nothing depends on this being remembered */
-      }
-      return next;
-    });
+    setSidebarCollapsed(!collapsed);
   }
 
   return (

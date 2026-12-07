@@ -30,6 +30,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (error instanceof ApiError && error.isUnauthorised) {
       const next = encodeURIComponent(window.location.pathname);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- /login is served by FastAPI/Jinja, not Next. router.push() would ask the Next router for a route that does not exist.
       window.location.href = `/login?next=${next}`;
     }
   }, [error]);
