@@ -45,13 +45,14 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${BACKEND}/api/:path*` },
-      // The Jinja application still serves these while the migration is in
-      // progress, so sign-in keeps working from the new frontend without the
-      // login form having to be rebuilt first.
-      { source: "/login", destination: `${BACKEND}/login` },
-      { source: "/logout", destination: `${BACKEND}/logout` },
-      { source: "/register", destination: `${BACKEND}/register` },
-      { source: "/welcome", destination: `${BACKEND}/welcome` },
+      // Sign-in, registration and sign-out are Next pages talking to
+      // /api/v1/auth now, so they are no longer rewritten here. The session
+      // cookie did not change: same name, same signature, same row. Only the
+      // shape of the request that starts one did.
+      //
+      // /welcome is gone from this list for a different reason — onboarding
+      // is a Next page and has been since it was rebuilt. The rewrite was
+      // pointing at a Jinja form nothing linked to any more.
       // The business profile is still the Jinja page while the new one
       // is unbuilt. Linking to the working page beats stubbing a new one.
       { source: "/settings", destination: `${BACKEND}/settings` },

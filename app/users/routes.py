@@ -51,20 +51,21 @@ from app.web.deps import (
     end_session,
     require_onboarded,
     require_user,
+    safe_next,
     session_id_of,
     start_session,
 )
-from app.web.security import csrf_ok, hash_password, verify_password
+from app.web.security import (
+    MIN_PASSWORD_LENGTH,
+    csrf_ok,
+    hash_password,
+    verify_password,
+)
 from app.web.forms import read_form
 from app.web.templates import templates
 
 log = get_logger("users")
 router = APIRouter(tags=["app"], include_in_schema=False)
-
-#: Short enough that nobody gives up, long enough to be worth having. NIST
-#: stopped recommending character-class rules years ago -- length is what
-#: matters, and a rule demanding a symbol just produces "Password1!".
-MIN_PASSWORD_LENGTH = 12
 
 #: Industries offered at onboarding. The list now lives in
 #: app/business/industries.py, because the choice has to carry more than a
@@ -963,25 +964,6 @@ async def end_other_sessions(
 def request_list(form, name: str) -> list[str]:
     """Every value submitted under this name -- a whole checkbox group."""
     return [str(value) for value in form.getlist(name) if str(value).strip()]
-
-
-def safe_next(url: str | None, fallback: str = "/dashboard") -> str:
-    """Where it is safe to send somebody after they sign in.
-
-    Only a path inside this application. An open redirect on a login page is
-    a phishing tool: the link looks like ours, the login is ours, and the
-    victim lands somewhere else entirely with their guard down.
-
-    `//evil.example` is the case worth naming -- a browser reads it as a
-    protocol-relative URL and leaves the site, even though it starts with a
-    slash. A backslash is rejected for the same reason: some browsers
-    normalise it to a forward slash.
-    """
-    if not url or not url.startswith("/"):
-        return fallback
-    if url.startswith("//") or url.startswith("/\\") or "\\" in url[:3]:
-        return fallback
-    return url
 
 
 def _own_company(db: Session, user: User, company_id: int) -> TrackedCompany | None:

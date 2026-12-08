@@ -140,6 +140,25 @@ def csrf_token_for(request: Request) -> str:
     return token if isinstance(token, str) else ""
 
 
+def safe_next(url: str | None, fallback: str = "/dashboard") -> str:
+    """Where it is safe to send somebody after they sign in.
+
+    Only a path inside this application. An open redirect on a login page is
+    a phishing tool: the link looks like ours, the login is ours, and the
+    victim lands somewhere else entirely with their guard down.
+
+    `//evil.example` is the case worth naming -- a browser reads it as a
+    protocol-relative URL and leaves the site, even though it starts with a
+    slash. A backslash is rejected for the same reason: some browsers
+    normalise it to a forward slash.
+    """
+    if not url or not url.startswith("/"):
+        return fallback
+    if url.startswith("//") or url.startswith("/\\") or "\\" in url[:3]:
+        return fallback
+    return url
+
+
 def login_redirect(next_url: str = "/", admin: bool = False) -> RedirectResponse:
     target = "/admin/login" if admin else "/login"
     if next_url and next_url not in ("/", "/admin"):

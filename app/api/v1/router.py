@@ -11,6 +11,12 @@ JSON body rather than the 303 redirect the HTML pages return: a redirect to a
 login page is the correct answer for a browser following a link and the wrong
 one for `fetch`, which would follow it and hand the caller a page of HTML.
 
+The three `/auth` routes are where a session now *starts*, as well as where it
+is checked. They were added when sign-in and registration became Next pages:
+the cookie, the signature and the `sessions` row are all unchanged, and only
+the shape of the request that asks for one is different. The admin portal
+still posts forms to its own login and is unaffected.
+
 **Mutating routes require `X-CSRF-Token`** matching the session, which
 `GET /api/v1/me` returns. Same mechanism as the forms, so there is one thing
 to reason about. A custom header is also unforgeable cross-origin, which
@@ -23,19 +29,36 @@ and every query filters on their id.
 from __future__ import annotations
 
 import datetime as dt
+import secrets
+from functools import lru_cache
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import countries
 from app.api.v1 import schemas, serialise
 from app.db import get_db
+from app.logging import get_logger
 from app.models.user import User
-from app.web.deps import csrf_token_for, current_user
-from app.web.security import SESSION_COOKIE, csrf_ok, read_session
+from app.web.deps import (
+    csrf_token_for,
+    current_user,
+    end_session,
+    safe_next,
+    start_session,
+)
+from app.web.security import (
+    MIN_PASSWORD_LENGTH,
+    SESSION_COOKIE,
+    csrf_ok,
+    hash_password,
+    read_session,
+    verify_password,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["api"])
+log = get_logger("api")
 
 
 # -- dependencies ------------------------------------------------------------
@@ -72,6 +95,168 @@ def require_csrf(request: Request) -> None:
 def me(request: Request, user: User = Depends(require_api_user)):
     """Who is asking, their business, and the CSRF token for changing things."""
     return serialise.me(user, csrf_token_for(request))
+
+
+# -- authentication ----------------------------------------------------------
+#
+# These three are the only routes here that a stranger may call, and the only
+# ones that set or clear the session cookie. They exist because the sign-in
+# and registration pages are now Next pages: a form that posted to Jinja got
+# an HTML page back and a redirect, neither of which `fetch` can act on.
+#
+# The cookie itself is unchanged -- same name, same signature, same session
+# row. Nothing about how this application decides who is signed in moved; only
+# the shape of the request that starts a session did. That is what keeps the
+# admin portal, which still posts forms, working beside this.
+
+
+@lru_cache(maxsize=1)
+def _unmatchable_hash() -> str:
+    """A stored hash for an account that does not exist.
+
+    Built from random bytes, so no password verifies against it, and cached
+    because deriving it is as expensive as any other scrypt call -- which is
+    the point, but only needs paying once per process.
+    """
+    return hash_password(secrets.token_urlsafe(32))
+
+
+def _after_signing_in(user: User, wanted: str | None) -> str:
+    """Where this person should land.
+
+    Decided here rather than in the browser for two reasons. Only the server
+    knows whether the account finished onboarding, and a dashboard with no
+    business profile behind it is an empty page the reader cannot fix from.
+    And where a redirect may point is a security question: `safe_next` is
+    what stops `?next=//evil.example` turning our login into somebody's
+    phishing page.
+    """
+    profile = user.profile
+    if profile is None or profile.onboarding_completed_at is None:
+        return "/onboarding"
+    return safe_next(wanted, fallback="/overview")
+
+
+@router.post("/auth/login", response_model=schemas.SessionOut)
+def sign_in(
+    body: schemas.SignInIn,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Start a session.
+
+    No CSRF token is required and none could be: there is no session yet to
+    hold one. `SameSite=Lax` is what stands in for it, and the consequence of
+    a forged sign-in -- somebody being logged into an account the attacker
+    already has the password for -- is not worth a token exchange to prevent.
+
+    A wrong email and a wrong password give the same answer, and so does a
+    deactivated account. Distinguishing them would confirm which addresses
+    have accounts here, which is the one thing a stranger learns for free
+    otherwise -- and that includes answering in a different amount of time,
+    which is why the hash runs even when there is nobody to check it against.
+    """
+    email = body.email.strip().lower()
+    user = db.scalars(select(User).where(User.email == email)).first()
+
+    if user is None or not user.is_active:
+        # Hash anyway, against a password nobody has. scrypt is deliberately
+        # slow, so returning here without it would answer an address with no
+        # account behind it in a fraction of the time a wrong password takes.
+        # That gap is measurable from outside and hands back exactly the
+        # enumeration the identical message is meant to deny.
+        verify_password(body.password, _unmatchable_hash())
+        ok = False
+    else:
+        ok = verify_password(body.password, user.password_hash)
+
+    if not ok or user is None:
+        # The domain, not the address: enough to spot someone working through
+        # one company's staff, without writing a stranger's email to a log.
+        log.info("sign-in refused", extra={"email_domain": email.rpartition("@")[2]})
+        raise HTTPException(status_code=401, detail="Those details were not accepted.")
+
+    csrf = start_session(request, response, db, user)
+    return schemas.SessionOut(csrf_token=csrf, next=_after_signing_in(user, body.next))
+
+
+@router.post("/auth/register", response_model=schemas.SessionOut, status_code=201)
+def register(
+    body: schemas.RegisterIn,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Create an account and sign into it.
+
+    Errors come back per field rather than as one sentence, because a form
+    that says "something was wrong" makes the reader hunt for it. The shape
+    is `{"message": ..., "fields": {...}}` under `detail`, which the
+    TypeScript client unpacks onto the inputs.
+
+    Signing in straight away is deliberate: an account nobody is logged into
+    is an account that has to be logged into, and the next thing we ask for
+    is onboarding, which needs a session anyway.
+    """
+    full_name = body.full_name.strip()
+    email = body.email.strip().lower()
+    company_name = (body.company_name or "").strip()
+    phone = (body.phone or "").strip()
+
+    errors: dict[str, str] = {}
+    if not full_name:
+        errors["fullName"] = "We need a name to address you by."
+    if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+        errors["email"] = "That does not look like an email address."
+    if len(body.password) < MIN_PASSWORD_LENGTH:
+        errors["password"] = f"At least {MIN_PASSWORD_LENGTH} characters, please."
+
+    if not errors and db.scalars(select(User).where(User.email == email)).first():
+        # Said plainly. Hiding it would be security theatre: the sign-in page
+        # reveals the same thing to anyone who tries a password, and the cost
+        # is a person who cannot work out why registration silently failed.
+        errors["email"] = "There is already an account with this address. Sign in instead."
+
+    if errors:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "That form needs another look.", "fields": errors},
+        )
+
+    user = User(
+        email=email,
+        full_name=full_name,
+        company_name=company_name or None,
+        phone=phone or None,
+        password_hash=hash_password(body.password),
+    )
+    db.add(user)
+    db.commit()
+
+    csrf = start_session(request, response, db, user)
+    log.info("account created", extra={"user_id": user.id})
+    # Always onboarding: a brand new account has no profile by definition.
+    return schemas.SessionOut(csrf_token=csrf, next="/onboarding")
+
+
+@router.post(
+    "/auth/logout",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def sign_out(request: Request, response: Response, db: Session = Depends(get_db)):
+    """End this session, and delete the row behind it.
+
+    CSRF-protected, unlike sign-in, because here there *is* a session to
+    forge against. Being signed out by a hostile page is a small harm, but it
+    is a real one and the token is already in hand.
+
+    Idempotent: signing out of a session that has already gone is a 200, not
+    an error, because the caller wanted to be signed out and they are.
+    """
+    end_session(request, response, db)
+    return schemas.OkOut(message="Signed out.")
 
 
 # -- overview ----------------------------------------------------------------

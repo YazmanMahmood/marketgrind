@@ -95,6 +95,70 @@ class MeOut(Camel):
     business: BusinessOut | None = None
 
 
+# -- authentication ----------------------------------------------------------
+
+
+class SignInIn(Camel):
+    """What the sign-in form sends.
+
+    `next` is where the browser was heading before it was asked to sign in.
+    It is a path this application serves, and it is checked against
+    `safe_next` rather than trusted -- see the route.
+    """
+
+    #: Only an upper bound, deliberately. A length rule here would answer a
+    #: short password with 422 and a wrong one with 401, and the difference
+    #: is readable from outside: it says the stored password is longer than
+    #: what was tried. Everything that is not a correct pair gets 401.
+    email: str = Field(max_length=320)
+    #: Bounded, because the password goes straight into scrypt and scrypt is
+    #: deliberately expensive. Without a cap, a megabyte of "password" is a
+    #: cheap request that buys an expensive hash.
+    password: str = Field(max_length=1024)
+    next: str | None = Field(default=None, max_length=500)
+
+
+class RegisterIn(Camel):
+    """What the registration form sends.
+
+    Only three of these are required, matching the form the Jinja page
+    served: a name to address somebody by, an address to reach them at, and
+    a password. The company name and phone are asked for here because this
+    is the natural moment, not because anything needs them yet.
+    """
+
+    #: Upper bounds only. The lower bounds are checked in the route, which
+    #: answers with a message per field -- "We need a name to address you
+    #: by." rather than "String should have at least 1 character". A form
+    #: that reports itself in schema vocabulary is a form people re-read.
+    full_name: str = Field(max_length=160)
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=1024)
+    company_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=40)
+
+
+class SessionOut(Camel):
+    """The answer to a successful sign-in or registration.
+
+    Two things the client cannot work out for itself:
+
+    `csrf_token` saves it a round trip to `/me` before its first mutation.
+    It is the token for the session that this very response just started, so
+    fetching it separately would be a second request for something we are
+    already holding.
+
+    `next` is decided here rather than in the browser, because only the
+    server knows whether this account has finished onboarding -- and because
+    where a redirect may point is a security question, not a routing
+    preference. The client navigates to it; it does not choose it.
+    """
+
+    ok: bool = True
+    csrf_token: str
+    next: str
+
+
 # -- intelligence ------------------------------------------------------------
 
 

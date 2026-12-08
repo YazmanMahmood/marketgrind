@@ -48,6 +48,23 @@ export interface Me {
   business: Business | null;
 }
 
+/**
+ * What a successful sign-in or registration returns.
+ *
+ * `next` is the server's decision about where this person belongs — the
+ * onboarding form if their business profile is unfinished, otherwise where
+ * they were heading before they were asked to sign in. The browser navigates
+ * to it rather than choosing it, because where a redirect may point is a
+ * security question: an unchecked `?next=` on a login page is a phishing
+ * tool, and the check lives on the server.
+ */
+export interface SessionStarted {
+  ok: boolean;
+  /** Goes straight into the client's cache, saving a call to `/me`. */
+  csrfToken: string;
+  next: string;
+}
+
 export interface Source {
   name: string;
   domain: string | null;

@@ -34,6 +34,15 @@ from typing import Any
 
 from app.config import get_settings
 
+#: Short enough that nobody gives up, long enough to be worth having. NIST
+#: stopped recommending character-class rules years ago -- length is what
+#: matters, and a rule demanding a symbol just produces "Password1!".
+#:
+#: Here rather than beside the form that first enforced it, because the JSON
+#: API now registers accounts too and two modules disagreeing about how long
+#: a password must be is a difference nobody would notice until it mattered.
+MIN_PASSWORD_LENGTH = 12
+
 #: scrypt cost parameters. n=2**14 with r=8, p=1 is the widely used
 #: interactive-login setting: about 16 MB of memory and a few tens of
 #: milliseconds per hash. Slow enough to make a stolen database expensive to

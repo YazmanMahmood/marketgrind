@@ -43,6 +43,42 @@ def client():
         return TestClient(app, follow_redirects=False)
 
 
+@pytest.fixture
+def client_with_no_accounts():
+    """A client whose database contains nobody.
+
+    These tests run without PostgreSQL, like the rest of the suite. Sign-in is
+    the first route here that reaches for a database before it can answer
+    anything, so `get_db` is overridden with a session that finds no rows.
+
+    That keeps the test about what it is about -- what a refused sign-in says,
+    and whether it says the same thing to every kind of failure -- rather than
+    about what a connection attempt does when there is nothing listening.
+    """
+    import warnings
+
+    from fastapi.testclient import TestClient
+
+    from app.db import get_db
+    from app.main import app
+
+    class NoAccounts:
+        """Enough of a Session for a lookup that finds nothing."""
+
+        def scalars(self, *_args, **_kwargs):
+            return self
+
+        def first(self):
+            return None
+
+    app.dependency_overrides[get_db] = lambda: NoAccounts()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            yield TestClient(app, follow_redirects=False)
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
 # -- a fetch client must be able to tell an error from data ------------------
 
 
@@ -83,11 +119,190 @@ def test_every_read_route_answers_401_rather_than_redirecting(client, path: str)
     assert "location" not in response.headers, "fetch would follow this and get HTML"
 
 
-@pytest.mark.parametrize("path", _routes("POST"))
+#: The two routes a stranger is *supposed* to be able to call. Sign-in and
+#: registration cannot require a session, because having one is what they are
+#: for; `SameSite=Lax` is what stands in for the CSRF token they cannot carry.
+#:
+#: Listed by hand, and that is the point: this is the one list in this file
+#: that should be painful to grow. A third entry means somebody opened a
+#: third route to the public, and it should be hard to do by accident.
+#:
+#: Sign-*out* is deliberately not here. It has a session to forge against, so
+#: it carries a token like every other mutation.
+PUBLIC_WRITE_ROUTES = {"/api/v1/auth/login", "/api/v1/auth/register"}
+
+
+@pytest.mark.parametrize(
+    "path", [p for p in _routes("POST") if p not in PUBLIC_WRITE_ROUTES]
+)
 def test_every_write_route_refuses_without_a_session(client, path: str) -> None:
     response = client.post(path, json={"question": "What are my risks?"})
     assert response.status_code in (401, 403), path
     assert "location" not in response.headers
+
+
+def test_the_public_write_routes_are_all_still_there() -> None:
+    """The guard on the exemption. If a path above is renamed and the list is
+    not, the exemption stops matching anything and quietly starts asserting
+    nothing -- which is exactly how the route list this file replaced went
+    stale."""
+    assert PUBLIC_WRITE_ROUTES <= set(_routes("POST"))
+
+
+def test_signing_out_requires_the_csrf_token_even_though_signing_in_does_not(
+    client,
+) -> None:
+    """Asymmetric on purpose. Sign-in has no session to hold a token; sign-out
+    does, and being signed out by a hostile page is a small harm but a real
+    one."""
+    response = client.post("/api/v1/auth/logout")
+    assert response.status_code == 403
+
+
+def test_a_wrong_sign_in_says_nothing_about_which_part_was_wrong(
+    client_with_no_accounts,
+) -> None:
+    """One answer for a wrong password, an address with no account behind it
+    and a deactivated account. Distinguishing them hands a stranger a way to
+    test whether somebody has an account here."""
+    response = client_with_no_accounts.post(
+        "/api/v1/auth/login",
+        json={"email": "nobody@example.com", "password": "not the password"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Those details were not accepted."
+    # Not a redirect: `fetch` would follow it and hand the caller HTML.
+    assert "location" not in response.headers
+
+
+def test_an_empty_password_is_refused_the_same_way_as_a_wrong_one(
+    client_with_no_accounts,
+) -> None:
+    """The schema bounds passwords above but not below. A length rule here
+    would answer a short password 422 and a wrong one 401, and the difference
+    is readable from outside: it says the stored password is longer than what
+    was tried."""
+    response = client_with_no_accounts.post(
+        "/api/v1/auth/login", json={"email": "nobody@example.com", "password": ""}
+    )
+    assert response.status_code == 401
+
+
+def test_a_good_sign_in_sets_the_session_cookie_on_a_json_response() -> None:
+    """The one mechanism this migration actually changed.
+
+    Every session before this was started on a `RedirectResponse`, where the
+    cookie and the response were the same object. Here the route returns a
+    Pydantic model and sets the cookie on an injected `Response`, and whether
+    those two get merged is a framework behaviour rather than something this
+    code controls. If they ever stop being merged, sign-in answers 200 with a
+    perfectly good body and nobody is signed in -- which looks like success
+    from the browser right up until the next request.
+
+    So: a real password, hashed the real way, and an assertion that the
+    cookie came back.
+    """
+    import warnings
+
+    from fastapi.testclient import TestClient
+
+    from app.db import get_db
+    from app.main import app
+    from app.models.user import User
+    from app.web.security import SESSION_COOKIE, hash_password
+
+    password = "a long enough password"
+    account = User(
+        email="someone@example.com",
+        full_name="Someone",
+        password_hash=hash_password(password),
+        is_active=True,
+    )
+
+    class OneAccount:
+        """Enough of a Session to find that user and start a session row."""
+
+        def scalars(self, *_args, **_kwargs):
+            return self
+
+        def first(self):
+            return account
+
+        def add(self, _row):
+            pass
+
+        def commit(self):
+            pass
+
+    app.dependency_overrides[get_db] = lambda: OneAccount()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            client = TestClient(app, follow_redirects=False)
+            response = client.post(
+                "/api/v1/auth/login",
+                json={"email": "someone@example.com", "password": password},
+            )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert response.status_code == 200
+    assert SESSION_COOKIE in response.cookies, "signed in, but not actually signed in"
+
+    body = response.json()
+    assert body["csrfToken"], "saves the client a round trip to /me"
+    # No business profile on this account, so onboarding rather than the feed.
+    assert body["next"] == "/onboarding"
+
+
+def test_a_sign_in_cannot_be_sent_anywhere_the_server_did_not_choose() -> None:
+    """`next` is a request from the browser, not a decision by it."""
+    import datetime as dt
+
+    from app.api.v1.router import _after_signing_in
+    from app.models.user import BusinessProfile, User
+
+    # Real ORM objects rather than stand-ins. `profile` is a relationship, and
+    # assigning anything else to it fails inside SQLAlchemy's instrumentation
+    # rather than in the code under test.
+    finished = User(email="a@b.com", full_name="A")
+    finished.profile = BusinessProfile(
+        industry="textiles", onboarding_completed_at=dt.datetime.now(dt.UTC)
+    )
+
+    assert _after_signing_in(finished, "//evil.example") == "/overview"
+    assert _after_signing_in(finished, "/feed") == "/feed"
+
+    unfinished = User(email="c@d.com", full_name="C")
+    unfinished.profile = None
+    # An unfinished profile overrides whatever was asked for: the feed would
+    # be empty and there is nothing on it that would say why.
+    assert _after_signing_in(unfinished, "/feed") == "/onboarding"
+
+
+def test_registration_reports_a_message_per_field(client) -> None:
+    """A form that says "something was wrong" sends the reader hunting for it.
+    The server already knows which input it objected to, so it says so, and
+    the TypeScript client puts each sentence under its own field."""
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"fullName": "", "email": "not-an-address", "password": "short"},
+    )
+    assert response.status_code == 422
+
+    detail = response.json()["detail"]
+    assert set(detail["fields"]) == {"fullName", "email", "password"}
+    assert "12" in detail["fields"]["password"], "says the length it wants"
+
+
+def test_a_sign_in_cannot_be_talked_into_leaving_the_site() -> None:
+    """`?next=//evil.example` on a login page is a phishing tool: the link is
+    ours, the login is ours, and the victim lands elsewhere with their guard
+    down. The server decides where a sign-in lands; the browser only asks."""
+    from app.web.deps import safe_next
+
+    assert safe_next("//evil.example", fallback="/overview") == "/overview"
+    assert safe_next("/feed?topic=fuel", fallback="/overview") == "/feed?topic=fuel"
 
 
 def test_a_write_without_the_csrf_header_is_refused(client) -> None:

@@ -38,15 +38,26 @@ import type {
   Me,
   Ok,
   Overview,
+  SessionStarted,
 } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(status: number, message: string) {
+  /**
+   * Per-input messages, when the backend had one for each.
+   *
+   * Registration answers this way: a form that says "something was wrong"
+   * sends the reader hunting, and the server already knows which field it
+   * objected to. Keyed by the camelCase field name the request used.
+   */
+  readonly fields?: Record<string, string>;
+
+  constructor(status: number, message: string, fields?: Record<string, string>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.fields = fields;
   }
 
   /** The user is not signed in. Send them to sign in; do not show an error. */
@@ -100,15 +111,29 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       // Most likely a token from a session that has since been replaced.
       csrfToken = null;
     }
-    let detail = response.statusText;
+    let message = response.statusText;
+    let fields: Record<string, string> | undefined;
     try {
-      const body = await response.json();
-      if (typeof body?.detail === "string") detail = body.detail;
+      const detail = (await response.json())?.detail;
+      if (typeof detail === "string") {
+        message = detail;
+      } else if (Array.isArray(detail)) {
+        // FastAPI's own schema validation. A reader seeing one of these means
+        // a bound the browser should have caught first, so the first entry is
+        // enough to debug with and the rest would only be noise.
+        if (typeof detail[0]?.msg === "string") message = detail[0].msg;
+      } else if (detail && typeof detail === "object") {
+        // Ours: a sentence for the form and one per field it objected to.
+        if (typeof detail.message === "string") message = detail.message;
+        if (detail.fields && typeof detail.fields === "object") {
+          fields = detail.fields as Record<string, string>;
+        }
+      }
     } catch {
       // A non-JSON error body means something upstream of the API answered --
       // a proxy, or the Jinja app. The status is what matters.
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, message, fields);
   }
 
   if (response.status === 204) return undefined as T;
@@ -147,6 +172,57 @@ export interface FeedFilters extends Record<string, string | number | boolean | 
 
 export const api = {
   me: () => request<Me>("/api/v1/me"),
+
+  /**
+   * Sign in.
+   *
+   * Sent through `request` rather than `post`, and the difference matters:
+   * `post` fetches a CSRF token first, and fetching one means calling `/me`,
+   * which answers 401 to exactly the person trying to sign in. There is no
+   * session yet to hold a token, which is why the route does not ask for one.
+   *
+   * The token for the session this just started comes back in the response,
+   * so the first mutation afterwards does not need a round trip to find it.
+   * `next` is a request, not a decision — the server picks where to land.
+   */
+  signIn: async (email: string, password: string, next?: string) => {
+    const started = await request<SessionStarted>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password, next }),
+    });
+    setCsrfToken(started.csrfToken);
+    return started;
+  },
+
+  /** Create an account and sign into it. Field errors arrive on
+   *  `ApiError.fields`; everything else is one sentence. */
+  register: async (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    companyName?: string;
+    phone?: string;
+  }) => {
+    const started = await request<SessionStarted>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    setCsrfToken(started.csrfToken);
+    return started;
+  },
+
+  /**
+   * Sign out, and delete the session row behind the cookie.
+   *
+   * CSRF-protected, so this one goes through `post`. The cached token is
+   * dropped afterwards because it belonged to a session that no longer
+   * exists, and reusing it would fail every mutation until a reload.
+   */
+  signOut: async () => {
+    const result = await post<Ok>("/api/v1/auth/logout");
+    setCsrfToken(null);
+    return result;
+  },
 
   overview: () => request<Overview>("/api/v1/overview"),
 

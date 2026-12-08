@@ -1,10 +1,12 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
+import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { NAV } from "@/lib/nav";
 import {
@@ -200,11 +202,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
                 {me.companyName ?? me.fullName}
               </span>
             )}
-            <form method="post" action="/logout">
-              <button className="text-ink-subtle transition-colors hover:text-ink">
-                Sign out
-              </button>
-            </form>
+            <SignOutButton />
           </div>
         </header>
 
@@ -213,5 +211,41 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Sign out.
+ *
+ * A request rather than the form post this used to be, because the Jinja
+ * route it posted to is going away. The session row is deleted either way.
+ *
+ * What changed is the cleanup. A full page load rather than a router push:
+ * everything this tab holds — the React Query cache, the cached CSRF token,
+ * the shell rendered around the user who just left — belongs to the session
+ * that has ended, and a browser starting fresh discards all of it at once. A
+ * client-side route change would leave that cache to be cleared by hand, and
+ * a `back` could paint the previous user's feed out of it.
+ *
+ * `onSettled` rather than `onSuccess`: somebody who clicked sign out should
+ * end up signed out of this tab whether or not the request reached the
+ * server. Leaving them on a page they believe they have left is the worse
+ * failure, and the sign-in page will tell them the truth either way.
+ */
+function SignOutButton() {
+  const signOut = useMutation({
+    mutationFn: api.signOut,
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is the point, not an oversight: see above.
+    onSettled: () => window.location.assign("/login"),
+  });
+
+  return (
+    <button
+      onClick={() => signOut.mutate()}
+      disabled={signOut.isPending}
+      className="text-ink-subtle transition-colors hover:text-ink disabled:opacity-50"
+    >
+      Sign out
+    </button>
   );
 }
