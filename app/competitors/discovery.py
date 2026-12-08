@@ -41,6 +41,7 @@ from app.business.industries import industry_by_slug
 from app.competitors import candidates
 from app.logging import get_logger
 from app.models.enums import (
+    BusinessSize,
     CompanyRelationship,
     CompetitorType,
     EvidenceLevel,
@@ -102,6 +103,9 @@ We have no collected articles for this sector yet, so there is no evidence to wo
 
 Rules for this task specifically:
 - Name only companies you are confident actually exist and operate in Pakistan. A plausible-sounding name is worse than a short list.
+- Match the scale and the map. The business above states its size and the cities it works in, and both are part of the question. A micro or small operator competes mainly with other operators of roughly its size in those same cities; the national market leaders are not who it wins or loses work against.
+- Naming only the biggest companies in the sector is a failure even though every name is correct. The reader already knows who the market leaders are, cannot act on them, and learns nothing. At most two national names, and only where one genuinely constrains a business this size.
+- Regional and city-level operators are the useful answer for a small business. If you know few by name, return few: a short list of companies they actually compete with beats a long list of companies they do not.
 - Say nothing about their size, revenue, market share, pricing, customers or recent activity. You have no evidence for any of it and must not guess.
 - "reason" is one short sentence resting only on sector and location.
 - "website" is the company's own homepage if you are confident of it, and "" if you are not. A guessed domain is worse than none: we fetch it, and a wrong one wastes a request and teaches us nothing. Never invent a plausible-looking domain.
@@ -169,6 +173,25 @@ def _profile_brief(user: User) -> str:
         f"Industry: {industry.label}",
         f"Based in: {profile.primary_city or 'not stated'}",
     ]
+
+    # Size, in headcount rather than as a label. "small" means little to a
+    # model deciding who a business competes with; "10-49 people" does.
+    #
+    # It was missing, and its absence was the whole problem: asked to name
+    # logistics companies in Pakistan with no sense of scale, the only
+    # correct answer is the national carriers. A six-van courier was handed
+    # TCS, DHL and Pakistan Post -- all true, none of them anybody they can
+    # act on, and all of them names they already knew.
+    if profile.size:
+        lines.append(f"Size: {SIZE_IN_PEOPLE.get(profile.size, profile.size.value)}")
+    if profile.employee_count:
+        lines.append(f"Employees: {profile.employee_count}")
+
+    # Where they actually work, not just where they are registered.
+    cities = _cities_served(user)
+    if cities:
+        lines.append(f"Operates in: {', '.join(cities)}")
+
     if profile.business_type:
         lines.append(f"Type: {profile.business_type.value.replace('_', ' ')}")
     if profile.description:
@@ -178,6 +201,36 @@ def _profile_brief(user: User) -> str:
     if profile.main_materials:
         lines.append(f"What they buy: {profile.main_materials[:300]}")
     return "\n".join(lines)
+
+
+#: Headcount rather than a label, because the label is what a model has to
+#: guess at and the headcount is what decides who somebody competes with.
+SIZE_IN_PEOPLE = {
+    BusinessSize.MICRO: "micro, under 10 people",
+    BusinessSize.SMALL: "small, 10-49 people",
+    BusinessSize.MEDIUM: "medium, 50-249 people",
+    BusinessSize.LARGE: "large, 250+ people",
+}
+
+
+def _cities_served(user: User) -> list[str]:
+    """The cities this business told us it works in, its own first.
+
+    Off the relationship rather than a query: `_profile_brief` is handed a
+    user and no session, and giving it one so it could re-fetch rows already
+    loaded would be a worse trade than it looks.
+    """
+    profile = user.profile
+    chosen = [
+        row.city.strip()
+        for row in (user.cities or [])
+        if row.city and row.city.strip()
+    ]
+    home = (profile.primary_city or "").strip() if profile else ""
+    ordered = ([home] if home else []) + [c for c in chosen if c.lower() != home.lower()]
+    # Title case: one form gives back "LAHORE" and "islamabad" from the same
+    # reader, and neither is how anybody writes a city.
+    return [city.title() for city in ordered][:8]
 
 
 def _known_names(db: Session, user: User) -> set[str]:

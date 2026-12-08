@@ -413,6 +413,72 @@ class TrackedCompany(TimestampMixin, Base):
         return self.status == WatchStatus.CONFIRMED and self.enabled
 
 
+class CompanyNotice(TimestampMixin, Base):
+    """Something a watched company put on its own website, in its own words.
+
+    The gap this fills: a courier that suspends service in fourteen towns says
+    so on its homepage, in a banner, hours before any newspaper writes about
+    it -- and often no newspaper ever does. To a rival courier that notice is
+    the most actionable thing published about them all week, and nothing in
+    this product could see it. Newsroom collection reads press feeds; social
+    collection reads a platform API; a homepage banner is neither.
+
+    Its own table rather than a nullable `article_id` on company_developments,
+    for the same reason `social_findings` is its own table: a development is
+    defined by having an article behind it, and loosening that to admit a
+    second kind of source would weaken the guarantee for the first.
+
+    **`text` is their wording, never ours.** No model writes this. We fetched
+    their page, took the notice, and kept the sentence -- so what a reader
+    sees is what the company published, and the link lets them check it.
+
+    `first_seen_at` and `last_seen_at` are the point of the shape. A notice is
+    not an event at an instant; it is a condition that lasts. The pair says
+    how long a disruption has been running, and a `last_seen_at` that stops
+    advancing is how we learn it is over -- which is as useful as learning it
+    began.
+    """
+
+    __tablename__ = "company_notices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tracked_company_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_companies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    #: The page it was found on, so the claim can be checked.
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Their words. Bounded because a banner is a banner; anything longer than
+    #: this is a page we have mistaken for one.
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    #: A hash of the normalised text. What makes a daily pass idempotent: the
+    #: same banner on Tuesday is the same notice, not a new one.
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    first_seen_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    last_seen_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    #: Set the first time a pass does not find it. Null while it is still up.
+    gone_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    company: Mapped[TrackedCompany] = relationship()
+
+    __table_args__ = (
+        # One row per notice per company, which is what `fingerprint` is for.
+        UniqueConstraint(
+            "tracked_company_id", "fingerprint", name="uq_company_notice_text"
+        ),
+        Index("ix_company_notices_seen", "tracked_company_id", "last_seen_at"),
+    )
+
+    @property
+    def still_up(self) -> bool:
+        return self.gone_at is None
+
+
 class CompanyDevelopment(TimestampMixin, Base):
     """Something a watched company was reported to have done.
 

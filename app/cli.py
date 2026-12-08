@@ -610,6 +610,68 @@ def cmd_match(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_notices(args: argparse.Namespace) -> int:
+    """Read what watched companies are saying on their own front pages.
+
+    The cheapest competitor intelligence there is and the most perishable. A
+    courier that has stopped accepting orders for fourteen towns says so in a
+    banner, and takes it down when the roads reopen -- so a pass that runs
+    daily sees the disruption and a pass that runs monthly sees nothing at
+    all.
+
+    Fetched through the same polite client as every source: robots.txt
+    obeyed, one request per domain at a time, and this application named in
+    the user agent. Nothing is read that a site asks us not to.
+
+    Prints what it found and, for every company it could not help, why --
+    which is as much the point as the successes. "No website on file" is a
+    different problem from "their robots.txt says no", and only one of them
+    is fixable by typing a URL into a profile.
+    """
+    from sqlalchemy import select
+
+    from app.competitors import notices
+    from app.db import session_scope
+    from app.models.enums import WatchStatus
+    from app.models.user import TrackedCompany
+    from app.sources.http import PoliteClient
+
+    client = PoliteClient()
+    found_total = new_total = 0
+
+    with session_scope() as db:
+        companies = list(
+            db.scalars(
+                select(TrackedCompany)
+                .where(TrackedCompany.status == WatchStatus.CONFIRMED)
+                .order_by(TrackedCompany.name)
+            )
+        )
+        if not companies:
+            print("No confirmed companies to read.")
+            return 0
+
+        for company in companies:
+            reading = notices.collect(company, client=client)
+            new, showing = notices.store(db, company, reading.notices)
+            found_total += showing
+            new_total += new
+
+            if reading.limitation:
+                print(f"  {company.name}: {reading.limitation}")
+                continue
+            if not reading.notices:
+                print(f"  {company.name}: read, nothing posted")
+                continue
+            print(f"  {company.name}: {showing} notice(s), {new} new")
+            for notice in reading.notices:
+                print(f"      {notice.text[:110]}")
+
+    print()
+    print(f"{found_total} notice(s) showing, {new_total} new.")
+    return 0
+
+
 def cmd_prune_matches(args: argparse.Namespace) -> int:
     """Remove matches a corrected rule would no longer make.
 
@@ -1260,6 +1322,12 @@ def main(argv: list[str] | None = None) -> int:
     match_cmd = sub.add_parser("match", help="match analysed articles to users")
     match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")
     match_cmd.set_defaults(func=cmd_match)
+
+    notices_cmd = sub.add_parser(
+        "notices",
+        help="read what watched companies post on their own front pages",
+    )
+    notices_cmd.set_defaults(func=cmd_notices)
 
     prune = sub.add_parser(
         "prune-matches",
