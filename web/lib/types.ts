@@ -623,6 +623,22 @@ export interface Competitors {
   suggested: Competitor[];
   developments: Development[];
   discoveryAvailable: boolean;
+
+  /** The window these were read from, and what else may be asked for.
+   *  Served so the control cannot offer a range the server would reject. */
+  windowDays: number;
+  windowChoices: number[];
+  /** "newest" or "oldest". */
+  sort: string;
+  /**
+   * Why the timeline is empty, when it is.
+   *
+   * Four states look identical from a blank panel — nothing watched, nothing
+   * collected that names them, named but not yet read, read and nothing
+   * happened — and only one of them is anybody's to act on. Empty when there
+   * are developments to show.
+   */
+  developmentsLimitation: string;
 }
 
 export interface AskSource {

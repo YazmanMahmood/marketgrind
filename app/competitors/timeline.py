@@ -23,13 +23,13 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.analysis.charter import system_prompt
 from app.analysis.groq_client import GroqClient, GroqNotConfigured
 from app.logging import get_logger
-from app.models.content import Article, ArticleContent
+from app.models.content import Article, ArticleCompany, ArticleContent
 from app.models.enums import DevelopmentKind, LlmPurpose, Verification, WatchStatus
 from app.models.user import CompanyDevelopment, TrackedCompany, User
 
@@ -335,9 +335,52 @@ def for_company(db: Session, company: TrackedCompany, limit: int = 30) -> list:
     )
 
 
-def recent_for_user(db: Session, user: User, days: int = 30, limit: int = 20) -> list:
-    """Everything the companies this user watches were reported to have done."""
+#: How far back the competitor page looks by default.
+#:
+#: Three months rather than one. A competitor's moves are not news in the way
+#: a fuel revision is -- a plant announced in September still shapes what
+#: they are doing in December, and a month-long window on a watchlist of six
+#: companies shows an empty page far more often than it shows anything. The
+#: reader can narrow it; they could not widen it.
+DEFAULT_WINDOW_DAYS = 90
+
+#: Offered on the page. Bounded rather than free, because these go into a
+#: date comparison and "?days=99999999" is a table scan somebody typed by
+#: accident.
+WINDOW_CHOICES = (7, 30, 90, 180, 365)
+
+
+def window_for(days: int | None) -> int:
+    """The window to read, from whatever arrived in the query string.
+
+    Clamped to the offered choices rather than taken literally: `days` ends
+    up in a date comparison, and an arbitrary number is a table scan somebody
+    typed by accident. An unrecognised value falls back to the default rather
+    than raising -- a stale bookmark should show a page, not a 422.
+    """
+    return days if days in WINDOW_CHOICES else DEFAULT_WINDOW_DAYS
+
+
+def recent_for_user(
+    db: Session,
+    user: User,
+    days: int = DEFAULT_WINDOW_DAYS,
+    limit: int = 50,
+    oldest_first: bool = False,
+) -> list:
+    """Everything the companies this user watches were reported to have done.
+
+    `oldest_first` reverses the order rather than reading a different set.
+    Someone catching up on a competitor they have just started watching wants
+    to read forwards; someone checking what happened this week wants the
+    newest. Both are the same query.
+    """
     since = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=days)
+    direction = (
+        (CompanyDevelopment.occurred_on.asc(), CompanyDevelopment.id.asc())
+        if oldest_first
+        else (desc(CompanyDevelopment.occurred_on), desc(CompanyDevelopment.id))
+    )
     return list(
         db.execute(
             select(CompanyDevelopment, TrackedCompany, Article)
@@ -348,10 +391,69 @@ def recent_for_user(db: Session, user: User, days: int = 30, limit: int = 20) ->
                 TrackedCompany.status == WatchStatus.CONFIRMED,
                 CompanyDevelopment.occurred_on >= since,
             )
-            .order_by(desc(CompanyDevelopment.occurred_on), desc(CompanyDevelopment.id))
+            .order_by(*direction)
             .limit(limit)
         ).all()
     )
+
+
+def why_nothing_yet(db: Session, user: User, days: int) -> str:
+    """Why the timeline is empty, when it is.
+
+    Four states look identical from a blank panel and only one of them is
+    anybody's to act on:
+
+      nothing watched        they have not confirmed a competitor
+      nothing collected      we hold no article that names any of them
+      named, not read        an article names them but nothing has been
+                             extracted from it yet
+      read, nothing to say   we looked and they did nothing in this window
+
+    The third and fourth are the ones that get mistaken for a bug. The second
+    is the common one for a sector we do not collect much of, and saying so
+    is the difference between "this product is broken" and "this product has
+    not been pointed at the right newspapers yet".
+    """
+    confirmed = list(
+        db.scalars(
+            select(TrackedCompany).where(
+                TrackedCompany.user_id == user.id,
+                TrackedCompany.status == WatchStatus.CONFIRMED,
+            )
+        )
+    )
+    if not confirmed:
+        return (
+            "No competitors are being watched yet. Confirm one and anything "
+            "we have collected about them appears here."
+        )
+
+    names = {row.normalized_name for row in confirmed if row.normalized_name}
+    named = db.scalar(
+        select(func.count(ArticleCompany.id)).where(
+            func.lower(ArticleCompany.name).in_(names)
+        )
+    ) or 0
+
+    if not named:
+        return (
+            f"Nothing we have collected names {_listed(confirmed)}. That is "
+            "about which newspapers we read rather than about them -- they "
+            "may well be busy, and we would not know."
+        )
+
+    return (
+        f"{named} article(s) name them, but nothing has been read out of "
+        f"those yet, or nothing happened in the last {days} days."
+    )
+
+
+def _listed(companies: list) -> str:
+    """The watched names, as a reader would say them."""
+    names = [row.name for row in companies[:3]]
+    rest = len(companies) - len(names)
+    joined = ", ".join(names)
+    return f"{joined} or {rest} other(s)" if rest > 0 else joined
 
 
 def refresh(db: Session, limit: int = 25) -> int:

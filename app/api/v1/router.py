@@ -558,11 +558,30 @@ def add_dependency(
 
 
 @router.get("/competitors", response_model=schemas.CompetitorsOut)
-def competitors(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+def competitors(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="How far back to read."),
+    sort: str = Query(default="newest", pattern="^(newest|oldest)$"),
+):
+    """Who is being watched, and what they have been reported doing.
+
+    `days` is clamped to the offered choices rather than taken literally: it
+    reaches a date comparison, and an arbitrary number from a query string is
+    a table scan somebody typed by accident. An unrecognised value falls back
+    to the default rather than erroring -- a stale bookmark should show a
+    page, not a 422.
+    """
     from app.competitors import discovery, timeline
     from app.config import get_settings
 
+    window = timeline.window_for(days)
+
     rows = timeline.summary_rows(db, user)
+    developments = timeline.recent_for_user(
+        db, user, days=window, oldest_first=sort == "oldest"
+    )
+
     return schemas.CompetitorsOut(
         confirmed=[
             serialise.competitor(row.company, row.mentions, row.developments, row.latest)
@@ -570,10 +589,17 @@ def competitors(user: User = Depends(require_api_user), db: Session = Depends(ge
         ],
         suggested=[serialise.competitor(company) for company in discovery.pending(db, user)],
         developments=[
-            serialise.development(item, article)
-            for item, _company, article in timeline.recent_for_user(db, user)
+            serialise.development(item, article) for item, _company, article in developments
         ],
         discovery_available=bool(get_settings().groq_api_key.get_secret_value()),
+        window_days=window,
+        window_choices=list(timeline.WINDOW_CHOICES),
+        sort=sort,
+        # Only when there is nothing to show. A limitation printed beside
+        # results is noise; printed instead of them it is the answer.
+        developments_limitation=(
+            "" if developments else timeline.why_nothing_yet(db, user, window)
+        ),
     )
 
 

@@ -237,7 +237,10 @@ export const api = {
 
   toggleSave: (id: number) => post<Ok>(`/api/v1/events/${id}/save`),
 
-  competitors: () => request<Competitors>("/api/v1/competitors"),
+  /** Who is watched and what they have been reported doing. `days` is
+   *  clamped server-side to the offered choices. */
+  competitors: (days?: number, sort?: string) =>
+    request<Competitors>(`/api/v1/competitors${query({ days, sort })}`),
 
   competitor: (id: number) => request<Competitor>(`/api/v1/competitors/${id}`),
 

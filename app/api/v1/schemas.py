@@ -696,6 +696,22 @@ class CompetitorsOut(Camel):
     developments: list[DevelopmentOut] = Field(default_factory=list)
     discovery_available: bool = False
 
+    #: The window these developments were read from, and what else may be
+    #: asked for. Served rather than hard-coded in the client so the control
+    #: cannot offer a range the server would reject.
+    window_days: int = 90
+    window_choices: list[int] = Field(default_factory=list)
+    #: "newest" or "oldest". Somebody catching up on a competitor they have
+    #: just started watching reads forwards; somebody checking the week reads
+    #: back. Same query, reversed.
+    sort: str = "newest"
+
+    #: Why the timeline is empty, when it is. Four states look identical from
+    #: a blank panel -- nothing watched, nothing collected that names them,
+    #: named but not yet read, read and nothing happened -- and only one is
+    #: anybody's to act on. Empty when there are developments to show.
+    developments_limitation: str = ""
+
 
 # -- the assistant -----------------------------------------------------------
 

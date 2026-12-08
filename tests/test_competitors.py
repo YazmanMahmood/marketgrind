@@ -529,3 +529,77 @@ def test_a_weakly_matched_candidate_is_not_offered() -> None:
     assert [item.name for item in kept] == ["Fauji Cement", "Shell Pakistan"], (
         "unrated candidates are kept — there is nothing to judge them by"
     )
+
+# -- how far back, in what order, and why it is empty ------------------------
+
+
+def test_the_default_window_is_three_months() -> None:
+    """A competitor's moves are not news the way a fuel revision is. A plant
+    announced in September still shapes what they are doing in December, and
+    a month-long window on a watchlist of six shows an empty page far more
+    often than it shows anything."""
+    from app.competitors.timeline import DEFAULT_WINDOW_DAYS, WINDOW_CHOICES
+
+    assert DEFAULT_WINDOW_DAYS == 90
+    assert DEFAULT_WINDOW_DAYS in WINDOW_CHOICES
+
+
+def test_an_arbitrary_window_is_clamped_rather_than_obeyed() -> None:
+    """`days` reaches a date comparison. An unbounded number from a query
+    string is a table scan somebody typed by accident -- and a stale bookmark
+    should still show a page rather than a 422."""
+    from app.competitors.timeline import DEFAULT_WINDOW_DAYS, window_for
+
+    assert window_for(90) == 90, "an offered choice is honoured"
+    assert window_for(99_999_999) == DEFAULT_WINDOW_DAYS
+    assert window_for(-1) == DEFAULT_WINDOW_DAYS
+    assert window_for(None) == DEFAULT_WINDOW_DAYS, "omitted means the default"
+
+
+def test_every_offered_window_is_one_the_server_accepts() -> None:
+    """The client renders exactly these, so a choice the server would reject
+    cannot be offered. The list travels with the response for that reason."""
+    from app.competitors.timeline import DEFAULT_WINDOW_DAYS, WINDOW_CHOICES
+
+    assert sorted(WINDOW_CHOICES) == list(WINDOW_CHOICES), "shown in order"
+    assert all(isinstance(choice, int) and choice > 0 for choice in WINDOW_CHOICES)
+    assert DEFAULT_WINDOW_DAYS in WINDOW_CHOICES
+
+
+def test_sorting_oldest_first_reverses_the_same_query() -> None:
+    """Catching up on a competitor you have just started watching reads
+    forwards; checking the week reads back. One query, two orders -- not two
+    different sets of rows, and the window is applied either way."""
+    from sqlalchemy.dialects import postgresql
+
+    from app.competitors import timeline
+
+    class Capture:
+        def __init__(self) -> None:
+            self.statement = None
+
+        def execute(self, statement):
+            self.capture = statement
+            self.statement = statement
+
+            class Result:
+                def all(self):
+                    return []
+
+            return Result()
+
+    class Reader:
+        id = 7
+
+    def compiled(oldest_first: bool) -> str:
+        db = Capture()
+        timeline.recent_for_user(db, Reader(), oldest_first=oldest_first)
+        return str(db.statement.compile(dialect=postgresql.dialect())).upper()
+
+    newest, oldest = compiled(False), compiled(True)
+
+    assert "ORDER BY" in newest and "DESC" in newest.split("ORDER BY")[1]
+    assert "DESC" not in oldest.split("ORDER BY")[1]
+    # Same filter either way: the order changes, the window does not.
+    for sql in (newest, oldest):
+        assert "OCCURRED_ON >=" in sql.replace("  ", " ")

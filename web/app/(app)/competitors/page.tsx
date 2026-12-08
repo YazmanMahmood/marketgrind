@@ -49,9 +49,16 @@ export default function CompetitorsPage() {
     { id: "developmentCount", desc: true },
   ]);
 
+  // The window and order live in the query key, so changing either refetches
+  // rather than filtering what is already here. The server decides what is
+  // in range; filtering client-side would quietly show a different answer
+  // from the one the limitation sentence is describing.
+  const [days, setDays] = useState(90);
+  const [order, setOrder] = useState("newest");
+
   const { data, isLoading, error } = useQuery({
-    queryKey: ["competitors"],
-    queryFn: api.competitors,
+    queryKey: ["competitors", days, order],
+    queryFn: () => api.competitors(days, order),
   });
 
   const invalidate = () =>
@@ -253,14 +260,50 @@ export default function CompetitorsPage() {
       )}
 
       {/* ------------------------------------------------------ developments */}
-      {data.developments.length > 0 && (
-        <Card>
-          <CardHeader
-            title="What they have been doing"
-            hint="Each line is what an article said, with the sentence it came from."
-          />
-          <CardBody className="divide-y divide-line">
-            {data.developments.map((development) => (
+      {/*
+        Rendered whether or not there is anything in it. It used to be hidden
+        behind `developments.length > 0`, so a reader who had just confirmed
+        six competitors saw the card vanish — which reads as a broken page,
+        not as "we hold nothing about them". The limitation below says which.
+      */}
+      <Card>
+        <CardHeader
+          title="What they have been doing"
+          hint="Each line is what an article said, with the sentence it came from."
+          action={
+            <div className="flex items-center gap-2">
+              <select
+                value={days}
+                onChange={(event) => setDays(Number(event.target.value))}
+                aria-label="How far back"
+                className="rounded-md border border-line bg-paper px-2 py-1 text-xs outline-none focus:border-ink-subtle"
+              >
+                {(data.windowChoices?.length ? data.windowChoices : [90]).map((choice) => (
+                  <option key={choice} value={choice}>
+                    {WINDOW_LABELS[choice] ?? `${choice} days`}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={order}
+                onChange={(event) => setOrder(event.target.value)}
+                aria-label="Order"
+                className="rounded-md border border-line bg-paper px-2 py-1 text-xs outline-none focus:border-ink-subtle"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </div>
+          }
+        />
+        <CardBody className="divide-y divide-line">
+          {data.developments.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              {data.developmentsLimitation ||
+                "Nothing reported in this period."}
+            </p>
+          ) : (
+            data.developments.map((development) => (
               <div key={development.id} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Chip>{titleCase(development.kind)}</Chip>
@@ -286,10 +329,10 @@ export default function CompetitorsPage() {
                   </Link>
                 </p>
               </div>
-            ))}
-          </CardBody>
-        </Card>
-      )}
+            ))
+          )}
+        </CardBody>
+      </Card>
 
       {/* ------------------------------------------------------------ social */}
       {data.confirmed.length > 0 && (
@@ -360,3 +403,12 @@ function useColumns() {
     }),
   ]);
 }
+
+/** How a window reads to somebody, rather than as a number of days. */
+const WINDOW_LABELS: Record<number, string> = {
+  7: "Last week",
+  30: "Last month",
+  90: "Last 3 months",
+  180: "Last 6 months",
+  365: "Last year",
+};
