@@ -1,4 +1,4 @@
-"""What a competitor says on its own front page.
+"""What a competitor says on its own pages.
 
 The gap this fills, in the words of the companies that showed it up:
 
@@ -39,6 +39,7 @@ import datetime as dt
 import hashlib
 import re
 from dataclasses import dataclass
+from urllib.parse import urljoin, urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -122,6 +123,62 @@ _TAG = re.compile(r"<[^>]+>")
 _SCRIPTS = re.compile(r"<(script|style|noscript)\b.*?</\1>", re.S | re.I)
 _SPACE = re.compile(r"\s+")
 
+#: Markup a developer switched off.
+#:
+#: A banner inside <!-- --> is one somebody took down without deleting it, and
+#: quoting it would put words in a competitor's mouth that they are no longer
+#: saying. That is the worst thing this module can do: once stored, a notice
+#: lifted out of a comment is indistinguishable from one they are really
+#: showing. Both couriers this was tested against carry commented-out banner
+#: markup, so this is not a hypothetical.
+#:
+#: Stripped *after* scripts and never before. `var open = "<!--";` inside a
+#: script would otherwise swallow every byte up to the page's next real
+#: comment -- taking any live banner between the two with it.
+_COMMENT = re.compile(r"<!--.*?-->", re.S)
+
+#: A link, and the words a reader clicks on.
+_ANCHOR = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.S | re.I)
+_HREF = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.I)
+
+#: A link that leads to where a company keeps its announcements.
+#:
+#: Leopards posts nothing on its homepage and everything on /service_alerts,
+#: linked from the header of every page. Reading only the homepage would show
+#: a national courier that never once has a disruption, which is a more
+#: confident way to be wrong than saying nothing at all.
+NOTICE_PAGE = (
+    "service alert",
+    "service-alert",
+    "service_alert",
+    "servicealert",
+    "announcement",
+    "advisory",
+    "advisories",
+    "disruption",
+    "customer notice",
+    "public notice",
+)
+
+#: Links that read like the list above and never lead anywhere operational.
+#:
+#: "Privacy notice" and "legal notice" are the whole reason the bare word
+#: "notice" is not in NOTICE_PAGE: every site in the country has one in the
+#: footer, and following it would spend the one extra fetch we allow on a
+#: page that cannot contain a disruption.
+NOT_A_NOTICE_PAGE = (
+    "privacy",
+    "legal",
+    "cookie",
+    "terms",
+    "copyright",
+    "career",
+    "job",
+    "vacancy",
+    "tender",
+    "procurement",
+)
+
 #: An element whose opening tag mentions one of MARKERS, and its contents.
 _BLOCK = re.compile(
     r"<(div|section|aside|p|span|marquee|dialog)\b([^>]*)>(.*?)</\1>", re.S | re.I
@@ -147,6 +204,50 @@ class Notice:
         return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:64]
 
 
+def _strip_noise(html: str) -> str:
+    """Markup with the parts no reader ever sees taken out."""
+    return _COMMENT.sub(" ", _SCRIPTS.sub(" ", html))
+
+
+def visible_text(html: str) -> str:
+    """What a person would read off the page, with nothing else counted."""
+    return _readable(_strip_noise(html))
+
+
+def alerts_page(html: str, base: str) -> str:
+    """The page this site keeps its alerts on, if it links to one.
+
+    Same host only, and at most one. Following a link off-site would mean
+    fetching whatever a competitor's page happens to point at, which is not
+    something a reader asked us to do.
+    """
+    host = urlparse(base).netloc.lower()
+
+    for match in _ANCHOR.finditer(_strip_noise(html)):
+        href = _HREF.search(match.group(1) or "")
+        if not href:
+            continue
+
+        target = href.group(1).strip()
+        basis = f"{target} {_readable(match.group(2))}".lower()
+        if any(bad in basis for bad in NOT_A_NOTICE_PAGE):
+            continue
+        if not any(word in basis for word in NOTICE_PAGE):
+            continue
+
+        resolved = urljoin(base, target)
+        parsed = urlparse(resolved)
+        if parsed.scheme not in ("http", "https"):
+            continue
+        if parsed.netloc.lower() != host:
+            continue
+        if resolved.rstrip("/") == base.rstrip("/"):
+            continue
+        return resolved
+
+    return ""
+
+
 def extract(html: str, url: str) -> list[Notice]:
     """Notices on this page, in their own words.
 
@@ -156,7 +257,7 @@ def extract(html: str, url: str) -> list[Notice]:
     if not html:
         return []
 
-    body = _SCRIPTS.sub(" ", html)
+    body = _strip_noise(html)
     found: list[Notice] = []
     seen: set[str] = set()
 
@@ -205,7 +306,7 @@ def _is_operational(text: str) -> bool:
 
 @dataclass
 class Reading:
-    """One pass over one company's homepage.
+    """One pass over one company's public pages.
 
     `limitation` is empty on a clean read and a sentence otherwise. Four
     outcomes look identical from an empty list, and they are not the same
@@ -213,33 +314,56 @@ class Reading:
 
       no website on file    a gap in what we hold, fixable by typing a URL
       we were refused       their robots.txt, or the site was down
-      a JavaScript shell    fetched fine, but the page carries no text --
-                            the notice is drawn by script after load
+      almost no text        fetched fine, and there is nothing in it to
+                            read -- drawn by script after load, or an
+                            address that is a splash page not a site
       nothing posted        read properly, and they are saying nothing
 
     The third is the one that would otherwise be mistaken for the fourth,
     and they call for opposite responses: one is a product that cannot see,
     the other is a competitor having a quiet week.
+
+    `alerts_page_read` names the second page this pass read, when the
+    homepage linked to one. Worth surfacing rather than keeping internal: a
+    company whose alerts page we found is one we will keep up with, and a
+    company whose homepage we read alone may simply be posting elsewhere.
     """
 
     notices: list[Notice]
     limitation: str = ""
+    alerts_page_read: str = ""
 
 
-#: Below this much visible text, a page is a shell rather than a page.
+#: Below this much visible text, we did not really see a page.
 #:
-#: A client-rendered site answers 200 with a few hundred bytes of script
-#: tags and an empty <div id="root">. Everything a reader sees arrives
-#: afterwards, from JavaScript we do not run -- so "no notice found" means
-#: "we did not see the page", and saying the first would be a lie by
-#: omission. One of the national couriers is built exactly this way.
+#: Two different things land here. A client-rendered site answers 200 with a
+#: few hundred bytes of script tags and an empty <div id="root">: everything
+#: a reader sees arrives afterwards, from JavaScript we do not run. And a
+#: splash page -- a country picker, an age gate -- answers 200 with a
+#: handful of links and none of the site behind it. One national courier is
+#: built the first way and another greets us the second way.
+#:
+#: Either way "no notice found" would mean "we did not see the page", and
+#: saying the first would be a lie by omission. Consulted only after
+#: extraction has come back empty: a site in the middle of a disruption can
+#: be mostly banner and little else, and that is a page we read correctly.
 MIN_VISIBLE_TEXT = 500
 
 
 def collect(company: TrackedCompany, client: PoliteClient | None = None) -> Reading:
-    """Read one company's homepage. Never raises."""
+    """Read what one company is announcing. Never raises.
+
+    Two pages at most -- their homepage, and the page it links to if that
+    page is where they keep their alerts. Two rather than one because the
+    homepage banner and the dedicated alerts page are both common and a
+    company uses one or the other, not both; two rather than a crawl
+    because every extra page is a request to somebody else's server for
+    something a reader did not ask for.
+    """
     if not company.website:
-        return Reading([], "No website on file for them, so there is nothing to read.")
+        return Reading(
+            [], limitation="No website on file for them, so there is nothing to read."
+        )
 
     client = client or PoliteClient()
     result = client.get(company.website)
@@ -247,18 +371,43 @@ def collect(company: TrackedCompany, client: PoliteClient | None = None) -> Read
     if not getattr(result, "ok", False) or not getattr(result, "text", ""):
         why = str(getattr(result, "error", "")) or "the site did not answer"
         log.info("notice page unavailable", extra={"company": company.name, "why": why})
-        return Reading([], f"Their site could not be read: {why}.")
+        return Reading([], limitation=f"Their site could not be read: {why}.")
 
     html = result.text
-    if len(_readable(_SCRIPTS.sub(" ", html))) < MIN_VISIBLE_TEXT:
+    notices = extract(html, company.website)
+
+    # Their alerts page, if the homepage points at one. Appended rather than
+    # replacing: a site can run a banner and keep an archive, and the banner
+    # is the more urgent of the two.
+    read_too = ""
+    target = alerts_page(html, company.website)
+    if target:
+        page = client.get(target)
+        if getattr(page, "ok", False) and getattr(page, "text", ""):
+            read_too = target
+            seen = {notice.fingerprint for notice in notices}
+            for notice in extract(page.text, target):
+                if notice.fingerprint not in seen:
+                    seen.add(notice.fingerprint)
+                    notices.append(notice)
+
+    # Only now is "we could not see the page" worth saying. Asking it first
+    # would throw away a lean page that carries a real banner and nothing
+    # else -- which is exactly what a site looks like during a disruption.
+    if not notices and len(visible_text(html)) < MIN_VISIBLE_TEXT:
         return Reading(
             [],
-            "Their site draws its pages with JavaScript, so what we fetch is "
-            "an empty shell. Anything they post there is invisible to us "
-            "until we render the page rather than just read it.",
+            limitation=(
+                "We fetched their site and there is almost nothing in it to read. "
+                "Either the page is drawn by JavaScript after it loads, which we "
+                "do not run, or the address we hold is a splash page rather than "
+                "their site. Either way, anything they post there is invisible "
+                "to us."
+            ),
+            alerts_page_read=read_too,
         )
 
-    return Reading(extract(html, company.website))
+    return Reading(notices, alerts_page_read=read_too)
 
 
 def store(db: Session, company: TrackedCompany, notices: list[Notice]) -> tuple[int, int]:

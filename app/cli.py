@@ -611,7 +611,7 @@ def cmd_match(args: argparse.Namespace) -> int:
 
 
 def cmd_notices(args: argparse.Namespace) -> int:
-    """Read what watched companies are saying on their own front pages.
+    """Read what watched companies are saying on their own pages.
 
     The cheapest competitor intelligence there is and the most perishable. A
     courier that has stopped accepting orders for fourteen towns says so in a
@@ -622,6 +622,12 @@ def cmd_notices(args: argparse.Namespace) -> int:
     Fetched through the same polite client as every source: robots.txt
     obeyed, one request per domain at a time, and this application named in
     the user agent. Nothing is read that a site asks us not to.
+
+    Two pages per company at most: their homepage, and the page it links to
+    if that page is where they keep their alerts. Several couriers post
+    nothing on the homepage and everything on a "Service Alerts" page, and
+    reading only the first would show a national carrier that never once has
+    a disruption.
 
     Prints what it found and, for every company it could not help, why --
     which is as much the point as the successes. "No website on file" is a
@@ -660,10 +666,19 @@ def cmd_notices(args: argparse.Namespace) -> int:
             if reading.limitation:
                 print(f"  {company.name}: {reading.limitation}")
                 continue
+
+            # Worth printing even when nothing was found: a company whose
+            # alerts page we located is one we will keep up with, and a
+            # company read on its homepage alone may be posting elsewhere.
+            where = (
+                f" (also read {reading.alerts_page_read})"
+                if reading.alerts_page_read
+                else ""
+            )
             if not reading.notices:
-                print(f"  {company.name}: read, nothing posted")
+                print(f"  {company.name}: read, nothing posted{where}")
                 continue
-            print(f"  {company.name}: {showing} notice(s), {new} new")
+            print(f"  {company.name}: {showing} notice(s), {new} new{where}")
             for notice in reading.notices:
                 print(f"      {notice.text[:110]}")
 
@@ -1325,7 +1340,7 @@ def main(argv: list[str] | None = None) -> int:
 
     notices_cmd = sub.add_parser(
         "notices",
-        help="read what watched companies post on their own front pages",
+        help="read what watched companies post on their own pages",
     )
     notices_cmd.set_defaults(func=cmd_notices)
 

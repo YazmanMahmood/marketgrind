@@ -24,9 +24,17 @@ a stub client.
 
 from __future__ import annotations
 
-from app.competitors.notices import MIN_VISIBLE_TEXT, Notice, collect, extract
+from app.competitors.notices import (
+    MIN_VISIBLE_TEXT,
+    Notice,
+    alerts_page,
+    collect,
+    extract,
+    visible_text,
+)
 
 SITE = "https://courier.example/"
+ALERTS = "https://courier.example/service_alerts"
 
 FOG = (
     "Deliveries may be affected due to foggy conditions in the central and "
@@ -173,11 +181,23 @@ class FakeResult:
 
 
 class FakeClient:
-    def __init__(self, result: FakeResult) -> None:
-        self._result = result
+    """One result for everything, or a different one per URL.
 
-    def get(self, _url: str):
-        return self._result
+    `fetched` is the point of the second form: a test that an off-site link
+    is not followed has to assert on what was requested, because the only
+    visible difference is a request that should never have been made.
+    """
+
+    def __init__(
+        self, result: FakeResult, pages: dict[str, FakeResult] | None = None
+    ) -> None:
+        self._result = result
+        self._pages = pages or {}
+        self.fetched: list[str] = []
+
+    def get(self, url: str):
+        self.fetched.append(url)
+        return self._pages.get(url, self._result)
 
 
 class Company:
@@ -229,3 +249,123 @@ def test_a_refusal_is_reported_rather_than_worked_around() -> None:
 
     assert reading.notices == []
     assert "robots.txt" in reading.limitation
+
+
+# -- markup somebody switched off --------------------------------------------
+
+
+def test_a_banner_they_commented_out_is_not_something_they_are_saying() -> None:
+    """The worst failure available to this module.
+
+    A banner inside <!-- --> is one a developer took down without deleting.
+    Stored, it is indistinguishable from a notice the company is really
+    showing -- so the reader is told about a disruption that is over, with a
+    link to a page that no longer mentions it. Both couriers this was built
+    against carry commented-out banner markup.
+    """
+    html = page(f'<!-- <div class="alert-banner">{FOG}</div> -->')
+
+    assert extract(html, SITE) == []
+
+
+def test_a_comment_opener_inside_a_script_does_not_swallow_the_page() -> None:
+    """Why scripts are stripped before comments and never the other way.
+
+    `var open = "<!--";` is not a comment, but a comment pass run first
+    cannot tell -- it would delete everything up to the page's next real
+    comment, and the live banner sitting between the two would go with it.
+    """
+    html = page(
+        '<script>var open = "<!--";</script>',
+        f'<div class="alert-banner">{FOG}</div>',
+        "<!-- a genuinely commented note -->",
+    )
+
+    found = extract(html, SITE)
+
+    assert len(found) == 1, "the banner is between the two and must survive"
+    assert "foggy" in found[0].text
+
+
+# -- the page the alerts are actually on -------------------------------------
+
+
+def test_the_alerts_page_is_found_from_a_header_link() -> None:
+    """Leopards posts nothing on its homepage and everything on
+    /service_alerts, linked from the header of every page."""
+    html = page('<div class="service-alert"><a href="/service_alerts">Service Alerts</a></div>')
+
+    assert alerts_page(html, SITE) == ALERTS
+
+
+def test_a_privacy_notice_is_not_an_alerts_page() -> None:
+    """Every site in the country has one in the footer, and it cannot contain
+    a disruption. Following it would spend the single extra fetch we allow."""
+    html = page('<a href="/privacy-notice">Privacy Notice</a>')
+
+    assert alerts_page(html, SITE) == ""
+
+
+def test_an_alerts_link_pointing_off_site_is_not_followed() -> None:
+    """Following it would mean fetching whatever a competitor's page happens
+    to point at, which is not something a reader asked us to do."""
+    html = page('<a href="https://elsewhere.example/advisory">Advisory</a>')
+
+    assert alerts_page(html, SITE) == ""
+
+
+def test_a_company_that_posts_on_its_alerts_page_is_read_there() -> None:
+    home = page(
+        '<a href="/service_alerts">Service Alerts</a>',
+        "<p>" + ("We deliver parcels across Pakistan. " * 30) + "</p>",
+    )
+    client = FakeClient(
+        FakeResult("", ok=False),
+        {SITE: FakeResult(home), ALERTS: FakeResult(page(f'<div class="alert-banner">{CITIES}</div>'))},
+    )
+
+    reading = collect(Company(SITE), client=client)
+
+    assert len(reading.notices) == 1
+    assert "Rawalakot" in reading.notices[0].text
+    assert reading.alerts_page_read == ALERTS
+    assert reading.notices[0].url == ALERTS, "the link must point where the notice is"
+
+
+def test_the_same_notice_on_both_pages_is_recorded_once() -> None:
+    """A site can run a banner and keep an archive of the same wording."""
+    home = page(
+        f'<div class="alert-banner">{FOG}</div>',
+        '<a href="/service_alerts">Service Alerts</a>',
+    )
+    client = FakeClient(
+        FakeResult("", ok=False),
+        {SITE: FakeResult(home), ALERTS: FakeResult(page(f'<div class="alert-banner">{FOG}</div>'))},
+    )
+
+    assert len(collect(Company(SITE), client=client).notices) == 1
+
+
+def test_a_homepage_with_no_alerts_link_costs_one_fetch() -> None:
+    quiet = page("<p>" + ("We deliver parcels across Pakistan. " * 30) + "</p>")
+    client = FakeClient(FakeResult(quiet))
+
+    collect(Company(SITE), client=client)
+
+    assert client.fetched == [SITE]
+
+
+def test_a_lean_page_carrying_a_real_banner_is_read_not_dismissed() -> None:
+    """Order matters: find the notices, then ask whether we saw the page.
+
+    A site during a disruption can be mostly banner and little else. Asking
+    "is there enough text here?" first would throw the notice away and
+    report that we could not see a page we had just read correctly.
+    """
+    lean = page(f'<div class="alert-banner">{CITIES}</div>')
+    assert len(visible_text(lean)) < MIN_VISIBLE_TEXT, "would have been called a shell"
+
+    reading = collect(Company(SITE), client=FakeClient(FakeResult(lean)))
+
+    assert len(reading.notices) == 1
+    assert reading.limitation == ""
