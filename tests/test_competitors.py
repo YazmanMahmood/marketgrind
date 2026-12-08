@@ -663,3 +663,114 @@ def test_the_prompt_tells_the_model_not_to_invent_a_domain() -> None:
     assert "website" in PROPOSE_TASK
     assert "invent" in PROPOSE_TASK.lower()
 
+# -- who a small business actually competes with -----------------------------
+
+
+def test_a_suggestion_says_whether_it_is_a_rival_or_a_landmark() -> None:
+    """The distinction the list was missing.
+
+    A six-van courier working three cities was handed TCS, DHL and Pakistan
+    Post. Every name correct, none of them a company that business wins or
+    loses work against, and all of them names they already knew. The
+    existing `competitor_type` could not express it: it says *how* a company
+    competes and is silent on whether the reader is in the same fight.
+    """
+    from app.competitors.discovery import parse
+    from app.models.enums import CompetitorScale
+
+    out = parse(
+        {
+            "suggestions": [
+                {
+                    "name": "Lahore Cargo Movers",
+                    "sector": "Logistics",
+                    "relationship": "competitor",
+                    "scale": "peer",
+                    "reason": "City operator on the same lanes.",
+                },
+                {
+                    "name": "Pakistan Post",
+                    "sector": "Logistics",
+                    "relationship": "competitor",
+                    "scale": "major",
+                    "reason": "National carrier.",
+                },
+            ]
+        }
+    )
+
+    by_name = {item.name: item for item in out}
+    assert by_name["Lahore Cargo Movers"].scale is CompetitorScale.PEER
+    assert by_name["Pakistan Post"].scale is CompetitorScale.MAJOR
+
+
+def test_an_unclassified_suggestion_is_not_guessed_either_way() -> None:
+    """Defaulting to "peer" would put market leaders back in the list this
+    field exists to keep them out of; defaulting to "major" would bury a
+    real rival. Neither beats admitting the model did not say."""
+    from app.competitors.discovery import parse
+    from app.models.enums import CompetitorScale
+
+    out = parse(
+        {
+            "suggestions": [
+                {"name": "Mystery Co", "relationship": "competitor", "reason": "x"}
+            ]
+        }
+    )
+
+    assert out[0].scale is CompetitorScale.UNKNOWN
+
+
+def test_the_model_is_told_the_size_and_the_cities() -> None:
+    """Both were missing, and their absence was the whole problem: asked to
+    name logistics companies in Pakistan with no sense of scale, the only
+    correct answer is the national carriers."""
+    from app.competitors.discovery import _profile_brief
+    from app.models.enums import BusinessSize
+    from app.models.user import BusinessProfile, User, UserCity
+
+    user = User(email="a@b.com", full_name="A")
+    user.id = 1
+    user.profile = BusinessProfile(
+        industry="logistics", primary_city="Lahore", size=BusinessSize.MICRO
+    )
+    user.cities = [UserCity(user_id=1, city="Lahore"), UserCity(user_id=1, city="peshawar")]
+
+    brief = _profile_brief(user)
+
+    assert "under 10 people" in brief, "headcount, not a label a model must guess at"
+    assert "Lahore" in brief and "Peshawar" in brief
+
+
+def test_the_industrys_own_questions_are_sent_too() -> None:
+    """For a haulier, fleet size and routes are most of the answer to who
+    they compete with: three vans on one lane and two hundred prime movers
+    nationwide are not in the same market, whatever the sector label says.
+    Collected at onboarding and never sent."""
+    from app.competitors.discovery import _profile_brief
+    from app.models.user import BusinessProfile, User
+
+    user = User(email="a@b.com", full_name="A")
+    user.id = 1
+    user.cities = []
+    user.profile = BusinessProfile(
+        industry="logistics",
+        operations={"ops_fleet_size": "6 vans", "ops_routes": "Lahore-Islamabad"},
+    )
+
+    brief = _profile_brief(user)
+
+    assert "6 vans" in brief
+    assert "Lahore-Islamabad" in brief
+
+
+def test_the_prompt_caps_how_many_giants_may_come_back() -> None:
+    """Listing the famous companies in a sector is a failure even though
+    every name is correct: the reader knows them, cannot act on them, and
+    learns nothing from being told."""
+    from app.competitors.discovery import PROPOSE_TASK
+
+    assert "peer" in PROPOSE_TASK and "major" in PROPOSE_TASK
+    assert "at most three" in PROPOSE_TASK.lower()
+

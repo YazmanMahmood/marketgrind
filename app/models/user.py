@@ -33,6 +33,7 @@ from app.models.enums import (
     BusinessSize,
     BusinessType,
     CompanyRelationship,
+    CompetitorScale,
     CompetitorType,
     EvidenceLevel,
     DevelopmentKind,
@@ -358,6 +359,16 @@ class TrackedCompany(TimestampMixin, Base):
         vocab(CompetitorType, "competitor_type"),
         nullable=False,
         default=CompetitorType.UNKNOWN,
+    )
+    #: Whether this is a company the reader actually competes against, or a
+    #: market leader shown for context. A separate axis from the type above:
+    #: the type says *how* they compete, and said nothing about whether the
+    #: reader is in the same fight at all. A six-van courier and Pakistan
+    #: Post are both in logistics.
+    scale: Mapped[CompetitorScale] = mapped_column(
+        vocab(CompetitorScale, "competitor_scale"),
+        nullable=False,
+        default=CompetitorScale.UNKNOWN,
     )
     # OBSERVED means we have an article naming this company and can show it.
     # UNVERIFIED means the model proposed the name and we hold no record of

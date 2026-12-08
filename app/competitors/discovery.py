@@ -43,6 +43,7 @@ from app.logging import get_logger
 from app.models.enums import (
     BusinessSize,
     CompanyRelationship,
+    CompetitorScale,
     CompetitorType,
     EvidenceLevel,
     LlmPurpose,
@@ -103,16 +104,20 @@ We have no collected articles for this sector yet, so there is no evidence to wo
 
 Rules for this task specifically:
 - Name only companies you are confident actually exist and operate in Pakistan. A plausible-sounding name is worse than a short list.
-- Match the scale and the map. The business above states its size and the cities it works in, and both are part of the question. A micro or small operator competes mainly with other operators of roughly its size in those same cities; the national market leaders are not who it wins or loses work against.
-- Naming only the biggest companies in the sector is a failure even though every name is correct. The reader already knows who the market leaders are, cannot act on them, and learns nothing. At most two national names, and only where one genuinely constrains a business this size.
-- Regional and city-level operators are the useful answer for a small business. If you know few by name, return few: a short list of companies they actually compete with beats a long list of companies they do not.
+- Every suggestion carries a "scale", and this is the field that decides whether the answer is useful.
+    "peer"  = a company this business realistically wins or loses work against: roughly its size, operating in the cities listed above, chasing the same customers. This is the list that matters.
+    "major" = a market leader. Worth knowing about, because their pricing sets the ceiling and their service failures are somebody's opportunity -- but not a company a business this size is bidding against.
+- Read the size and the cities above before deciding either. A six-van courier working three cities does not compete with the national carriers, however true it is that both move parcels. Everything the business told us about how it operates -- fleet, routes, who it sells to -- is there to be used.
+- Return at most three "major" names, and only ones that genuinely shape this market. Listing the famous companies in the sector is a failure even though every name is correct: the reader already knows them, cannot act on them, and learns nothing from being told.
+- "peer" names are the point of the task. Regional and city-level operators, franchise networks, and specialists in their lanes. If you know few by name, return few -- a short list of companies they actually compete with beats a long list of companies they do not.
+- A business that is itself large has large peers. Do not force small names onto a company with 250+ people.
 - Say nothing about their size, revenue, market share, pricing, customers or recent activity. You have no evidence for any of it and must not guess.
 - "reason" is one short sentence resting only on sector and location.
 - "website" is the company's own homepage if you are confident of it, and "" if you are not. A guessed domain is worse than none: we fetch it, and a wrong one wastes a request and teaches us nothing. Never invent a plausible-looking domain.
 - If you cannot name real companies for this sector, return an empty list. An empty list is correct, and better than a guess.
 
 Return JSON exactly:
-{"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "relationship": "competitor|customer|supplier", "reason": "...", "website": "..."}]}"""
+{"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "scale": "peer|major", "relationship": "competitor|customer|supplier", "reason": "...", "website": "..."}]}"""
 
 
 @dataclass
@@ -131,6 +136,9 @@ class Suggestion:
     relationship: CompanyRelationship = CompanyRelationship.COMPETITOR
     competitor_type: CompetitorType = CompetitorType.UNKNOWN
     reason: str = ""
+    #: Whether this is somebody they actually compete with, or a market
+    #: leader shown for context. UNKNOWN only where the model did not say.
+    scale: CompetitorScale = CompetitorScale.UNKNOWN
     #: Their own homepage, when the model was confident of one.
     #:
     #: Not a claim and not shown as one -- it is a lead. Everything that
@@ -200,6 +208,19 @@ def _profile_brief(user: User) -> str:
         lines.append(f"What they sell: {profile.main_products[:300]}")
     if profile.main_materials:
         lines.append(f"What they buy: {profile.main_materials[:300]}")
+
+    # Everything else they answered, including the questions this industry
+    # asks and no other does. For a haulier that is fleet size, vehicle types
+    # and routes -- which is most of the answer to who they compete with:
+    # three vans running Lahore to Islamabad and two hundred prime movers
+    # running nationwide are not in the same market, whatever the sector
+    # label says. It was collected at onboarding and never sent.
+    for key, value in (profile.operations or {}).items():
+        text = str(value).strip()
+        if not text:
+            continue
+        label = key.replace("ops_", "").replace("_", " ").capitalize()
+        lines.append(f"{label}: {text[:200]}")
     return "\n".join(lines)
 
 
@@ -291,6 +312,7 @@ def parse(payload: dict | None) -> list[Suggestion]:
                 relationship=relationship,
                 competitor_type=competitor_type,
                 reason=str(raw.get("reason") or "").strip()[:300],
+                scale=_scale_of(raw.get("scale")),
                 # A lead, not a claim: everything that reads it fetches it
                 # first, so a wrong one costs a request and nothing else.
                 website=str(raw.get("website") or "").strip()[:300],
@@ -537,6 +559,7 @@ def store(db: Session, user: User, suggestions: list[Suggestion]) -> int:
                 website=_plausible_site(suggestion.website),
                 relationship_type=suggestion.relationship,
                 competitor_type=suggestion.competitor_type,
+                scale=suggestion.scale,
                 status=WatchStatus.SUGGESTED,
                 suggestion_note=suggestion.reason or None,
                 # What stands behind the suggestion. An OBSERVED one carries
@@ -610,3 +633,19 @@ def _plausible_site(value: str | None) -> str | None:
     if "." not in host or host.startswith(".") or host.endswith("."):
         return None
     return text[:300]
+
+
+def _scale_of(value) -> CompetitorScale:
+    """Peer or major, or UNKNOWN when the model did not say.
+
+    Unknown rather than a guess. Defaulting a missing answer to "peer" would
+    quietly put market leaders back in the list this field exists to keep
+    them out of, and defaulting to "major" would bury a real rival. Neither
+    is better than admitting the model did not classify it.
+    """
+    text = str(value or "").strip().lower()
+    if text == "peer":
+        return CompetitorScale.PEER
+    if text == "major":
+        return CompetitorScale.MAJOR
+    return CompetitorScale.UNKNOWN

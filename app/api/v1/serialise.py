@@ -193,6 +193,7 @@ def competitor(
         relationship=company.relationship_type.value,
         status=company.status.value,
         sector=company.sector,
+        scale=company.scale.value if company.scale else "unknown",
         website=company.website,
         head_office=company.head_office,
         notes=company.notes,

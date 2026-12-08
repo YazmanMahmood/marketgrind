@@ -263,6 +263,29 @@ class CompanyRelationship(StrEnum):
     OTHER = "other"
 
 
+class CompetitorScale(StrEnum):
+    """Whether a company is one this business actually competes against.
+
+    A separate axis from CompetitorType, and the one that was missing. A
+    six-van courier in three cities and Pakistan Post are both in logistics;
+    only one of them is a company that business wins or loses work against.
+    Classing the national carrier as "direct" was true and useless -- the
+    type says *how* they compete, and says nothing about whether the reader
+    is in the same fight.
+
+    PEER is who they are actually up against. MAJOR is a market leader worth
+    knowing about -- their pricing moves set the ceiling, their service
+    failures are somebody's opportunity -- but not a company a reader of this
+    size is bidding against, and shown apart so it cannot crowd out the list
+    that matters.
+    """
+
+    PEER = "peer"            # roughly their size, overlapping ground
+    MAJOR = "major"          # a market leader; context, not a rival
+    UNKNOWN = "unknown"      # not classified, including everything stored
+                             # before this distinction existed
+
+
 class CompetitorType(StrEnum):
     """How a company competes with this business.
 

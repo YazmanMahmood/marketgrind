@@ -514,6 +514,13 @@ class CompetitorOut(Camel):
     suggestion_note: str | None = None
     #: How it competes: direct, indirect, emerging, substitute, unknown.
     competitor_type: str = "unknown"
+    #: Whether this is somebody they actually compete with ("peer") or a
+    #: market leader shown for context ("major"). A separate axis from the
+    #: type above, which says how a company competes and not whether the
+    #: reader is in the same fight: a six-van courier and Pakistan Post are
+    #: both in logistics. "unknown" for anything classified before this
+    #: existed, and the client must not render that as either.
+    scale: str = "unknown"
     #: `observed` means an article we hold named this company and
     #: `evidence_article_id` points at it. `unverified` means the model
     #: produced the name and we have no record of our own. The client must

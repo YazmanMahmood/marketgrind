@@ -192,6 +192,13 @@ export default function CompetitorsPage() {
               </div>
             ))}
             <p className="text-2xs leading-relaxed text-ink-subtle">
+              Ones marked <Chip>Your size</Chip> are companies you realistically win
+              or lose work against. <Chip tone="caution">Market leader</Chip> means a
+              company worth knowing about — their pricing sets the ceiling and their
+              service failures are your opportunity — but not somebody you are bidding
+              against. Both are suggestions until you confirm them.
+            </p>
+            <p className="text-2xs leading-relaxed text-ink-subtle">
               Candidates marked <em>seen in our sources</em> were named in articles we
               collected, and the link shows which. Ones marked{" "}
               <em>unverified</em> came from the model&rsquo;s own knowledge because we
@@ -371,6 +378,21 @@ function useColumns() {
       cell: (info) => (
         <span className="text-ink-muted">{titleCase(info.getValue())}</span>
       ),
+    }),
+    // Whether the reader is actually in this fight. A separate question from
+    // the relationship, and the one that decides whether a row is worth
+    // their attention: a six-van courier and Pakistan Post are both
+    // logistics, and only one of them takes work off the other.
+    helper.accessor("scale", {
+      header: "Rival",
+      cell: (info) =>
+        info.getValue() === "peer" ? (
+          <Chip>Your size</Chip>
+        ) : info.getValue() === "major" ? (
+          <Chip tone="caution">Market leader</Chip>
+        ) : (
+          <span className="text-ink-subtle">Not classified</span>
+        ),
     }),
     helper.accessor("sector", {
       header: "Sector",

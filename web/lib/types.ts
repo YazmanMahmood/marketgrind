@@ -598,6 +598,15 @@ export interface Competitor {
   /** direct | indirect | emerging | substitute | unknown */
   competitorType: string;
   /**
+   * "peer" — somebody they actually compete with — or "major", a market
+   * leader shown for context. A different axis from `competitorType`, which
+   * says *how* a company competes and not whether the reader is in the same
+   * fight at all: a six-van courier and Pakistan Post are both logistics.
+   * "unknown" for anything classified before this existed; render it as
+   * neither rather than guessing.
+   */
+  scale: string;
+  /**
    * `observed` means an article we hold named this company and
    * `evidenceArticleId` points at it. `unverified` means the model produced
    * the name and we have no record of our own.
