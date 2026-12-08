@@ -737,6 +737,197 @@ class OkOut(Camel):
     message: str = ""
 
 
+# -- settings ----------------------------------------------------------------
+#
+# The settings page is seven forms that happen to share a screen, and they are
+# kept as seven routes rather than one `PUT /settings` for the reason the
+# Jinja page kept them as seven: saving one must not overwrite another. A
+# single payload means a client that omits a field it never showed silently
+# clears it, and the field somebody loses that way is the one they could not
+# see.
+
+
+class ChoiceOut(Camel):
+    """A value and the words to show for it.
+
+    The labels come from the server because the enums do. A client holding
+    its own copy of them is a copy that goes stale on the day one changes.
+    """
+
+    value: str
+    label: str
+
+
+class ActiveSessionOut(Camel):
+    """One live sign-in, for the "where am I signed in" list.
+
+    `current` is which of them is reading the page. Without it the list is a
+    row of near-identical lines and no way to tell which one to keep.
+    """
+
+    id: str
+    created_at: dt.datetime
+    last_seen_at: dt.datetime | None = None
+    ip_address: str | None = None
+    user_agent: str | None = None
+    current: bool = False
+
+
+class BriefItemOut(Camel):
+    title: str
+    why: str = ""
+
+
+class BriefOut(Camel):
+    """Our reading of a business, before anybody has agreed to it.
+
+    `awaiting_review` is the whole point of the shape. Nothing in here
+    affects what a user is sent until they tick a box and accept it, and the
+    interface has to be able to say so.
+    """
+
+    summary: str | None = None
+    commodities: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+    risks: list[BriefItemOut] = Field(default_factory=list)
+    opportunities: list[BriefItemOut] = Field(default_factory=list)
+    awaiting_review: bool = False
+    generated_at: dt.datetime | None = None
+
+
+class EmailSettingsOut(Camel):
+    digest_enabled: bool = True
+    immediate_alerts_enabled: bool = True
+    digest_hour: int = 8
+    #: Why we are not emailing them, when we are not. "unsubscribed" is their
+    #: own doing and turning email back on clears it; "bounced" is the
+    #: address being broken, and sending to it again damages our standing
+    #: with every mailbox provider, so that one is not clearable from here.
+    suppressed_reason: str | None = None
+
+
+class InterestsOut(Camel):
+    topics: list[ChoiceOut] = Field(default_factory=list)
+    chosen_topics: list[str] = Field(default_factory=list)
+    common_cities: list[str] = Field(default_factory=list)
+    chosen_cities: list[str] = Field(default_factory=list)
+
+
+class CostProfileOut(Camel):
+    """What the impact estimator works from.
+
+    Every figure here is nullable and several are routinely null. The
+    estimator says which ones it is missing rather than guessing, so an
+    unanswered question is a real state and not a zero.
+    """
+
+    pct_raw_materials: float = 0
+    pct_fuel_transport: float = 0
+    pct_energy: float = 0
+    pct_labour: float = 0
+    pct_other: float = 0
+    pct_imported_materials: float = 0
+    pct_usd_exposure: float = 0
+    monthly_revenue: float | None = None
+    borrowings: float | None = None
+    has_foreign_debt: bool = False
+    currency: str = DEFAULT_CURRENCY
+
+
+class BusinessSettingsOut(Camel):
+    full_name: str = ""
+    company_name: str | None = None
+    phone: str | None = None
+    industry: str | None = None
+    size: str | None = None
+    revenue_range: str | None = None
+    main_products: str | None = None
+    main_materials: str | None = None
+
+
+class SettingsOut(Camel):
+    """Everything the settings page shows, in one request.
+
+    One `GET` rather than seven, because the page renders as a whole and
+    seven round trips would paint it in pieces. The writes stay separate for
+    the opposite reason: they happen one form at a time.
+    """
+
+    email: EmailSettingsOut
+    interests: InterestsOut
+    business: BusinessSettingsOut
+    costs: CostProfileOut
+    industries: list[ChoiceOut] = Field(default_factory=list)
+    sizes: list[ChoiceOut] = Field(default_factory=list)
+    revenue_ranges: list[ChoiceOut] = Field(default_factory=list)
+    sessions: list[ActiveSessionOut] = Field(default_factory=list)
+    brief: BriefOut | None = None
+    #: Whether a reading can be asked for at all. Without a key the button
+    #: would fail rather than do nothing, so the page says why instead.
+    brief_available: bool = False
+
+
+class EmailSettingsIn(Camel):
+    digest_enabled: bool = True
+    immediate_alerts_enabled: bool = True
+    digest_hour: int = Field(default=8, ge=0, le=23)
+
+
+class InterestsIn(Camel):
+    topics: list[str] = Field(default_factory=list)
+    cities: list[str] = Field(default_factory=list)
+
+
+class BusinessSettingsIn(Camel):
+    full_name: str | None = Field(default=None, max_length=160)
+    company_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=40)
+    industry: str | None = Field(default=None, max_length=80)
+    size: str | None = None
+    revenue_range: str | None = None
+    main_products: str | None = Field(default=None, max_length=2000)
+    main_materials: str | None = Field(default=None, max_length=2000)
+
+
+class CostProfileIn(Camel):
+    """Percentages are clamped rather than rejected.
+
+    The columns have CHECK constraints behind them, so a hand-edited request
+    sending 500 should produce a sensible number rather than a 500 page. And
+    a mix adding up to 95 is accepted on purpose: the shortfall is reported
+    in the estimate's assumptions, and a form refusing to save until the
+    figures total exactly a hundred is a form people abandon.
+    """
+
+    pct_raw_materials: float | None = None
+    pct_fuel_transport: float | None = None
+    pct_energy: float | None = None
+    pct_labour: float | None = None
+    pct_other: float | None = None
+    pct_imported_materials: float | None = None
+    pct_usd_exposure: float | None = None
+    monthly_revenue: float | None = None
+    borrowings: float | None = None
+    has_foreign_debt: bool = False
+
+
+class PasswordChangeIn(Camel):
+    current_password: str = Field(max_length=1024)
+    new_password: str = Field(max_length=1024)
+
+
+class BriefAcceptIn(Camel):
+    """Exactly the boxes they ticked, never the whole list.
+
+    The brief's rule is that AI-generated information is reviewed before it
+    is acted on. This payload is where that rule is enforced: what is not in
+    it was not accepted.
+    """
+
+    keywords: list[str] = Field(default_factory=list)
+    commodities: list[str] = Field(default_factory=list)
+
+
 # -- onboarding --------------------------------------------------------------
 
 

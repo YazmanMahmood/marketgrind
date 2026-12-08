@@ -1,0 +1,492 @@
+"""The settings forms, as JSON.
+
+Seven routes rather than one `PUT /settings`, which is how the Jinja page had
+it and for the same reason: saving one form must not overwrite another. A
+single payload means a client that omits a field it never rendered silently
+clears it, and the field somebody loses that way is the one they could not
+see on the page.
+
+The reads are the opposite. `GET /settings` returns everything the page
+shows, because the page renders as a whole and seven requests would paint it
+in pieces.
+
+The coercions -- a percentage clamped to its CHECK constraint, an omitted
+figure keeping what was there rather than zeroing it, money that may be null
+because null is a real answer -- are the ones `app/users/routes.py` already
+made for the forms, kept identical here. They are judgements about what a
+person meant, and two copies that disagree would be a bug nobody notices
+until somebody loses a figure they had typed.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import countries
+from app.api.v1 import schemas
+from app.api.v1.deps import require_api_user, require_csrf
+from app.business import profiler
+from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
+from app.config import get_settings
+from app.db import get_db
+from app.logging import get_logger
+from app.models.enums import BusinessSize, RevenueRange, Topic
+from app.models.user import BusinessProfile, User, UserCity, UserTopic
+from app.web import sessions
+from app.web.deps import session_id_of
+from app.web.security import MIN_PASSWORD_LENGTH, hash_password, verify_password
+
+log = get_logger("api.settings")
+
+router = APIRouter(prefix="/settings", tags=["api"])
+
+#: Offered as a shortlist, with free text beside it. Somebody in Hub or
+#: Nooriabad should not have to pick Karachi, which is why this is a
+#: convenience rather than a set of permitted values.
+COMMON_CITIES = [
+    "Karachi",
+    "Lahore",
+    "Faisalabad",
+    "Rawalpindi",
+    "Islamabad",
+    "Gujranwala",
+    "Multan",
+    "Sialkot",
+    "Peshawar",
+    "Quetta",
+    "Hyderabad",
+    "Sukkur",
+]
+
+
+# -- reading -----------------------------------------------------------------
+
+
+@router.get("", response_model=schemas.SettingsOut)
+def read_settings(
+    request: Request,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Everything the settings page shows."""
+    profile = user.profile
+
+    chosen_topics = sorted(
+        row.topic.value
+        for row in db.scalars(select(UserTopic).where(UserTopic.user_id == user.id))
+    )
+    chosen_cities = [
+        row.city for row in db.scalars(select(UserCity).where(UserCity.user_id == user.id))
+    ]
+
+    here = session_id_of(request)
+    live = [
+        schemas.ActiveSessionOut(
+            id=row.id,
+            created_at=row.created_at,
+            last_seen_at=row.last_seen_at,
+            ip_address=row.ip_address,
+            user_agent=row.user_agent,
+            current=row.id == here,
+        )
+        for row in sessions.active_for(db, user.id)
+    ]
+
+    return schemas.SettingsOut(
+        email=schemas.EmailSettingsOut(
+            digest_enabled=user.digest_enabled,
+            immediate_alerts_enabled=user.immediate_alerts_enabled,
+            digest_hour=user.digest_hour,
+            suppressed_reason=user.email_suppressed_reason,
+        ),
+        interests=schemas.InterestsOut(
+            topics=[_choice(topic.value) for topic in Topic],
+            chosen_topics=chosen_topics,
+            common_cities=list(COMMON_CITIES),
+            chosen_cities=chosen_cities,
+        ),
+        business=schemas.BusinessSettingsOut(
+            full_name=user.full_name,
+            company_name=user.company_name,
+            phone=user.phone,
+            industry=profile.industry if profile else None,
+            size=profile.size.value if profile and profile.size else None,
+            revenue_range=(
+                profile.revenue_range.value if profile and profile.revenue_range else None
+            ),
+            main_products=profile.main_products if profile else None,
+            main_materials=profile.main_materials if profile else None,
+        ),
+        costs=_costs_out(profile),
+        industries=[
+            schemas.ChoiceOut(value=industry.slug, label=industry.label)
+            for industry in INDUSTRY_TABLE
+        ],
+        sizes=[_choice(size.value) for size in BusinessSize],
+        revenue_ranges=[_choice(band.value) for band in RevenueRange],
+        sessions=live,
+        brief=_brief_out(profiler.existing(db, user)),
+        brief_available=bool(get_settings().groq_api_key.get_secret_value()),
+    )
+
+
+# -- writing -----------------------------------------------------------------
+
+
+@router.post("/email", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def save_email_preferences(
+    body: schemas.EmailSettingsIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """When, and whether, we write to them."""
+    user.digest_enabled = body.digest_enabled
+    user.immediate_alerts_enabled = body.immediate_alerts_enabled
+    user.digest_hour = body.digest_hour
+
+    # Turning email back on clears a suppression the user set themselves. It
+    # must not clear one caused by a hard bounce: that address is broken, and
+    # sending to it again damages our reputation with every mailbox provider.
+    if (user.digest_enabled or user.immediate_alerts_enabled) and (
+        user.email_suppressed_reason == "unsubscribed"
+    ):
+        user.email_suppressed_at = None
+        user.email_suppressed_reason = None
+
+    db.commit()
+    return schemas.OkOut(message="Email settings saved.")
+
+
+@router.post(
+    "/interests", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
+)
+def save_interests(
+    body: schemas.InterestsIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """What they want watched, and where.
+
+    Replace rather than merge, both of them. Unticking a box has to mean
+    something, and a merge would make it mean nothing.
+    """
+    _replace_topics(db, user, body.topics)
+    _replace_cities(db, user, body.cities)
+    db.commit()
+    return schemas.OkOut(message="Saved.")
+
+
+@router.post(
+    "/business", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
+)
+def save_business(
+    body: schemas.BusinessSettingsIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Who they are and what they do."""
+    if body.full_name and body.full_name.strip():
+        user.full_name = body.full_name.strip()[:160]
+    # An empty box clears these two: somebody who deletes their company name
+    # meant to delete it. The name above is different -- the account needs
+    # one, so a blank there means "unchanged" rather than "remove it".
+    user.company_name = (body.company_name or "").strip()[:200] or None
+    user.phone = (body.phone or "").strip()[:40] or None
+
+    profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
+    if body.industry and body.industry.strip():
+        profile.industry = body.industry.strip()[:80]
+    profile.size = _enum(body.size, BusinessSize, profile.size or BusinessSize.SMALL)
+    profile.revenue_range = _enum(
+        body.revenue_range, RevenueRange, profile.revenue_range or RevenueRange.UNDISCLOSED
+    )
+    profile.main_products = (body.main_products or "").strip()[:2000] or None
+    profile.main_materials = (body.main_materials or "").strip()[:2000] or None
+
+    _attach(db, profile)
+    db.commit()
+    return schemas.OkOut(message="Saved.")
+
+
+@router.post("/costs", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def save_cost_profile(
+    body: schemas.CostProfileIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """The answers the impact estimator works from.
+
+    Its own form, separate from "your business", because it is the one place
+    in the product where filling a field in visibly buys the user something:
+    every box answered here turns a "we cannot estimate this" into a number.
+    Mixing it into the profile form would hide that.
+    """
+    profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
+
+    # An omitted percentage keeps what was there. Somebody who fills in half
+    # the form has not asked for the other half to be wiped.
+    profile.pct_raw_materials = _percent(body.pct_raw_materials, profile.pct_raw_materials)
+    profile.pct_fuel_transport = _percent(body.pct_fuel_transport, profile.pct_fuel_transport)
+    profile.pct_energy = _percent(body.pct_energy, profile.pct_energy)
+    profile.pct_labour = _percent(body.pct_labour, profile.pct_labour)
+    profile.pct_other = _percent(body.pct_other, profile.pct_other)
+    profile.pct_imported_materials = _percent(
+        body.pct_imported_materials, profile.pct_imported_materials
+    )
+    profile.pct_usd_exposure = _percent(body.pct_usd_exposure, profile.pct_usd_exposure)
+
+    # Money is different: None is meaningful and is not zero. "We have not
+    # asked you what you owe" and "you owe nothing" produce different
+    # estimates, and the estimator says which one it is looking at.
+    profile.monthly_revenue = _money(body.monthly_revenue)
+    profile.borrowings = _money(body.borrowings)
+    profile.has_foreign_debt = body.has_foreign_debt
+
+    _attach(db, profile)
+    db.commit()
+    return schemas.OkOut(message="Saved. Your cost estimates will use this from now on.")
+
+
+@router.post(
+    "/password", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
+)
+def change_password(
+    body: schemas.PasswordChangeIn,
+    request: Request,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Change it, and sign out everywhere else.
+
+    The two failures here are told apart, unlike the ones on sign-in, and
+    nothing is given away by doing so: whoever is asking already holds this
+    account's session, so they already know the account exists.
+    """
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=403, detail="That is not your current password.")
+    if len(body.new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=422, detail=f"At least {MIN_PASSWORD_LENGTH} characters, please."
+        )
+
+    user.password_hash = hash_password(body.new_password)
+    db.commit()
+
+    # Everywhere except here. If the password was changed because somebody
+    # else had it, that somebody must be signed out -- which is the whole
+    # reason sessions live in the database rather than in the cookie.
+    ended = sessions.destroy_all_for(db, user.id, except_id=session_id_of(request))
+    log.info("password changed", extra={"user_id": user.id, "sessions_ended": ended})
+
+    return schemas.OkOut(message="Password changed. Other devices have been signed out.")
+
+
+@router.post(
+    "/sessions/end-others",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def end_other_sessions(
+    request: Request,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Sign out everywhere but here."""
+    count = sessions.destroy_all_for(db, user.id, except_id=session_id_of(request))
+    return schemas.OkOut(message=f"{count} other session(s) ended.")
+
+
+# -- our reading of their business -------------------------------------------
+
+
+@router.post("/brief", response_model=schemas.BriefOut, dependencies=[Depends(require_csrf)])
+def generate_brief(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Ask for a reading. It arrives as a draft to review, never as fact."""
+    row = profiler.refresh(db, user)
+    if row is None:
+        raise HTTPException(
+            status_code=503, detail="We could not produce a reading just now."
+        )
+    return _brief_out(row)
+
+
+@router.post(
+    "/brief/accept", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
+)
+def accept_brief(
+    body: schemas.BriefAcceptIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Take the parts of the reading they agreed with.
+
+    The only path by which anything a model said about a business reaches
+    what that business is sent -- and it runs with exactly the boxes they
+    ticked, never with the whole list. That is the brief's review rule made
+    structural rather than promised.
+    """
+    row = profiler.existing(db, user)
+    if row is None:
+        raise HTTPException(status_code=404, detail="There is no reading to accept.")
+
+    profiler.accept(db, user, row, keywords=body.keywords, commodities=body.commodities)
+    return schemas.OkOut(message="Saved. We will use those from now on.")
+
+
+# -- helpers -----------------------------------------------------------------
+
+
+def _choice(value: str) -> schemas.ChoiceOut:
+    """An enum value, and something readable beside it."""
+    return schemas.ChoiceOut(value=value, label=value.replace("_", " ").capitalize())
+
+
+def _attach(db: Session, profile: BusinessProfile) -> None:
+    """Add a profile that did not exist yet, and mark onboarding finished.
+
+    Reaching either of these forms means the questions have been answered,
+    whatever route somebody took to get here.
+    """
+    if profile.id is None:
+        profile.onboarding_completed_at = dt.datetime.now(dt.UTC)
+        db.add(profile)
+
+
+def _enum(value, enum_cls, default):
+    try:
+        return enum_cls(str(value))
+    except (ValueError, TypeError):
+        return default
+
+
+def _percent(value: float | None, current) -> float:
+    """A percentage, clamped to 0-100.
+
+    Clamped rather than rejected because the column has a CHECK constraint on
+    it, and a hand-edited request sending 500 should produce a sensible
+    number rather than a 500 page. Omitted keeps what was there.
+    """
+    if value is None:
+        return float(current or 0)
+    try:
+        return max(0.0, min(100.0, float(value)))
+    except (TypeError, ValueError):
+        return float(current or 0)
+
+
+#: The column is NUMERIC(18, 2). Anything past it is a typo, not a business.
+MAX_MONEY = 10**16
+
+
+def _money(value: float | None) -> float | None:
+    """A figure, or None when it was left empty.
+
+    None is meaningful here and is not zero -- see the comment at the call
+    site. A negative figure is not a number anybody meant to type, so it is
+    dropped rather than stored.
+    """
+    if value is None:
+        return None
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return None
+    if amount < 0 or amount >= MAX_MONEY:
+        return None
+    return round(amount, 2)
+
+
+def _replace_topics(db: Session, user: User, chosen: list[str]) -> None:
+    """Replace, rather than merge. Unticking a box has to mean something."""
+    existing = {
+        row.topic.value: row
+        for row in db.scalars(select(UserTopic).where(UserTopic.user_id == user.id))
+    }
+
+    wanted = set()
+    for value in chosen:
+        try:
+            wanted.add(Topic(value))
+        except ValueError:
+            # A topic we do not have is dropped rather than refused. The list
+            # came from us, so a value missing from it means a stale page --
+            # not something worth failing somebody's save over.
+            continue
+
+    keep = {topic.value for topic in wanted}
+    for topic in wanted:
+        if topic.value not in existing:
+            db.add(UserTopic(user_id=user.id, topic=topic))
+    for value, row in existing.items():
+        if value not in keep:
+            db.delete(row)
+
+
+def _replace_cities(db: Session, user: User, chosen: list[str]) -> None:
+    """Same rule as topics. Free text is accepted alongside the shortlist."""
+    cleaned: list[str] = []
+    for value in chosen:
+        text = str(value).strip()[:120]
+        if text and text not in cleaned:
+            cleaned.append(text)
+
+    existing = {
+        row.city: row
+        for row in db.scalars(select(UserCity).where(UserCity.user_id == user.id))
+    }
+    for city in cleaned:
+        if city not in existing:
+            db.add(UserCity(user_id=user.id, city=city))
+    for city, row in existing.items():
+        if city not in cleaned:
+            db.delete(row)
+
+
+def _costs_out(profile) -> schemas.CostProfileOut:
+    if profile is None:
+        return schemas.CostProfileOut()
+    return schemas.CostProfileOut(
+        pct_raw_materials=profile.pct_raw_materials or 0,
+        pct_fuel_transport=profile.pct_fuel_transport or 0,
+        pct_energy=profile.pct_energy or 0,
+        pct_labour=profile.pct_labour or 0,
+        pct_other=profile.pct_other or 0,
+        pct_imported_materials=profile.pct_imported_materials or 0,
+        pct_usd_exposure=profile.pct_usd_exposure or 0,
+        monthly_revenue=(
+            float(profile.monthly_revenue) if profile.monthly_revenue is not None else None
+        ),
+        borrowings=float(profile.borrowings) if profile.borrowings is not None else None,
+        has_foreign_debt=bool(profile.has_foreign_debt),
+        currency=profile.currency or countries.DEFAULT_CURRENCY,
+    )
+
+
+def _brief_out(row) -> schemas.BriefOut | None:
+    """A stored reading, or None when nobody has asked for one."""
+    if row is None:
+        return None
+    return schemas.BriefOut(
+        summary=row.summary,
+        commodities=list(row.commodities or []),
+        keywords=list(row.keywords or []),
+        risks=[_brief_item(item) for item in (row.risks or [])],
+        opportunities=[_brief_item(item) for item in (row.opportunities or [])],
+        awaiting_review=row.awaiting_review,
+        generated_at=row.generated_at,
+    )
+
+
+def _brief_item(item) -> schemas.BriefItemOut:
+    if isinstance(item, dict):
+        return schemas.BriefItemOut(
+            title=str(item.get("title", "")), why=str(item.get("why", ""))
+        )
+    return schemas.BriefItemOut(title=str(item))

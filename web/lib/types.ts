@@ -65,6 +65,110 @@ export interface SessionStarted {
   next: string;
 }
 
+/* -- settings -------------------------------------------------------------- */
+
+/** A value and the words to show for it. The labels come from the server
+ *  because the enums do; a copy held here is one that goes stale. */
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/**
+ * One live sign-in.
+ *
+ * `current` is which of them is reading this page. Without it the list is a
+ * row of near-identical lines with no way to tell which one to keep.
+ */
+export interface ActiveSession {
+  id: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+  ipAddress: string | null;
+  userAgent: string | null;
+  current: boolean;
+}
+
+export interface BriefItem {
+  title: string;
+  why: string;
+}
+
+/**
+ * Our reading of a business, before anybody has agreed to it.
+ *
+ * `awaitingReview` is the point of the shape. Nothing here affects what the
+ * user is sent until they tick a box and accept it, and the page has to be
+ * able to say so rather than presenting a model's guesses as findings.
+ */
+export interface Brief {
+  summary: string | null;
+  commodities: string[];
+  keywords: string[];
+  risks: BriefItem[];
+  opportunities: BriefItem[];
+  awaitingReview: boolean;
+  generatedAt: string | null;
+}
+
+export interface EmailSettings {
+  digestEnabled: boolean;
+  immediateAlertsEnabled: boolean;
+  digestHour: number;
+  /** Why we are not writing to them, when we are not. "bounced" is the
+   *  address being broken and is not clearable from this page. */
+  suppressedReason: string | null;
+}
+
+export interface Interests {
+  topics: Choice[];
+  chosenTopics: string[];
+  commonCities: string[];
+  chosenCities: string[];
+}
+
+export interface BusinessSettings {
+  fullName: string;
+  companyName: string | null;
+  phone: string | null;
+  industry: string | null;
+  size: string | null;
+  revenueRange: string | null;
+  mainProducts: string | null;
+  mainMaterials: string | null;
+}
+
+/** Every figure the impact estimator works from. Nulls are real answers:
+ *  "we have not asked you" is not the same as "nothing". */
+export interface CostProfile {
+  pctRawMaterials: number;
+  pctFuelTransport: number;
+  pctEnergy: number;
+  pctLabour: number;
+  pctOther: number;
+  pctImportedMaterials: number;
+  pctUsdExposure: number;
+  monthlyRevenue: number | null;
+  borrowings: number | null;
+  hasForeignDebt: boolean;
+  currency: string;
+}
+
+export interface Settings {
+  email: EmailSettings;
+  interests: Interests;
+  business: BusinessSettings;
+  costs: CostProfile;
+  industries: Choice[];
+  sizes: Choice[];
+  revenueRanges: Choice[];
+  sessions: ActiveSession[];
+  brief: Brief | null;
+  /** Whether a reading can be asked for at all. Without a key the button
+   *  would fail rather than do nothing, so the page says why instead. */
+  briefAvailable: boolean;
+}
+
 export interface Source {
   name: string;
   domain: string | null;

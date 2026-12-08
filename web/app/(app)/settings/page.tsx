@@ -1,0 +1,880 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2 } from "lucide-react";
+import { useState } from "react";
+
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Skeleton,
+} from "@/components/ui/primitives";
+import { ApiError, api } from "@/lib/api";
+import { fullDate } from "@/lib/format";
+import type { Brief, Settings } from "@/lib/types";
+
+/**
+ * Settings.
+ *
+ * Seven forms sharing a screen, saved one at a time. That is how the Jinja
+ * page had it and the reason has not changed: saving one must not overwrite
+ * another, and a single payload would let a form clear a field it never
+ * showed. Each card owns its own draft state, its own save button and its
+ * own result line, so a failure in one says nothing about the other six.
+ *
+ * Nothing here auto-saves. Several of these figures feed the impact
+ * estimator and one of them changes a password; a page that wrote as you
+ * typed would make both of those happen by accident.
+ */
+export default function SettingsPage() {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["settings"],
+    queryFn: api.settings,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-48 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <Card>
+        <CardBody>
+          <p className="text-sm">Settings could not be loaded.</p>
+          <p className="mt-1 text-xs text-ink-subtle">{(error as Error)?.message}</p>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
+        <p className="mt-0.5 text-xs text-ink-subtle">
+          What we watch for you, what we know about your business, and who is
+          signed in.
+        </p>
+      </div>
+
+      <EmailCard settings={data} />
+      <InterestsCard settings={data} />
+      <BusinessCard settings={data} />
+      <CostsCard settings={data} />
+      <BriefCard settings={data} />
+      <PasswordCard />
+      <SessionsCard settings={data} />
+    </div>
+  );
+}
+
+/* -- one form's worth of machinery ----------------------------------------- */
+
+/**
+ * The save button and the line underneath it.
+ *
+ * Every card has exactly this, which is why it is a component: seven
+ * hand-written copies would drift, and the one that drifted would be the one
+ * that stopped reporting a failure.
+ */
+function SaveRow({
+  pending,
+  done,
+  error,
+  label = "Save",
+  onSave,
+}: {
+  pending: boolean;
+  done: boolean;
+  error: unknown;
+  label?: string;
+  onSave: () => void;
+}) {
+  const message =
+    error instanceof ApiError ? error.message : error ? "That did not save." : null;
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+      <Button variant="primary" onClick={onSave} disabled={pending}>
+        {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+        {label}
+      </Button>
+      {done && !error && (
+        <span className="inline-flex items-center gap-1 text-xs text-olive-ink">
+          <Check className="h-3.5 w-3.5" />
+          Saved
+        </span>
+      )}
+      {message && (
+        <span role="alert" className="text-xs text-terracotta-ink">
+          {message}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Every card saves the same way: send it, re-read, and take back what the
+ * server actually stored.
+ *
+ * The re-read matters. The server coerces what it is given — a percentage is
+ * clamped, an out-of-range figure is dropped — so a card that kept its own
+ * draft as the truth would go on showing a number the database does not hold.
+ *
+ * `adopt` is given the fresh settings and updates *this* card's draft, which
+ * is the part worth being careful about. Syncing drafts from props in an
+ * effect would have been shorter, and would have meant any card's save
+ * wiping unsaved edits in the other six — a refetch updates the whole query,
+ * and every card watching it would have reset. Whoever lost a half-typed
+ * cost profile that way would never have worked out why.
+ */
+function useSave<T>(
+  mutationFn: (payload: T) => Promise<unknown>,
+  adopt?: (settings: Settings) => void
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      const fresh = await queryClient.fetchQuery({
+        queryKey: ["settings"],
+        queryFn: api.settings,
+      });
+      adopt?.(fresh);
+    },
+  });
+}
+
+function Label({ children, hint }: { children: React.ReactNode; hint?: string }) {
+  return (
+    <div>
+      <span className="text-xs font-medium text-ink-muted">{children}</span>
+      {hint && <p className="mt-0.5 text-2xs text-ink-subtle">{hint}</p>}
+    </div>
+  );
+}
+
+function TextInput({
+  value,
+  onChange,
+  ...props
+}: {
+  value: string;
+  onChange: (value: string) => void;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  return (
+    <input
+      {...props}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="mt-1 w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+    />
+  );
+}
+
+function Select({
+  value,
+  onChange,
+  options,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  placeholder?: string;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="mt-1 w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+    >
+      {placeholder && <option value="">{placeholder}</option>}
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  return (
+    <label className="flex items-start gap-2.5">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5"
+      />
+      <span>
+        <span className="text-sm">{label}</span>
+        {hint && <span className="mt-0.5 block text-2xs text-ink-subtle">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** Toggle membership of a list. Every chip group here does this. */
+function toggled(list: string[], value: string): string[] {
+  return list.includes(value)
+    ? list.filter((item) => item !== value)
+    : [...list, value];
+}
+
+function Chips({
+  options,
+  chosen,
+  onToggle,
+}: {
+  options: { value: string; label: string }[];
+  chosen: string[];
+  onToggle: (value: string) => void;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={chosen.includes(option.value)}
+          onClick={() => onToggle(option.value)}
+          className={
+            "rounded-md border px-2.5 py-1 text-xs transition-colors " +
+            (chosen.includes(option.value)
+              ? "border-charcoal bg-charcoal text-ivory"
+              : "border-line bg-paper text-ink-muted hover:bg-ivory")
+          }
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* -- email ----------------------------------------------------------------- */
+
+function EmailCard({ settings }: { settings: Settings }) {
+  const [draft, setDraft] = useState(settings.email);
+  const save = useSave(api.saveEmailSettings, (fresh) => setDraft(fresh.email));
+
+  return (
+    <Card>
+      <CardHeader title="Email" hint="When we write to you, and whether we do." />
+      <CardBody>
+        <div className="space-y-3">
+          <Toggle
+            label="Daily digest"
+            hint="One message a morning with what moved."
+            checked={draft.digestEnabled}
+            onChange={(digestEnabled) => setDraft({ ...draft, digestEnabled })}
+          />
+          <Toggle
+            label="Urgent alerts"
+            hint="Sent as they happen, not held for the digest."
+            checked={draft.immediateAlertsEnabled}
+            onChange={(immediateAlertsEnabled) =>
+              setDraft({ ...draft, immediateAlertsEnabled })
+            }
+          />
+          <div className="max-w-[12rem]">
+            <Label>Digest hour</Label>
+            <Select
+              value={String(draft.digestHour)}
+              onChange={(value) => setDraft({ ...draft, digestHour: Number(value) })}
+              options={Array.from({ length: 24 }, (_, hour) => ({
+                value: String(hour),
+                label: `${String(hour).padStart(2, "0")}:00`,
+              }))}
+            />
+          </div>
+
+          {/* A bounce is the address being broken, not a preference. Turning
+              email back on does not clear it, so the page says so rather than
+              letting somebody tick a box that will not take effect. */}
+          {settings.email.suppressedReason === "bounced" && (
+            <p className="rounded-md border border-gold/25 bg-gold-soft px-3 py-2 text-xs text-gold-ink">
+              Mail to your address bounced, so we stopped sending. Fix the
+              address or get in touch — turning these back on will not restart
+              it on its own.
+            </p>
+          )}
+        </div>
+
+        <SaveRow
+          pending={save.isPending}
+          done={save.isSuccess}
+          error={save.error}
+          onSave={() =>
+            save.mutate({
+              digestEnabled: draft.digestEnabled,
+              immediateAlertsEnabled: draft.immediateAlertsEnabled,
+              digestHour: draft.digestHour,
+            })
+          }
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- interests ------------------------------------------------------------- */
+
+function InterestsCard({ settings }: { settings: Settings }) {
+  const { topics, chosenTopics, commonCities, chosenCities } = settings.interests;
+
+  const [picked, setPicked] = useState<string[]>(chosenTopics);
+  const [cities, setCities] = useState<string[]>(chosenCities);
+  const [other, setOther] = useState("");
+
+  const save = useSave(api.saveInterests, (fresh) => {
+    setPicked(fresh.interests.chosenTopics);
+    setCities(fresh.interests.chosenCities);
+  });
+
+  const addCity = () => {
+    const city = other.trim();
+    if (city && !cities.includes(city)) setCities([...cities, city]);
+    setOther("");
+  };
+
+  // Free text sits beside the shortlist rather than replacing it: somebody in
+  // Hub or Nooriabad should not have to pick Karachi.
+  const extras = cities.filter((city) => !commonCities.includes(city));
+
+  return (
+    <Card>
+      <CardHeader
+        title="What to watch"
+        hint="Unticking something means we stop sending it."
+      />
+      <CardBody>
+        <Label>Topics</Label>
+        <Chips
+          options={topics}
+          chosen={picked}
+          onToggle={(value) => setPicked(toggled(picked, value))}
+        />
+
+        <div className="mt-4">
+          <Label>Cities</Label>
+          <Chips
+            options={commonCities.map((city) => ({ value: city, label: city }))}
+            chosen={cities}
+            onToggle={(value) => setCities(toggled(cities, value))}
+          />
+
+          {extras.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {extras.map((city) => (
+                <button
+                  key={city}
+                  type="button"
+                  title="Remove"
+                  onClick={() => setCities(cities.filter((item) => item !== city))}
+                  className="rounded-md border border-charcoal bg-charcoal px-2.5 py-1 text-xs text-ivory"
+                >
+                  {city} ×
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-2 flex gap-2">
+            <TextInput
+              value={other}
+              onChange={setOther}
+              placeholder="Somewhere else"
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                addCity();
+              }}
+            />
+            <Button onClick={addCity}>Add</Button>
+          </div>
+        </div>
+
+        <SaveRow
+          pending={save.isPending}
+          done={save.isSuccess}
+          error={save.error}
+          onSave={() => save.mutate({ topics: picked, cities })}
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- the business ---------------------------------------------------------- */
+
+function BusinessCard({ settings }: { settings: Settings }) {
+  const [draft, setDraft] = useState(settings.business);
+  const save = useSave(api.saveBusinessSettings, (fresh) => setDraft(fresh.business));
+  const set = (key: keyof typeof draft) => (value: string) =>
+    setDraft({ ...draft, [key]: value });
+
+  return (
+    <Card>
+      <CardHeader title="Your business" hint="What we match the news against." />
+      <CardBody>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>Your name</Label>
+            <TextInput value={draft.fullName ?? ""} onChange={set("fullName")} />
+          </div>
+          <div>
+            <Label>Company</Label>
+            <TextInput value={draft.companyName ?? ""} onChange={set("companyName")} />
+          </div>
+          <div>
+            <Label>Phone</Label>
+            <TextInput value={draft.phone ?? ""} onChange={set("phone")} />
+          </div>
+          <div>
+            <Label>Industry</Label>
+            <Select
+              value={draft.industry ?? ""}
+              onChange={set("industry")}
+              options={settings.industries}
+              placeholder="Choose one"
+            />
+          </div>
+          <div>
+            <Label>Size</Label>
+            <Select
+              value={draft.size ?? ""}
+              onChange={set("size")}
+              options={settings.sizes}
+              placeholder="Choose one"
+            />
+          </div>
+          <div>
+            <Label>Revenue</Label>
+            <Select
+              value={draft.revenueRange ?? ""}
+              onChange={set("revenueRange")}
+              options={settings.revenueRanges}
+              placeholder="Rather not say"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label hint="What you sell.">Main products</Label>
+            <TextInput value={draft.mainProducts ?? ""} onChange={set("mainProducts")} />
+          </div>
+          <div>
+            <Label hint="What you buy to make them.">Main materials</Label>
+            <TextInput
+              value={draft.mainMaterials ?? ""}
+              onChange={set("mainMaterials")}
+            />
+          </div>
+        </div>
+
+        <SaveRow
+          pending={save.isPending}
+          done={save.isSuccess}
+          error={save.error}
+          onSave={() => save.mutate({ ...draft })}
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- the cost profile ------------------------------------------------------ */
+
+const COST_FIELDS = [
+  { key: "pctRawMaterials", label: "Raw materials" },
+  { key: "pctFuelTransport", label: "Fuel and transport" },
+  { key: "pctEnergy", label: "Energy" },
+  { key: "pctLabour", label: "Labour" },
+  { key: "pctOther", label: "Everything else" },
+  { key: "pctImportedMaterials", label: "Of materials, imported" },
+  { key: "pctUsdExposure", label: "Of costs, priced in USD" },
+] as const;
+
+function CostsCard({ settings }: { settings: Settings }) {
+  const [draft, setDraft] = useState(settings.costs);
+  const save = useSave(api.saveCostProfile, (fresh) => setDraft(fresh.costs));
+
+  // The first five are a mix and should total about a hundred. Shown, not
+  // enforced: the estimator names any shortfall in its assumptions, and a
+  // form that refuses to save until the figures are exact is a form people
+  // abandon halfway with nothing saved at all.
+  const mix =
+    draft.pctRawMaterials +
+    draft.pctFuelTransport +
+    draft.pctEnergy +
+    draft.pctLabour +
+    draft.pctOther;
+
+  return (
+    <Card>
+      <CardHeader
+        title="Your costs"
+        hint="Every box answered here turns a “we cannot estimate this” into a number."
+      />
+      <CardBody>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {COST_FIELDS.map((field) => (
+            <div key={field.key}>
+              <Label>{field.label} (%)</Label>
+              <TextInput
+                type="number"
+                min={0}
+                max={100}
+                value={String(draft[field.key] ?? 0)}
+                onChange={(value) =>
+                  setDraft({ ...draft, [field.key]: Number(value) || 0 })
+                }
+              />
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-2 text-2xs text-ink-subtle">
+          The first five add up to{" "}
+          <span className={mix > 100 ? "text-terracotta-ink" : "text-ink-muted"}>
+            {Math.round(mix)}%
+          </span>
+          . They do not have to total exactly a hundred — whatever is missing is
+          named in the estimate&rsquo;s assumptions rather than guessed at.
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label hint="Left empty means “we have not asked”, which is not zero.">
+              Monthly revenue ({draft.currency})
+            </Label>
+            <TextInput
+              type="number"
+              min={0}
+              value={draft.monthlyRevenue === null ? "" : String(draft.monthlyRevenue)}
+              onChange={(value) =>
+                setDraft({
+                  ...draft,
+                  monthlyRevenue: value === "" ? null : Number(value),
+                })
+              }
+            />
+          </div>
+          <div>
+            <Label hint="What you owe. Blank is different from nothing.">
+              Borrowings ({draft.currency})
+            </Label>
+            <TextInput
+              type="number"
+              min={0}
+              value={draft.borrowings === null ? "" : String(draft.borrowings)}
+              onChange={(value) =>
+                setDraft({ ...draft, borrowings: value === "" ? null : Number(value) })
+              }
+            />
+          </div>
+        </div>
+
+        <div className="mt-3">
+          <Toggle
+            label="Some of that borrowing is in foreign currency"
+            hint="Changes what a rupee move does to your repayments."
+            checked={draft.hasForeignDebt}
+            onChange={(hasForeignDebt) => setDraft({ ...draft, hasForeignDebt })}
+          />
+        </div>
+
+        <SaveRow
+          pending={save.isPending}
+          done={save.isSuccess}
+          error={save.error}
+          onSave={() => save.mutate({ ...draft })}
+        />
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- our reading of the business ------------------------------------------- */
+
+function BriefCard({ settings }: { settings: Settings }) {
+  const queryClient = useQueryClient();
+  const brief: Brief | null = settings.brief;
+
+  const [keywords, setKeywords] = useState<string[]>([]);
+  const [commodities, setCommodities] = useState<string[]>([]);
+
+  const generate = useMutation({
+    mutationFn: api.generateBrief,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  // Clear the ticks once they have been taken. Leaving them ticked would
+  // invite somebody to press Accept twice and wonder which one counted.
+  const accept = useSave(api.acceptBrief, () => {
+    setKeywords([]);
+    setCommodities([]);
+  });
+
+  const generateError =
+    generate.error instanceof ApiError
+      ? generate.error.message
+      : generate.error
+        ? "We could not produce a reading just now."
+        : null;
+
+  return (
+    <Card>
+      <CardHeader
+        title="Our reading of your business"
+        hint="Generated from what you told us. Nothing here is used until you accept it."
+      />
+      <CardBody>
+        {!settings.briefAvailable && !brief && (
+          <p className="text-xs text-ink-subtle">
+            This needs an analysis key, which is not set on this deployment.
+          </p>
+        )}
+
+        {settings.briefAvailable && !brief && (
+          <div>
+            <p className="text-xs text-ink-subtle">
+              We can read your answers back to you — what we think you depend on
+              and what is worth watching. You correct anything we get wrong, and
+              only what you accept changes your alerts.
+            </p>
+            <div className="mt-3">
+              <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
+                {generate.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Read my business back to me
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {brief && (
+          <div className="space-y-3">
+            {brief.awaitingReview && (
+              <div className="rounded-md border border-gold/25 bg-gold-soft px-3 py-2">
+                <p className="text-xs font-medium text-gold-ink">Awaiting your review</p>
+                <p className="mt-0.5 text-2xs text-gold-ink">
+                  This is our reading, not a fact about you. Tick what is right
+                  and ignore the rest — nothing changes until you do.
+                </p>
+              </div>
+            )}
+
+            {brief.summary && <p className="text-sm leading-relaxed">{brief.summary}</p>}
+
+            {brief.commodities.length > 0 && (
+              <div>
+                <Label hint="Accepted ones are added to what you buy, so a price move in them reaches you.">
+                  Things we think you buy
+                </Label>
+                <Chips
+                  options={brief.commodities.map((item) => ({
+                    value: item,
+                    label: item,
+                  }))}
+                  chosen={commodities}
+                  onToggle={(value) => setCommodities(toggled(commodities, value))}
+                />
+              </div>
+            )}
+
+            {brief.keywords.length > 0 && (
+              <div>
+                <Label>Terms we think are worth watching</Label>
+                <Chips
+                  options={brief.keywords.map((item) => ({ value: item, label: item }))}
+                  chosen={keywords}
+                  onToggle={(value) => setKeywords(toggled(keywords, value))}
+                />
+              </div>
+            )}
+
+            {brief.risks.length > 0 && (
+              <div>
+                <Label>Risks we read into it</Label>
+                <ul className="mt-1.5 space-y-1.5">
+                  {brief.risks.map((risk) => (
+                    <li key={risk.title} className="text-xs">
+                      <span className="font-medium">{risk.title}</span>
+                      {risk.why && <span className="text-ink-subtle"> — {risk.why}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              {/* Nothing ticked means nothing to accept. Disabled rather than
+                  hidden, so the button still says what the next step is. */}
+              <Button
+                variant="primary"
+                disabled={
+                  accept.isPending ||
+                  (keywords.length === 0 && commodities.length === 0)
+                }
+                onClick={() => accept.mutate({ keywords, commodities })}
+              >
+                {accept.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Accept what I ticked
+              </Button>
+              <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
+                Read it again
+              </Button>
+              {accept.isSuccess && !accept.error && (
+                <span className="text-xs text-olive-ink">Saved</span>
+              )}
+              {brief.generatedAt && (
+                <span className="text-2xs text-ink-subtle">
+                  Read {fullDate(brief.generatedAt)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {generateError && (
+          <p role="alert" className="mt-2 text-xs text-terracotta-ink">
+            {generateError}
+          </p>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- password -------------------------------------------------------------- */
+
+function PasswordCard() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+
+  const change = useMutation({
+    mutationFn: () => api.changePassword(current, next),
+    onSuccess: () => {
+      setCurrent("");
+      setNext("");
+    },
+  });
+
+  return (
+    <Card>
+      <CardHeader
+        title="Password"
+        hint="Changing it signs out every other device, which is the point of it."
+      />
+      <CardBody>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label>Current password</Label>
+            <TextInput
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={setCurrent}
+            />
+          </div>
+          <div>
+            <Label hint="At least 12 characters. Length is what matters.">
+              New password
+            </Label>
+            <TextInput
+              type="password"
+              autoComplete="new-password"
+              value={next}
+              onChange={setNext}
+            />
+          </div>
+        </div>
+
+        <SaveRow
+          label="Change password"
+          pending={change.isPending}
+          done={change.isSuccess}
+          error={change.error}
+          onSave={() => change.mutate()}
+        />
+        {change.isSuccess && (
+          <p className="mt-1 text-xs text-olive-ink">
+            Password changed. Other devices have been signed out.
+          </p>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- sessions -------------------------------------------------------------- */
+
+function SessionsCard({ settings }: { settings: Settings }) {
+  const end = useSave(() => api.endOtherSessions());
+  const others = settings.sessions.filter((session) => !session.current);
+
+  return (
+    <Card>
+      <CardHeader
+        title="Where you are signed in"
+        hint="Ending a session takes effect immediately."
+      />
+      <CardBody>
+        <ul className="space-y-2">
+          {settings.sessions.map((session) => (
+            <li
+              key={session.id}
+              className="flex items-start justify-between gap-3 border-b border-line pb-2 last:border-0 last:pb-0"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-xs">
+                  {session.userAgent ?? "Unknown device"}
+                </p>
+                <p className="mt-0.5 text-2xs text-ink-subtle">
+                  {session.ipAddress ?? "address not recorded"} · started{" "}
+                  {fullDate(session.createdAt)}
+                </p>
+              </div>
+              {session.current && <Chip>This one</Chip>}
+            </li>
+          ))}
+        </ul>
+
+        {others.length === 0 ? (
+          <p className="mt-3 text-2xs text-ink-subtle">Nothing else is signed in.</p>
+        ) : (
+          <SaveRow
+            label={`Sign out ${others.length} other session(s)`}
+            pending={end.isPending}
+            done={end.isSuccess}
+            error={end.error}
+            onSave={() => end.mutate(undefined)}
+          />
+        )}
+      </CardBody>
+    </Card>
+  );
+}

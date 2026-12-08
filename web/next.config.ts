@@ -45,18 +45,15 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${BACKEND}/api/:path*` },
-      // Sign-in, registration and sign-out are Next pages talking to
-      // /api/v1/auth now, so they are no longer rewritten here. The session
-      // cookie did not change: same name, same signature, same row. Only the
-      // shape of the request that starts one did.
+      // That is the whole list now. Sign-in, registration, sign-out,
+      // onboarding and settings were all rewritten to the Jinja application
+      // while they were being ported; each line came out as its Next page
+      // landed, and the last of them went with the settings forms.
       //
-      // /welcome is gone from this list for a different reason — onboarding
-      // is a Next page and has been since it was rebuilt. The rewrite was
-      // pointing at a Jinja form nothing linked to any more.
-      // The business profile is still the Jinja page while the new one
-      // is unbuilt. Linking to the working page beats stubbing a new one.
-      { source: "/settings", destination: `${BACKEND}/settings` },
-      { source: "/settings/:path*", destination: `${BACKEND}/settings/:path*` },
+      // Every page is served by Next and every request for data goes to
+      // /api/v1. The session cookie never changed through any of it — same
+      // name, same signature, same row — which is why the admin portal, the
+      // one part still rendered by Jinja, works beside this untouched.
     ];
   },
 };

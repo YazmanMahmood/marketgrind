@@ -23,6 +23,7 @@
 
 import type {
   Answer,
+  Brief,
   Competitor,
   Competitors,
   CompetitorSocial,
@@ -39,6 +40,7 @@ import type {
   Ok,
   Overview,
   SessionStarted,
+  Settings,
 } from "./types";
 
 export class ApiError extends Error {
@@ -256,6 +258,47 @@ export const api = {
   /** Save the progressive onboarding form. Validated again server-side. */
   saveOnboarding: (payload: Record<string, unknown>) =>
     post<Ok>("/api/v1/onboarding", payload),
+
+  /**
+   * Everything the settings page shows, in one request.
+   *
+   * One read and seven writes, deliberately asymmetric. The page renders as
+   * a whole, so reading it in pieces would paint it in pieces; the forms are
+   * saved one at a time, so a single write payload would let a client clear
+   * a field it never rendered.
+   */
+  settings: () => request<Settings>("/api/v1/settings"),
+
+  saveEmailSettings: (payload: {
+    digestEnabled: boolean;
+    immediateAlertsEnabled: boolean;
+    digestHour: number;
+  }) => post<Ok>("/api/v1/settings/email", payload),
+
+  /** Replace, rather than merge. Unticking a box has to mean something. */
+  saveInterests: (payload: { topics: string[]; cities: string[] }) =>
+    post<Ok>("/api/v1/settings/interests", payload),
+
+  saveBusinessSettings: (payload: Record<string, unknown>) =>
+    post<Ok>("/api/v1/settings/business", payload),
+
+  saveCostProfile: (payload: Record<string, unknown>) =>
+    post<Ok>("/api/v1/settings/costs", payload),
+
+  /** 403 means the current password was wrong, 422 that the new one is too
+   *  short. Both are shown as they come back. */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    post<Ok>("/api/v1/settings/password", { currentPassword, newPassword }),
+
+  endOtherSessions: () => post<Ok>("/api/v1/settings/sessions/end-others"),
+
+  /** Ask for a reading of this business. It arrives as a draft to review. */
+  generateBrief: () => post<Brief>("/api/v1/settings/brief"),
+
+  /** Take exactly the boxes they ticked. This is the only path by which
+   *  anything a model said reaches what the business is sent. */
+  acceptBrief: (payload: { keywords: string[]; commodities: string[] }) =>
+    post<Ok>("/api/v1/settings/brief/accept", payload),
 
   /** Everything they depend on, with or without a price behind it. */
   dependencies: (range?: string) =>

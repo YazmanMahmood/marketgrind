@@ -93,15 +93,45 @@ def _routes(method: str) -> list[str]:
 
     A list that has to be maintained to stay true is a list that will one day
     be false about the one route that mattered.
+
+    Included sub-routers are walked rather than skipped. `app/api/v1/settings`
+    is mounted into this router with `include_router`, and this version of
+    FastAPI keeps it as a wrapper instead of flattening it -- so the obvious
+    one-line comprehension silently returned nothing for all nine settings
+    routes. Silently, because a wrapper has no `.methods` to match on and
+    simply fell out of the filter. That is the same failure this function was
+    written to prevent, arriving by a different door.
     """
     from app.api.v1.router import router
 
-    paths = {
-        re.sub(r"\{[^}]+\}", "1", route.path)
-        for route in router.routes
-        if method in getattr(route, "methods", set())
-    }
+    paths: set[str] = set()
+
+    def walk(routes) -> None:
+        for route in routes:
+            included = getattr(route, "original_router", None)
+            if included is not None:
+                # The wrapper carries the prefix it was mounted under, and the
+                # inner routes carry their own. Together they are the path a
+                # client actually calls.
+                prefix = getattr(route.include_context, "prefix", "")
+                walk(
+                    [_Prefixed(prefix + inner.path, inner) for inner in included.routes]
+                )
+                continue
+            if method in getattr(route, "methods", set()):
+                paths.add(re.sub(r"\{[^}]+\}", "1", route.path))
+
+    walk(router.routes)
     return sorted(paths)
+
+
+class _Prefixed:
+    """An inner route seen at the path it is really served on."""
+
+    def __init__(self, path: str, route) -> None:
+        self.path = path
+        self.methods = getattr(route, "methods", set())
+        self.original_router = getattr(route, "original_router", None)
 
 
 def test_the_route_list_under_test_is_the_whole_api() -> None:
@@ -326,6 +356,162 @@ def test_health_is_still_open_and_still_json(client) -> None:
     response = client.get("/health")
     assert response.status_code in (200, 503)
     assert "status" in response.json()
+
+
+# -- the settings forms ------------------------------------------------------
+#
+# Authentication and CSRF for all nine of these are covered by the
+# parametrised tests above, which find them by walking the router. What is
+# left is the coercion: the judgements about what a person meant by what they
+# typed. Those moved from app/users/routes.py to the API, and a copy that
+# quietly disagreed with the original is how somebody loses a figure.
+
+
+def test_a_percentage_is_clamped_rather_than_refused() -> None:
+    """The column has a CHECK constraint behind it. A hand-edited request
+    sending 500 should produce a sensible number, not a 500 page."""
+    from app.api.v1.settings import _percent
+
+    assert _percent(500, 0) == 100.0
+    assert _percent(-5, 0) == 0.0
+    assert _percent(12.5, 0) == 12.5
+
+
+def test_an_omitted_percentage_keeps_what_was_already_there() -> None:
+    """Somebody who fills in half the form has not asked for the other half
+    to be wiped."""
+    from app.api.v1.settings import _percent
+
+    assert _percent(None, 42) == 42.0
+    assert _percent(None, None) == 0.0
+
+
+def test_money_keeps_none_distinct_from_zero() -> None:
+    """"We have not asked you what you owe" and "you owe nothing" produce
+    different estimates, and the estimator says which one it is looking at.
+    Collapsing the two would make it silently claim the second."""
+    from app.api.v1.settings import _money
+
+    assert _money(None) is None
+    assert _money(0) == 0.0
+    assert _money(1500000) == 1500000.0
+    # Not numbers anybody meant to type.
+    assert _money(-1) is None
+    assert _money(10**17) is None
+
+
+def test_an_unknown_topic_is_dropped_rather_than_failing_the_save() -> None:
+    """The list came from us, so a value missing from it means a stale page.
+    Failing the whole save over it would lose the choices that were valid."""
+    from app.api.v1.settings import _replace_topics
+    from app.models.enums import Topic
+
+    added = []
+
+    class Db:
+        def scalars(self, *_args, **_kwargs):
+            return iter(())
+
+        def add(self, row):
+            added.append(row)
+
+        def delete(self, _row):
+            pass
+
+    real = next(iter(Topic)).value
+    _replace_topics(Db(), _detached_user(), [real, "not_a_topic_we_have"])
+
+    assert [row.topic.value for row in added] == [real]
+
+
+def test_changing_a_password_refuses_the_wrong_current_one() -> None:
+    """Told apart from "too short", unlike the two failures on sign-in.
+    Nothing is given away by doing so: whoever is asking already holds this
+    account's session, so they already know the account exists."""
+    import pytest as _pytest
+    from fastapi import HTTPException
+
+    from app.api.v1.settings import change_password
+    from app.api.v1.schemas import PasswordChangeIn
+    from app.web.security import hash_password
+
+    user = _detached_user()
+    user.password_hash = hash_password("the real password")
+
+    with _pytest.raises(HTTPException) as refused:
+        change_password(
+            PasswordChangeIn(
+                current_password="not it", new_password="a long enough one"
+            ),
+            _NoCookies(),
+            user,
+            _CommittingDb(),
+        )
+
+    assert refused.value.status_code == 403
+
+    # And the stored hash was not replaced on the way out.
+    from app.web.security import verify_password
+
+    assert verify_password("the real password", user.password_hash)
+
+
+def test_a_new_password_that_is_too_short_is_refused() -> None:
+    """Same rule as registration, from the same constant, so the two cannot
+    drift into disagreeing about how long a password must be."""
+    import pytest as _pytest
+    from fastapi import HTTPException
+
+    from app.api.v1.settings import change_password
+    from app.api.v1.schemas import PasswordChangeIn
+    from app.web.security import MIN_PASSWORD_LENGTH, hash_password
+
+    user = _detached_user()
+    user.password_hash = hash_password("the real password")
+
+    with _pytest.raises(HTTPException) as refused:
+        change_password(
+            PasswordChangeIn(current_password="the real password", new_password="short"),
+            _NoCookies(),
+            user,
+            _CommittingDb(),
+        )
+
+    assert refused.value.status_code == 422
+    assert str(MIN_PASSWORD_LENGTH) in refused.value.detail
+
+
+def _detached_user():
+    """A User that was never put in a session, for testing pure logic."""
+    from app.models.user import User
+
+    user = User(email="someone@example.com", full_name="Someone")
+    user.id = 1
+    return user
+
+
+class _NoCookies:
+    """A request carrying no session cookie.
+
+    `session_id_of` reads one and gets None, which is the right answer here:
+    these tests are about the password rules, not about which session is
+    spared when the others are ended.
+    """
+
+    cookies: dict[str, str] = {}
+
+
+class _CommittingDb:
+    """Enough of a Session for a route that commits and ends sessions."""
+
+    def commit(self):
+        pass
+
+    def execute(self, *_args, **_kwargs):
+        class Result:
+            rowcount = 0
+
+        return Result()
 
 
 # -- the shapes the TypeScript client is generated against -------------------

@@ -38,6 +38,9 @@ from sqlalchemy.orm import Session
 
 from app import countries
 from app.api.v1 import schemas, serialise
+# Re-exported on purpose: every route below depends on these, and they
+# live in their own module so app/api/v1/settings.py can use them too.
+from app.api.v1.deps import require_api_user, require_csrf
 from app.db import get_db
 from app.logging import get_logger
 from app.models.user import User
@@ -48,44 +51,10 @@ from app.web.deps import (
     safe_next,
     start_session,
 )
-from app.web.security import (
-    MIN_PASSWORD_LENGTH,
-    SESSION_COOKIE,
-    csrf_ok,
-    hash_password,
-    read_session,
-    verify_password,
-)
+from app.web.security import MIN_PASSWORD_LENGTH, hash_password, verify_password
 
 router = APIRouter(prefix="/api/v1", tags=["api"])
 log = get_logger("api")
-
-
-# -- dependencies ------------------------------------------------------------
-
-
-def require_api_user(user: User | None = Depends(current_user)) -> User:
-    """The signed-in user, or 401.
-
-    A JSON 401 rather than the 303 the HTML pages use. `fetch` follows
-    redirects, so a redirect here would hand the client a login page with a
-    200 and no way to tell it apart from data.
-    """
-    if user is None:
-        raise HTTPException(status_code=401, detail="Not signed in.")
-    return user
-
-
-def require_csrf(request: Request) -> None:
-    """Every mutating route depends on this.
-
-    The token comes from `GET /api/v1/me` and goes back in a header. Expressed
-    as a dependency rather than a check inside each handler, because a check
-    inside each handler is one somebody will forget to write.
-    """
-    session = read_session(request.cookies.get(SESSION_COOKIE))
-    if not csrf_ok(session, request.headers.get("X-CSRF-Token")):
-        raise HTTPException(status_code=403, detail="Missing or stale CSRF token.")
 
 
 # -- identity ----------------------------------------------------------------
@@ -986,3 +955,15 @@ def _own_company(db: Session, user: User, company_id: int):
     if company is None or company.user_id != user.id:
         raise HTTPException(status_code=404, detail="No such company.")
     return company
+
+# -- the settings forms ------------------------------------------------------
+#
+# Included here rather than mounted separately in app/main.py, and the reason
+# is a test. tests/test_api.py derives the list of routes it checks for
+# authentication and CSRF from this router object, precisely so that the list
+# cannot go stale. A second router mounted elsewhere would be invisible to it,
+# and the first route to ship without an auth test would be one nobody had
+# decided to leave out.
+from app.api.v1 import settings as settings_routes  # noqa: E402  (needs `router`)
+
+router.include_router(settings_routes.router)
