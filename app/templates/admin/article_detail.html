@@ -23,7 +23,7 @@
       <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <span class="text-slate-500">{{ article.source.name if article.source else '—' }}</span>
         <span class="text-slate-400">·</span>
-        <span class="text-slate-500">{{ article.published_at | karachi if article.published_at else 'no date given' }}</span>
+        <span class="text-slate-500">{{ article.published_at | local if article.published_at else 'no date given' }}</span>
         <span class="text-slate-400">·</span>
         <span class="text-slate-500">{{ article.original_language.value }}</span>
         {% if article.overridden_by_admin %}{{ pill('corrected by an admin', 'info') }}{% endif %}
@@ -110,7 +110,7 @@
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             {% for call in llm_calls %}
               <tr>
-                <td class="py-2">{{ call.started_at | karachi }}</td>
+                <td class="py-2">{{ call.started_at | local }}</td>
                 <td class="py-2">{{ pill(call.purpose.value, 'info') }}</td>
                 <td class="py-2">
                   {% if call.ok %}{{ pill('ok', 'good') }}

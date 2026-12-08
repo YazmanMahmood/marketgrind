@@ -507,6 +507,47 @@ def test_the_login_page_is_reachable_without_a_session(client) -> None:
     assert client.get("/admin/login").status_code == 200
 
 
+def test_a_timestamp_follows_the_configured_timezone_not_a_hard_coded_one(
+    monkeypatch,
+) -> None:
+    """The filter was called `karachi`, and the name was the bug.
+
+    It always read TIMEZONE and always honoured it, so a deployment set to
+    Asia/Dubai had templates full of `| karachi` rendering Gulf time --
+    right by accident, and reading as though it were right on purpose. The
+    same failure as the hard-coded "Rs" literals the currency work removed.
+
+    This asserts the behaviour rather than the rename, so that putting a
+    literal zone back inside the function would fail even if the name stayed
+    honest.
+    """
+    import datetime as dt
+
+    from app.config import get_settings
+    from app.web.templates import local
+
+    noon_utc = dt.datetime(2026, 6, 1, 12, 0, tzinfo=dt.UTC)
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("TIMEZONE", "Asia/Karachi")
+    assert local(noon_utc, "%H:%M") == "17:00"
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("TIMEZONE", "Asia/Dubai")
+    assert local(noon_utc, "%H:%M") == "16:00"
+
+    get_settings.cache_clear()
+
+
+def test_no_template_filter_is_named_after_one_market() -> None:
+    """The guard on the rename. A filter called after a city is a filter
+    somebody will eventually believe converts to that city."""
+    from app.web.templates import templates
+
+    for name in templates.env.filters:
+        assert "karachi" not in name.lower(), name
+
+
 def test_the_root_is_not_the_admin_portal(client) -> None:
     """It redirected to /admin while the portal was the only thing built, and
     that was worth undoing: the admin portal is not something a stranger

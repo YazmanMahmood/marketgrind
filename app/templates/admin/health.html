@@ -63,7 +63,7 @@
           {% for job in jobs %}
             <tr>
               <td class="py-2 font-medium">{{ job.job_id }}</td>
-              <td class="py-2 text-slate-500" title="{{ job.last_started_at | karachi }}">
+              <td class="py-2 text-slate-500" title="{{ job.last_started_at | local }}">
                 {{ job.last_started_at | ago }}</td>
               <td class="py-2 text-right tabular-nums">{{ job.items_processed | num }}</td>
               <td class="py-2 text-right tabular-nums">

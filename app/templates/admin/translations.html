@@ -44,7 +44,7 @@
           {% if row.status.value == 'done' %}{{ pill('translated', 'good') }}
           {% else %}{{ pill(row.status.value, 'bad') }}{% endif %}
           <span class="text-slate-500">{{ row.from_language.value }} → {{ row.to_language.value }}</span>
-          <span class="text-slate-400">{{ row.started_at | karachi }}</span>
+          <span class="text-slate-400">{{ row.started_at | local }}</span>
           {% if row.latency_ms %}<span class="text-slate-400">{{ row.latency_ms | duration }}</span>{% endif %}
           {% if row.article_id %}
             <a href="/admin/articles/{{ row.article_id }}"

@@ -2,9 +2,14 @@
 
 The filters exist so that no template ever formats a date or a number by
 hand. Times in particular: everything in the database is stored in UTC, and
-everything shown to a person is in Asia/Karachi, because the reader is in
-Pakistan and a timestamp they have to convert in their head is a timestamp
-they will misread.
+everything shown to a person is in the market's own time, because a
+timestamp a reader has to convert in their head is a timestamp they will
+misread.
+
+Which timezone that is comes from TIMEZONE, defaulting to Asia/Karachi. The
+filter is called `local` rather than `karachi` for the same reason money is
+written by `money` rather than `rupees`: a name that hard-codes one market
+is how the assumption gets back in, and this one had already got in once.
 """
 
 from __future__ import annotations
@@ -62,15 +67,22 @@ def _aware(value: dt.datetime) -> dt.datetime:
     return value
 
 
-def karachi(value: dt.datetime | None, fmt: str = "%d %b %Y, %H:%M") -> str:
-    """A UTC timestamp as Pakistan Standard Time."""
+def local(value: dt.datetime | None, fmt: str = "%d %b %Y, %H:%M") -> str:
+    """A UTC timestamp in the market's own time.
+
+    `local`, not `karachi`. The function always read TIMEZONE and always
+    honoured it -- the name was the bug. A deployment set to Asia/Dubai had
+    templates full of `| karachi` rendering Gulf Standard Time, and somebody
+    checking why a timestamp looked wrong would have gone looking for a
+    Karachi conversion that does not exist.
+    """
     if value is None:
         return "—"
     return _aware(value).astimezone(get_settings().tz).strftime(fmt)
 
 
 def clock(value: dt.datetime | None) -> str:
-    return karachi(value, "%H:%M")
+    return local(value, "%H:%M")
 
 
 def ago(value: dt.datetime | None) -> str:
@@ -95,7 +107,7 @@ def ago(value: dt.datetime | None) -> str:
     days = hours // 24
     if days < 30:
         return f"{days}d ago"
-    return karachi(value, "%d %b %Y")
+    return local(value, "%d %b %Y")
 
 
 def duration(milliseconds: int | float | None) -> str:
@@ -229,7 +241,7 @@ def shorten(value: str | None, length: int = 90) -> str:
 
 templates.env.filters.update(
     {
-        "karachi": karachi,
+        "local": local,
         "clock": clock,
         "ago": ago,
         "duration": duration,

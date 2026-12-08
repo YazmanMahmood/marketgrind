@@ -11,8 +11,8 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, titleCase } from "@/lib/format";
-import type { SocialFinding, SocialProfile } from "@/lib/types";
+import { fullDate, percent, titleCase } from "@/lib/format";
+import type { SocialEngagement, SocialFinding, SocialProfile } from "@/lib/types";
 
 /**
  * What a competitor has been announcing, and the honest reason most of their
@@ -96,6 +96,8 @@ export function SocialPanel({
             </div>
           </div>
         )}
+
+        {data.engagement && <EngagementRow engagement={data.engagement} />}
 
         {data.posts.length > 0 && (
           <div className="border-t border-line pt-3">
@@ -219,6 +221,97 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
           </a>
           {profile.verifiedAt && <> · checked {fullDate(profile.verifiedAt)}</>}
         </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * How their audience is responding.
+ *
+ * Arithmetic over the metrics stored against the posts above — no model
+ * anywhere near it, which is why it can be on a page load at all.
+ *
+ * The whole component is about not overstating. A figure is a median and is
+ * labelled "typical" rather than "average", because one video that travelled
+ * is not a channel's reach. A direction is only shown when there were enough
+ * posts to support one, and `limitation` is rendered at the same weight as
+ * the figures rather than tucked away — a reader who cannot see that a
+ * number rests on three posts out of twenty will read it as all twenty.
+ */
+function EngagementRow({ engagement }: { engagement: SocialEngagement }) {
+  const { views, likes, comments, direction, change } = engagement;
+  const figures = [
+    { label: "Views", figure: views },
+    { label: "Likes", figure: likes },
+    { label: "Comments", figure: comments },
+  ].filter((entry) => entry.figure !== null);
+
+  return (
+    <div className="border-t border-line pt-3">
+      <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+        How their audience responds
+      </p>
+
+      {figures.length > 0 && (
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {figures.map(({ label, figure }) => (
+            <div key={label}>
+              <p className="text-2xs text-ink-subtle">Typical {label.toLowerCase()}</p>
+              <p className="tabular text-sm font-medium">
+                {figure!.typical.toLocaleString()}
+              </p>
+              {/* The denominator travels with the figure. Separating them is
+                  how "typical views" quietly becomes a claim about every
+                  post rather than about the three that carried a count. */}
+              <p className="text-2xs text-ink-subtle">
+                from {figure!.counted} post{figure!.counted === 1 ? "" : "s"}
+              </p>
+            </div>
+          ))}
+
+          {engagement.cadenceDays !== null && (
+            <div>
+              <p className="text-2xs text-ink-subtle">Posts about every</p>
+              <p className="tabular text-sm font-medium">
+                {engagement.cadenceDays} days
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {direction && (
+        <p className="mt-2 text-xs">
+          <Chip tone={direction === "falling" ? "caution" : "neutral"}>
+            {direction}
+          </Chip>{" "}
+          <span className="text-ink-muted">
+            {direction === "steady"
+              ? "against their own earlier posts"
+              : `${percent(Math.abs(change ?? 0))} against their own earlier posts`}
+          </span>
+        </p>
+      )}
+
+      {engagement.bestPostUrl && (
+        <p className="mt-2 text-2xs text-ink-subtle">
+          Their furthest-travelling post reached{" "}
+          {engagement.bestPostViews?.toLocaleString()} views —{" "}
+          <a
+            href={engagement.bestPostUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-ink"
+          >
+            see it
+          </a>
+          .
+        </p>
+      )}
+
+      {engagement.limitation && (
+        <p className="mt-2 text-2xs text-ink-subtle">{engagement.limitation}</p>
       )}
     </div>
   );

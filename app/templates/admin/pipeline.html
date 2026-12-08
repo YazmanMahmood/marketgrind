@@ -120,7 +120,7 @@
         <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
           {% for run in runs %}
             <tr>
-              <td class="py-2 whitespace-nowrap" title="{{ run.occurred_at | karachi }}">
+              <td class="py-2 whitespace-nowrap" title="{{ run.occurred_at | local }}">
                 {{ run.occurred_at | ago }}</td>
               <td class="py-2 text-right tabular-nums">{{ run.stages.get('collected', 0) | num }}</td>
               <td class="py-2 text-right tabular-nums">{{ run.stages.get('prefiltered_out', 0) | num }}</td>

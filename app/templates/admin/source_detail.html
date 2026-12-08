@@ -20,7 +20,7 @@
   {{ stat('Collecting', 'yes' if source.collecting else 'no',
           'overridden by an admin' if source.enabled_by_admin else 'as set in sources.yaml',
           'good' if source.collecting else 'plain') }}
-  {{ stat('Last fetch', source.last_attempt_at | ago, source.last_attempt_at | karachi) }}
+  {{ stat('Last fetch', source.last_attempt_at | ago, source.last_attempt_at | local) }}
   {{ stat('Last new item', source.last_new_item_at | ago,
           tone='warn' if not source.last_new_item_at else 'plain') }}
 </div>
@@ -85,7 +85,7 @@
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               {% for fetch in fetches %}
                 <tr>
-                  <td class="py-2 whitespace-nowrap" title="{{ fetch.started_at | karachi }}">
+                  <td class="py-2 whitespace-nowrap" title="{{ fetch.started_at | local }}">
                     {{ fetch.started_at | ago }}</td>
                   <td class="py-2">
                     {% if fetch.ok %}{{ pill('ok', 'good') }}

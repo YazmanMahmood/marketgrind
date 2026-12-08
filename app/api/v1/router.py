@@ -609,6 +609,7 @@ def competitor_social(
     from app.social import analyse as social_analyse
     from app.social import collect as social_collect
     from app.social import discovery as social_discovery
+    from app.social import engagement as social_engagement
 
     company = _own_company(db, user, company_id)
     profiles = social_discovery.for_company(db, company)
@@ -631,6 +632,9 @@ def competitor_social(
         ],
         posts=[serialise.social_post(row) for row in posts],
         findings=[serialise.social_finding(row) for row in findings],
+        # Arithmetic over the posts just fetched, so this costs no query and
+        # no model call -- which is why it can run on a page load at all.
+        engagement=serialise.engagement(social_engagement.summarise(posts)),
     )
 
     # Three states look identical from an empty findings list, and only one

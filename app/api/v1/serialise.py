@@ -236,6 +236,38 @@ def social_profile(row, post_count: int = 0) -> schemas.SocialProfileOut:
     )
 
 
+def engagement(summary) -> schemas.SocialEngagementOut | None:
+    """The engagement arithmetic, as the wire shape.
+
+    A straight copy: everything interesting about these numbers was decided
+    in `app/social/engagement.py`, and a serialiser that rounded or defaulted
+    anything here would be making a second judgement in the one place nobody
+    would think to look for one.
+    """
+    if summary is None:
+        return None
+
+    def figure(value):
+        if value is None:
+            return None
+        return schemas.EngagementFigureOut(typical=value.typical, counted=value.counted)
+
+    return schemas.SocialEngagementOut(
+        posts_counted=summary.posts_counted,
+        window_days=summary.window_days,
+        cadence_days=summary.cadence_days,
+        views=figure(summary.views),
+        likes=figure(summary.likes),
+        comments=figure(summary.comments),
+        direction=summary.direction,
+        change=summary.change,
+        best_post_id=summary.best_post_id,
+        best_post_url=summary.best_post_url,
+        best_post_views=summary.best_post_views,
+        limitation=summary.limitation,
+    )
+
+
 def social_post(row) -> schemas.SocialPostOut:
     return schemas.SocialPostOut(
         id=row.id,

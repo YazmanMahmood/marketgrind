@@ -70,7 +70,7 @@
     {% call card('Calls per hour', 'Bucketed by the database from real rows.') %}
       {% set peak = by_hour | map(attribute=1) | max %}
       {% for when, count in by_hour %}
-        {{ bar(when | karachi('%d %b %H:00'), count, peak, 'sky') }}
+        {{ bar(when | local('%d %b %H:00'), count, peak, 'sky') }}
       {% endfor %}
     {% endcall %}
   {% endif %}
@@ -86,7 +86,7 @@
       {% for call in failures %}
         <details class="rounded border border-slate-200 dark:border-slate-800">
           <summary class="cursor-pointer px-3 py-2 text-sm flex items-center gap-2 flex-wrap">
-            <span class="text-slate-500 whitespace-nowrap">{{ call.started_at | karachi }}</span>
+            <span class="text-slate-500 whitespace-nowrap">{{ call.started_at | local }}</span>
             {{ pill(call.purpose.value, 'info') }}
             {% if call.rate_limited %}{{ pill('429 rate limited', 'warn') }}{% endif %}
             {% if call.invalid_json %}{{ pill('bad JSON', 'warn') }}{% endif %}

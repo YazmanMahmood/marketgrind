@@ -316,11 +316,63 @@ export interface SocialFinding {
   platformLabel: string;
 }
 
+/**
+ * One engagement metric, with its own denominator attached.
+ *
+ * `counted` is how many posts carried this metric at all. A typical view
+ * count drawn from two posts out of twenty is a different claim from one
+ * drawn from all twenty, and a figure that does not say which invites the
+ * reader to assume the second.
+ */
+export interface EngagementFigure {
+  /** A median, not a mean. One video that travelled is not a typical reach. */
+  typical: number;
+  counted: number;
+}
+
+/**
+ * What a competitor's audience did with what they posted.
+ *
+ * Arithmetic over stored metrics — no model is involved, and none should be:
+ * the figures are already in the database and asking one to characterise a
+ * trend it could not check would be inventing a finding.
+ *
+ * Every field is optional because every one can be genuinely unknown, and
+ * null here never means zero. `limitation` says which kind of unknown it is.
+ */
+export interface SocialEngagement {
+  postsCounted: number;
+  windowDays: number | null;
+  /** The typical gap between uploads. Once a week is a different competitor
+   *  from once a quarter, and that is what "how active are they" means. */
+  cadenceDays: number | null;
+
+  views: EngagementFigure | null;
+  likes: EngagementFigure | null;
+  comments: EngagementFigure | null;
+
+  /** "rising", "falling" or "steady". Null when there is not enough to say —
+   *  a state to render, never a reason to default to "steady". */
+  direction: string | null;
+  /** The size of that move, as a fraction. Shown with the direction and
+   *  never instead of it. */
+  change: number | null;
+
+  bestPostId: number | null;
+  bestPostUrl: string | null;
+  bestPostViews: number | null;
+
+  limitation: string;
+}
+
 export interface CompetitorSocial {
   companyId: number;
   profiles: SocialProfile[];
   posts: SocialPost[];
   findings: SocialFinding[];
+  /** Null when nothing has been collected: the panel already has a sentence
+   *  for that, and a shape full of nulls would only repeat it. */
+  engagement: SocialEngagement | null;
   limitation: string;
   /**
    * Why there are no findings. Not collected, collected but not analysed, and

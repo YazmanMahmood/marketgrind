@@ -545,6 +545,19 @@ every newspaper, because a company is first-party on what it did and not
 neutral about its market. For a Pakistani firm an expansion reaches its own
 press page long before it reaches anyone's feed.
 
+**Engagement** is arithmetic, with no model anywhere near it. Views, likes
+and comments are already stored against each post, so what their audience
+does with what they publish is a median away — and asking a model to
+characterise a trend it could not check would be inventing a finding.
+
+It is medians rather than averages throughout: one video that happened to
+travel is not what a channel typically gets, and a mean lets it claim
+otherwise. A missing metric is left out rather than counted as zero, and
+every figure says how many posts it is drawn from. Fewer than four posts
+produces no trend at all, and a move inside fifteen per cent reads as steady
+— telling somebody their rival is gaining ground on the strength of nine per
+cent is how a dashboard teaches its reader to ignore it.
+
 **Analysis** is the one social step that goes to Gemini. It reads a
 competitor's recent posts together -- a campaign is three uploads in a
 fortnight, and a model shown each alone cannot see one -- but every finding

@@ -609,6 +609,56 @@ class SocialFindingOut(Camel):
     platform_label: str
 
 
+class EngagementFigureOut(Camel):
+    """One metric, with its own denominator attached.
+
+    `counted` is how many posts carried this metric at all. A typical view
+    count drawn from two posts out of twenty is a different claim from one
+    drawn from all twenty, and a figure that does not say which invites the
+    reader to assume the second.
+    """
+
+    typical: float
+    counted: int
+
+
+class SocialEngagementOut(Camel):
+    """What a competitor's audience did with what they posted.
+
+    Arithmetic over stored metrics, with no model involved. Every field is
+    optional because every one of them can be genuinely unknown: a platform
+    that returns no view counts, a channel with two uploads, a window too
+    short to have a rhythm. `limitation` says which, because a blank figure
+    and a figure of zero look the same and mean opposite things.
+
+    `typical` is a median rather than a mean, deliberately. One video that
+    travelled is not what a channel usually gets.
+    """
+
+    posts_counted: int
+    window_days: int | None = None
+    #: The typical gap between uploads. Once a week is a different competitor
+    #: from once a quarter, and that is what "how active are they" means.
+    cadence_days: float | None = None
+
+    views: EngagementFigureOut | None = None
+    likes: EngagementFigureOut | None = None
+    comments: EngagementFigureOut | None = None
+
+    #: "rising", "falling" or "steady". Null when there is not enough to say,
+    #: which is a state the interface must render rather than default.
+    direction: str | None = None
+    #: The size of that move, as a fraction. Carried with the direction and
+    #: never instead of it.
+    change: float | None = None
+
+    best_post_id: int | None = None
+    best_post_url: str | None = None
+    best_post_views: int | None = None
+
+    limitation: str = ""
+
+
 class CompetitorSocialOut(Camel):
     """A competitor's accounts and what has been collected from them."""
 
@@ -616,6 +666,10 @@ class CompetitorSocialOut(Camel):
     profiles: list[SocialProfileOut] = Field(default_factory=list)
     posts: list[SocialPostOut] = Field(default_factory=list)
     findings: list[SocialFindingOut] = Field(default_factory=list)
+    #: Arithmetic over the metrics stored against the posts above. Null when
+    #: nothing has been collected, because the panel already has a sentence
+    #: for that and a shape full of nulls would only repeat it.
+    engagement: SocialEngagementOut | None = None
     #: Said plainly when there is nothing at all: no website on file, or a
     #: site that links no accounts. Not an error -- a perfectly ordinary
     #: state that the interface should explain rather than render as blank.

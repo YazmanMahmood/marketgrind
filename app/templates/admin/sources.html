@@ -64,7 +64,7 @@
               {{ pill(source.status.value, tone_for.get(source.status.value, 'plain')) }}
             </td>
             <td class="px-3 py-2 text-slate-500 whitespace-nowrap"
-                title="{{ source.last_attempt_at | karachi }}">{{ source.last_attempt_at | ago }}</td>
+                title="{{ source.last_attempt_at | local }}">{{ source.last_attempt_at | ago }}</td>
             <td class="px-3 py-2 text-slate-500 whitespace-nowrap">{{ source.last_new_item_at | ago }}</td>
             <td class="px-3 py-2 text-right tabular-nums
                        {% if source.consecutive_failures %}text-rose-600 font-medium{% endif %}">
