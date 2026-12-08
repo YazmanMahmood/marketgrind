@@ -25,12 +25,11 @@ from fastapi.staticfiles import StaticFiles
 
 from app.admin.routes import router as admin_router
 from app.api.v1 import router as api_v1_router
-from app.users.routes import router as users_router
 from app.web.public import router as public_router
 from app.config import get_settings
 from app.db import check_connection
 from app.logging import configure_logging, get_logger
-from app.web.deps import NeedsOnboarding, NotLoggedIn
+from app.web.deps import NotLoggedIn
 from app.web.templates import STATIC_DIR
 
 settings = get_settings()
@@ -83,20 +82,19 @@ async def not_logged_in(request: Request, exc: NotLoggedIn):
     return RedirectResponse(target, status_code=303)
 
 
-@app.exception_handler(NeedsOnboarding)
-async def needs_onboarding(request: Request, exc: NeedsOnboarding):
-    """Signed in, but we do not yet know what their business is.
-
-    The dashboard would be empty and they would have no way to fix it from
-    there, so they go back to the question we have not asked yet.
-    """
-    return RedirectResponse("/welcome", status_code=303)
-
-
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
-# The JSON API first: its paths are the most specific, and the users router
-# below owns "/" and would otherwise shadow anything added later.
+# What this application serves, now that the customer frontend is Next:
+#
+#   api_v1_router  the JSON every page is built from
+#   admin_router   the admin portal, still rendered server-side
+#   public_router  unsubscribe and email preferences -- pages reached from
+#                  inside an email, with no session and a signed token for
+#                  authentication, which is why they cannot move behind a
+#                  sign-in with everything else
+#
+# The customer pages that used to be here are gone; Next serves them. Nothing
+# owns "/" any more, so ordering no longer matters the way it did.
 #
 # No CORS middleware, deliberately. Next rewrites /api/* to this application
 # so the browser sees one origin -- which keeps SameSite=Lax working, keeps
@@ -105,8 +103,6 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(api_v1_router)
 app.include_router(admin_router)
 app.include_router(public_router)
-# Last, because it owns "/" and its routes are the most general.
-app.include_router(users_router)
 
 if settings.environment != "production":
     # The style guide is a development tool: it shows every component in the

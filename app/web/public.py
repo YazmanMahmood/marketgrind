@@ -148,11 +148,13 @@ def email_preferences(
     request: Request,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """The "change what you get" link.
+    """The "change what you get" link that goes out in every email.
 
-    Phase 7 builds the real settings page behind a login. Until then this
-    verifies the token and says so, rather than 404ing on a link that is
-    already going out in every email.
+    The settings page it points people at now exists, so this says so rather
+    than apologising for a page that was unbuilt. It stays here, server-side
+    and outside the sign-in, because the link has to work for somebody who is
+    not logged in on a device they have never used -- the signed token is the
+    whole of the authentication, exactly as it is for unsubscribe.
     """
     user = _user_from(
         request.query_params.get("t"),
@@ -174,8 +176,9 @@ def email_preferences(
         request,
         state="preferences",
         heading="Email settings",
-        message="The settings page is being built. In the meantime, the link at the bottom "
-        "of any alert will stop the emails entirely.",
+        message="Sign in to choose what you are sent and when. If you would rather "
+        "stop the emails altogether, the link at the bottom of any alert does that "
+        "without signing in.",
         email=user.email,
         token=request.query_params.get("t", ""),
     )

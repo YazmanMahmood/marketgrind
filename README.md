@@ -232,7 +232,7 @@ a hope.
 | `app/cli.py` | The command line: `verify-sources`, `sync-sources`, `collect`, `extract`, `analyse`, `match`, `estimate`, `send`, `review`, `create-admin`, `seed-demo`, `newsrooms`, `social`, `social-analyse`, `evaluate`, `test-groq`, `test-gemini`, `llm-status`, `test-email`, `preview-email`. |
 | `app/admin/` | The admin portal. `stats.py` holds every query behind it, so no page works anything out in a template. |
 | `app/web/` | Shared web plumbing: passwords and signed sessions (standard library only), request dependencies, Jinja filters. |
-| `app/templates/` | The pages. Jinja2 with HTMX and Alpine. |
+| `app/templates/` | The admin portal, the two pages emails link to, and the email bodies. Jinja2. |
 | `app/design/tokens.py` | Every colour, and what each one means. The one source of truth for the stylesheet *and* the emails. |
 | `app/alerts/` | Matching articles to users, and getting the result to them: `matching.py`, `send.py`, `render.py`, `tokens.py`. |
 | `app/email/` | Delivery behind one swappable interface: console, Resend, Brevo. |
@@ -830,15 +830,26 @@ be unsubscribed by their own spam filter.
 
 ## The application
 
+Every page below is served by Next, which calls `/api/v1` for its data.
+
 | Page | What it is for |
 |---|---|
-| `/` | The landing page, for someone who has not signed up |
-| `/register` → `/welcome` | Create an account, then one page of questions about the business |
-| `/dashboard` | Today: what needs attention, what changed, what else happened |
-| `/alerts` | Everything, filterable by topic, urgency, unread and saved |
-| `/alerts/{id}` | One alert: our summary, the figures with their evidence, why it reached you |
-| `/companies` | The companies being tracked |
-| `/settings` | Email timing, what you follow, your business, password, signed-in devices |
+| `/login`, `/register` | Sign in, or create an account |
+| `/onboarding` | Four short steps about the business, then competitor discovery |
+| `/overview` | Today: what needs attention, what changed, what else happened |
+| `/feed` | Everything, filterable by topic, urgency, unread and saved |
+| `/feed/{id}` | One event: our summary, the figures with their evidence, why it reached you |
+| `/competitors` | Who is being watched, what they announced, what they published |
+| `/dependencies` | What the business buys, and what those things cost |
+| `/impact` | What a change is estimated to cost, with the arithmetic shown |
+| `/evaluate` | A venture judged against the evidence, with the gaps named |
+| `/ask` | A question answered from what we have collected |
+| `/settings` | Email timing, what you follow, your business, costs, password, devices |
+
+The Python application still renders two pages, and deliberately: `/unsubscribe`
+and `/settings/email` are reached from inside an email by somebody with no
+session, on a device they have never used, where a signed token in the link is
+the whole of the authentication. The admin portal is server-rendered too.
 
 Three decisions worth knowing about:
 
@@ -950,11 +961,13 @@ Built since, against the development brief rather than the original phases:
 | E | Social engine: discovery, verification, collection, analysis, dashboard | **Done** |
 | F | The impact estimator given its own endpoint and page | **Done** |
 | G | Startup evaluation across the brief's nine dimensions | **Done** |
-| H | Retire the Jinja frontend; port login, register and settings to Next | Not started |
+| H | Retire the Jinja frontend; port login, register and settings to Next | **Done** |
 
-Two frontends run in parallel today. Next serves eleven routes -- overview,
-feed, the event page, competitors, dependencies, impact, evaluate, ask and
-onboarding; Jinja still owns login, register, welcome and settings, and the
-whole admin portal. Next rewrites `/api/*` to FastAPI on one origin, so there
-is no CORS and no bearer token in JavaScript. Nothing breaks while the split
-stays, which is why closing it is last.
+There is one customer frontend now. Next serves every page and calls
+`/api/v1` for all of it; the Python application keeps the admin portal and the
+two token-authenticated pages that emails link to. Next rewrites `/api/*` to
+FastAPI on one origin, so there is no CORS and no bearer token in JavaScript.
+
+The session cookie never changed through any of the port -- same name, same
+signature, same `sessions` row -- which is why the admin portal still posts
+forms to its own login beside a frontend that posts JSON to `/api/v1/auth`.

@@ -71,9 +71,16 @@ Working functionality, all of it tested, none of which moves to TypeScript:
   before storage.
 - **709 tests.** They cover Python. They stay green throughout.
 
-The existing Jinja frontend is **not deleted** in this migration. It continues
-to serve `/` while the new application is built at `/app`, and is removed only
-once the replacement has been verified against real data.
+The existing Jinja frontend was **not deleted** while this migration ran. It
+kept serving the customer pages until each one had a Next replacement, which
+is why sign-in went on working from the new frontend before the login form had
+been rebuilt.
+
+It has since been retired. The customer templates and their routes are gone;
+what remains server-rendered is the admin portal and the two pages a reader
+reaches from inside an email -- `/unsubscribe` and `/settings/email` -- which
+cannot move behind a sign-in because the reader has no session and the signed
+token in the link is the whole of the authentication.
 
 ## 4. What the brief changes about existing behaviour
 

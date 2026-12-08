@@ -50,47 +50,26 @@
 
   <header class="masthead no-print">
     <div class="container masthead__inner">
-      <a class="masthead__brand" href="{{ '/dashboard' if user else '/' }}">
+      {#
+        Signed out, always. The only pages still rendered from here are the
+        ones a reader reaches from inside an email -- unsubscribe and email
+        preferences -- and the development style guide. Everything behind a
+        sign-in is served by Next.
+
+        The navigation and the sign-out form that used to live here went with
+        those pages. They pointed at /dashboard, /alerts, /companies, /ask
+        and /logout, none of which this application serves any more; keeping
+        them would have left a header full of links to nowhere for the sake
+        of a branch that can no longer be taken.
+      #}
+      <a class="masthead__brand" href="/">
         Market<span>Grind</span>
       </a>
 
-      {% if user %}
-        <nav class="nav" aria-label="Main">
-          {#
-            Only sections that exist and do something. The brief lists nine;
-            five of them are built, and a navigation item leading to an empty
-            page is a worse answer than no navigation item -- it promises a
-            feature and delivers a disappointment on every visit.
-
-            Supply Chain, Forecasts and Reports are deliberately absent until
-            there is something behind them.
-          #}
-          {% for href, label, key in [
-            ('/dashboard', 'Overview', 'dashboard'),
-            ('/alerts', 'Market intelligence', 'alerts'),
-            ('/companies', 'Competitors', 'companies'),
-            ('/ask', 'Ask', 'ask'),
-            ('/settings', 'Business profile', 'settings'),
-          ] %}
-            <a class="nav__link" href="{{ href }}"
-               {% if active == key %}aria-current="page"{% endif %}>{{ label }}</a>
-          {% endfor %}
-        </nav>
-      {% endif %}
-
       <div class="row" style="margin-inline-start: auto;">
         {% include "components/theme_toggle.html" %}
-
-        {% if user %}
-          <span class="small muted hide-phone">{{ user.full_name or user.email }}</span>
-          <form method="post" action="/logout">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="btn btn--ghost btn--sm" type="submit">Sign out</button>
-          </form>
-        {% else %}
-          <a class="btn btn--ghost btn--sm" href="/login">Sign in</a>
-          <a class="btn btn--primary btn--sm" href="/register">Get started</a>
-        {% endif %}
+        <a class="btn btn--ghost btn--sm" href="/login">Sign in</a>
+        <a class="btn btn--primary btn--sm" href="/register">Get started</a>
       </div>
     </div>
   </header>

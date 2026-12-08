@@ -45,6 +45,22 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${BACKEND}/api/:path*` },
+
+      // The two pages a reader reaches from inside an email: no session, on
+      // a device they have never used, possibly long after it was sent. The
+      // signed token in the link is the whole of the authentication, so
+      // these cannot live behind the app's sign-in and are served by the
+      // Python application.
+      //
+      // /unsubscribe was never in this list, which was a gap rather than a
+      // decision -- it only ever worked because APP_BASE_URL points at the
+      // backend directly in development. On the single production origin it
+      // would have 404ed, and one-click unsubscribe failing is the kind of
+      // thing mailbox providers hold against a sender. /settings/email was
+      // reached incidentally by the `/settings/:path*` rewrite that the
+      // settings page replaced, so both are named here now.
+      { source: "/unsubscribe", destination: `${BACKEND}/unsubscribe` },
+      { source: "/settings/email", destination: `${BACKEND}/settings/email` },
       // That is the whole list now. Sign-in, registration, sign-out,
       // onboarding and settings were all rewritten to the Jinja application
       // while they were being ported; each line came out as its Next page

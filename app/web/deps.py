@@ -12,7 +12,6 @@ why it is arranged that way.
 from __future__ import annotations
 
 from fastapi import Depends, Request
-from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -32,9 +31,14 @@ log = get_logger("web")
 
 
 class NotLoggedIn(Exception):
-    """Raised by the `require_*` dependencies, turned into a redirect by the
-    handler in app/main.py. An exception rather than a returned response, so a
-    route body cannot carry on with `user = None` by accident."""
+    """Raised by `require_admin`, turned into a redirect by the handler in
+    app/main.py. An exception rather than a returned response, so a route body
+    cannot carry on with `user = None` by accident.
+
+    Only the admin portal raises it now. The customer pages that used to are
+    served by Next, and the JSON they call answers 401 so that `fetch` can
+    tell a signed-out user from data -- see app/api/v1/deps.py.
+    """
 
     def __init__(self, next_url: str = "/", admin: bool = False) -> None:
         self.next_url = next_url
@@ -59,16 +63,6 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User | None
     return sessions.resolve(db, session_id)
 
 
-def require_user(
-    request: Request,
-    user: User | None = Depends(current_user),
-) -> User:
-    """Any signed-in user."""
-    if user is None:
-        raise NotLoggedIn(next_url=str(request.url.path))
-    return user
-
-
 def require_admin(
     request: Request,
     user: User | None = Depends(current_user),
@@ -81,26 +75,6 @@ def require_admin(
     if user is None or not user.is_admin:
         raise NotLoggedIn(next_url=str(request.url.path), admin=True)
     return user
-
-
-def require_onboarded(
-    request: Request,
-    user: User = Depends(require_user),
-) -> User:
-    """A user who has finished telling us about their business.
-
-    The dashboard is meaningless without a profile -- there is nothing to
-    match against and no basis for an impact estimate -- so these pages send
-    an unfinished account back to onboarding rather than showing them an empty
-    page they cannot fix.
-    """
-    if user.profile is None or user.profile.onboarding_completed_at is None:
-        raise NeedsOnboarding()
-    return user
-
-
-class NeedsOnboarding(Exception):
-    """Signed in, but the business profile is not finished."""
 
 
 def start_session(request: Request, response, db: Session, user: User) -> str:
@@ -140,7 +114,7 @@ def csrf_token_for(request: Request) -> str:
     return token if isinstance(token, str) else ""
 
 
-def safe_next(url: str | None, fallback: str = "/dashboard") -> str:
+def safe_next(url: str | None, fallback: str = "/overview") -> str:
     """Where it is safe to send somebody after they sign in.
 
     Only a path inside this application. An open redirect on a login page is
@@ -157,10 +131,3 @@ def safe_next(url: str | None, fallback: str = "/dashboard") -> str:
     if url.startswith("//") or url.startswith("/\\") or "\\" in url[:3]:
         return fallback
     return url
-
-
-def login_redirect(next_url: str = "/", admin: bool = False) -> RedirectResponse:
-    target = "/admin/login" if admin else "/login"
-    if next_url and next_url not in ("/", "/admin"):
-        target = f"{target}?next={next_url}"
-    return RedirectResponse(target, status_code=303)

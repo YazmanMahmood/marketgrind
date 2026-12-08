@@ -358,6 +358,126 @@ def test_health_is_still_open_and_still_json(client) -> None:
     assert "status" in response.json()
 
 
+# -- rules that used to be asserted against a template -----------------------
+#
+# These two were tested in tests/test_users.py against the Jinja pages, which
+# have gone. They are not really rules about a page, though -- they are rules
+# about what leaves this application, and that is decided here. Asserted
+# against the JSON they cannot be dropped by a frontend rewrite, which is
+# more than the template versions could say.
+
+
+def test_a_publishers_text_never_leaves_the_api() -> None:
+    """We store the body of an article to analyse it. We do not have the
+    right to republish it, and the rule held on the Jinja page, in the admin
+    portal and in an email. The frontend cannot show what it is not given,
+    so the honest place to enforce it is the serialiser.
+    """
+    import datetime as dt
+
+    from app.api.v1 import serialise
+    from app.models.content import Article, ArticleContent
+    from app.models.enums import (
+        AnalysisStatus,
+        Language,
+        Topic,
+        TranslationStatus,
+        Urgency,
+    )
+
+    body = "PARAGRAPH FROM THE ORIGINAL ARTICLE THAT MUST NEVER BE REPUBLISHED"
+    now = dt.datetime.now(dt.UTC)
+    article = Article(
+        id=42,
+        source_id=1,
+        url="https://example.invalid/story",
+        url_canonical="c",
+        url_hash="h",
+        title="Petrol up Rs2",
+        title_key="k",
+        published_at=now,
+        fetched_at=now,
+        original_language=Language.ENGLISH,
+        translation_status=TranslationStatus.NOT_NEEDED,
+        analysis_status=AnalysisStatus.DONE,
+        analysis_attempts=1,
+        topic=Topic.FUEL,
+        urgency=Urgency.HIGH,
+    )
+    article.content = ArticleContent(article_id=42, body=body, char_count=len(body))
+
+    rendered = serialise.event(article, None, None).model_dump_json()
+
+    assert body not in rendered
+    assert "example.invalid/story" in rendered, "the link out is how they read it"
+
+
+def test_turning_email_back_on_does_not_undo_a_bounce() -> None:
+    """Two suppressions that look the same and are not.
+
+    "unsubscribed" is the reader's own decision and this form is where they
+    take it back. "bounced" is the address being broken, and sending to it
+    again damages our standing with every mailbox provider -- so a tick box
+    must not clear it. The Jinja page asserted that it did not offer a way
+    back; the rule itself lives in the route.
+    """
+    import datetime as dt
+
+    from app.api.v1.schemas import EmailSettingsIn
+    from app.api.v1.settings import save_email_preferences
+    from app.models.user import User
+
+    class Db:
+        def commit(self):
+            pass
+
+    turning_it_on = EmailSettingsIn(
+        digest_enabled=True, immediate_alerts_enabled=True, digest_hour=8
+    )
+
+    bounced = User(email="broken@example.com", full_name="B")
+    bounced.email_suppressed_at = dt.datetime.now(dt.UTC)
+    bounced.email_suppressed_reason = "bounced"
+    save_email_preferences(turning_it_on, bounced, Db())
+    assert bounced.email_suppressed_reason == "bounced", "a broken address stays suppressed"
+
+    unsubscribed = User(email="fine@example.com", full_name="U")
+    unsubscribed.email_suppressed_at = dt.datetime.now(dt.UTC)
+    unsubscribed.email_suppressed_reason = "unsubscribed"
+    save_email_preferences(turning_it_on, unsubscribed, Db())
+    assert unsubscribed.email_suppressed_reason is None, "their own choice, taken back"
+    assert unsubscribed.email_suppressed_at is None
+
+
+@pytest.mark.parametrize(
+    "rogue",
+    [
+        "https://evil.example",
+        "//evil.example",
+        "http://evil.example/login",
+        r"\evil.example",
+        r"/\evil.example",
+        "",
+        None,
+    ],
+)
+def test_a_rogue_next_parameter_cannot_send_somebody_off_site(rogue) -> None:
+    """An open redirect on a login page is a phishing tool: the link is ours,
+    the login is ours, and the victim lands elsewhere with their guard down.
+    `//evil.example` is the case worth naming -- a browser reads it as a
+    protocol-relative URL and leaves the site, despite the leading slash."""
+    from app.web.deps import safe_next
+
+    assert safe_next(rogue) == "/overview"
+
+
+@pytest.mark.parametrize("wanted", ["/feed", "/settings", "/feed/42", "/feed?topic=fuel"])
+def test_a_legitimate_next_parameter_is_honoured(wanted: str) -> None:
+    from app.web.deps import safe_next
+
+    assert safe_next(wanted) == wanted
+
+
 # -- the settings forms ------------------------------------------------------
 #
 # Authentication and CSRF for all nine of these are covered by the

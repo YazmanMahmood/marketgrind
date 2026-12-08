@@ -507,13 +507,18 @@ def test_the_login_page_is_reachable_without_a_session(client) -> None:
     assert client.get("/admin/login").status_code == 200
 
 
-def test_the_root_is_the_landing_page_not_the_portal(client) -> None:
-    """It redirected to /admin while the portal was the only thing built.
-    Phase 7 gave the root a real page, and the admin portal is not something
-    a stranger should be pointed at."""
+def test_the_root_is_not_the_admin_portal(client) -> None:
+    """It redirected to /admin while the portal was the only thing built, and
+    that was worth undoing: the admin portal is not something a stranger
+    should be pointed at, and a redirect confirms it is there.
+
+    This application no longer serves "/" at all -- Next does, and answers it
+    with the customer frontend. What must stay true is the part that was
+    always the point: whatever "/" does here, it does not lead to /admin.
+    """
     response = client.get("/")
-    assert response.status_code == 200
-    assert "Get started" in response.text
+    assert response.status_code == 404, "Next serves the root now"
+    assert "/admin" not in response.headers.get("location", "")
 
 
 def test_the_health_endpoint_stays_public_and_says_nothing_sensitive(client) -> None:
