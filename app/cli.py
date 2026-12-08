@@ -610,6 +610,63 @@ def cmd_match(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_prune_matches(args: argparse.Namespace) -> int:
+    """Remove matches a corrected rule would no longer make.
+
+    One rule changed and left evidence behind. A commodity price article used
+    to reach anybody who followed the "commodity prices" topic, which put
+    "Cement prices up Rs30 a bag" in front of a courier who had ticked "Raw
+    material prices" -- a reasonable thing to want, and not a request for
+    every commodity in the country. The rule now requires the commodity to be
+    one they actually buy.
+
+    Rows created under the old rule do not disappear on their own. This finds
+    exactly those -- matched on the bare topic, where the topic is commodity
+    prices -- and removes them.
+
+    Dry run by default, because this deletes from every account rather than
+    one, and a reader who has already read and dismissed one of these would
+    see it return if it were ever re-matched. Pass --apply to commit.
+    """
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models.content import Article
+    from app.models.enums import MatchReason, Topic
+    from app.models.matching import Match
+
+    with session_scope() as db:
+        rows = db.execute(
+            select(Match, Article.title)
+            .join(Article, Article.id == Match.article_id)
+            .where(
+                Match.reason == MatchReason.TOPIC,
+                Article.topic == Topic.COMMODITY_PRICES,
+            )
+        ).all()
+
+        if not rows:
+            print("Nothing to prune.")
+            return 0
+
+        print(f"{len(rows)} match(es) the current rule would not create:")
+        for match, title in rows[:20]:
+            print(f"  user {match.user_id:<4} {title[:70]}")
+        if len(rows) > 20:
+            print(f"  ... and {len(rows) - 20} more")
+
+        if not args.apply:
+            print()
+            print("Dry run. Pass --apply to remove them.")
+            return 0
+
+        for match, _title in rows:
+            db.delete(match)
+
+    print(f"Removed {len(rows)}.")
+    return 0
+
+
 def cmd_newsrooms(args: argparse.Namespace) -> int:
     """Find each watched company's own press feed and register it as a source.
 
@@ -1203,6 +1260,15 @@ def main(argv: list[str] | None = None) -> int:
     match_cmd = sub.add_parser("match", help="match analysed articles to users")
     match_cmd.add_argument("--limit", type=int, default=500, help="articles in this pass")
     match_cmd.set_defaults(func=cmd_match)
+
+    prune = sub.add_parser(
+        "prune-matches",
+        help="remove matches a corrected rule would no longer make (dry run by default)",
+    )
+    prune.add_argument(
+        "--apply", action="store_true", help="actually delete them"
+    )
+    prune.set_defaults(func=cmd_prune_matches)
 
     send = sub.add_parser("send", help="send alert emails")
     send.add_argument(

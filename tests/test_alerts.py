@@ -202,6 +202,62 @@ def test_an_admin_correction_decides_the_topic(source: Source) -> None:
     assert reason_for(article, interests, set(), set())[0] == MatchReason.TOPIC
 
 
+def test_a_commodity_price_article_needs_the_commodity_to_be_theirs(
+    source: Source,
+) -> None:
+    """The cement-in-a-courier's-feed bug.
+
+    A commodity price article says one thing: a commodity moved. To somebody
+    who does not buy that commodity it says nothing at all. A logistics firm
+    that ticked "Raw material prices" -- a reasonable thing to want -- was
+    shown "Cement prices up Rs30 a bag", because the bare topic matched even
+    though the dependency rule above had already declined.
+
+    The docstring on `reason_for` has always claimed this worked: that a
+    cement rise reaches a builder and not a software house "however the two
+    of them have ticked their topics". The fallthrough made it untrue.
+    """
+    article = make_article(source, topic=Topic.COMMODITY_PRICES)
+    haulier = UserInterests(
+        user_id=7, topics={Topic.COMMODITY_PRICES.value, Topic.FUEL.value}
+    )
+
+    assert reason_for(article, haulier, set(), set(), {"cement"}, set()) is None
+
+
+def test_a_commodity_they_do_buy_still_reaches_them(source: Source) -> None:
+    """The other half. Refusing the topic must not refuse the dependency --
+    that is the rule that was doing the work correctly all along."""
+    from app.business.industries import dependencies_for
+    from app.models.user import BusinessProfile
+
+    profile = BusinessProfile(user_id=7, industry="logistics")
+    article = make_article(source, topic=Topic.COMMODITY_PRICES)
+    haulier = UserInterests(
+        user_id=7,
+        topics={Topic.COMMODITY_PRICES.value},
+        dependencies=dependencies_for(profile),
+    )
+
+    outcome = reason_for(article, haulier, set(), set(), {"diesel"}, set())
+
+    assert outcome is not None, "diesel is what a haulier buys"
+    assert outcome[0] is MatchReason.DEPENDENCY
+
+
+def test_other_topics_are_untouched_by_the_rule(source: Source) -> None:
+    """Fuel is deliberately left alone: a fuel move reaches whoever moves
+    anything, which is nearly everybody, and somebody who ticks it has asked
+    for something real."""
+    article = make_article(source, topic=Topic.FUEL)
+    reader = UserInterests(user_id=7, topics={Topic.FUEL.value})
+
+    outcome = reason_for(article, reader, set(), set(), set(), set())
+
+    assert outcome is not None
+    assert outcome[0] is MatchReason.TOPIC
+
+
 def test_a_user_following_nothing_is_skipped() -> None:
     assert not UserInterests(user_id=7).follows_anything
     assert UserInterests(user_id=7, topics={"fuel"}).follows_anything

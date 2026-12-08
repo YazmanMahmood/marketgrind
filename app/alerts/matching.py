@@ -53,7 +53,7 @@ from app.models.content import (
     ArticleIndustry,
     ExtractedFact,
 )
-from app.models.enums import AnalysisStatus, MatchReason, PipelineStage
+from app.models.enums import AnalysisStatus, MatchReason, PipelineStage, Topic
 from app.models.matching import Match
 from app.models.monitoring import PipelineEvent
 from app.models.user import TrackedCompany, User, UserCity, UserTopic
@@ -224,6 +224,35 @@ def reason_for(
                 return MatchReason.KEYWORD, keyword
 
     topic = article.effective_topic
+
+    # A commodity price article is about one thing: a commodity moved. If it
+    # is not a commodity this reader buys, it tells them nothing.
+    #
+    # This reverses an earlier, deliberate decision, and the reversal is the
+    # interesting part. The original rule let it through on the bare topic
+    # and ranked it last, on the reasoning that the reader *had* ticked
+    # "commodity prices" and the weak reason would push it down the feed
+    # rather than lead with it. That is defensible and it was tested on
+    # purpose.
+    #
+    # What it looked like in practice was "Cement prices up Rs30 a bag" in a
+    # courier's feed, next to five weekly price-index reports. Ticking "Raw
+    # material prices" is a reasonable thing to want and does not mean every
+    # commodity in the country -- it means *their* raw materials. Ranked
+    # last is still in the feed, and a feed carrying things a reader cannot
+    # use is one they stop reading.
+    #
+    # The cost: a haulier who hauls cement no longer sees cement moves at
+    # all. They can say so by adding cement to what they buy, which is the
+    # answer this product gives everywhere else -- and unlike a topic tick,
+    # it is a statement about their business rather than about a category.
+    #
+    # Only this topic. Fuel is deliberately left alone: a fuel move reaches
+    # whoever moves anything, which is nearly everybody, and a haulier who
+    # ticks it has asked for something real.
+    if topic is Topic.COMMODITY_PRICES:
+        return None
+
     if topic and topic.value in interests.topics:
         return MatchReason.TOPIC, topic.value.replace("_", " ")
 

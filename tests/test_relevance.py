@@ -160,12 +160,22 @@ def test_two_trades_with_identical_topics_do_not_get_identical_feeds() -> None:
     assert builder[0] == MatchReason.DEPENDENCY
     assert builder[1] == "cement"
 
-    # The haulier still matches, because they did tick the topic -- but on the
-    # weakest reason, which is what pushes it down their feed rather than
-    # leading with it.
-    assert haulier is not None
-    assert haulier[0] == MatchReason.TOPIC
-    assert builder[0] != haulier[0], "the two trades were told the same story the same way"
+    # The haulier does not match at all, which reverses how this test used to
+    # read. It asserted that they still matched on the weakest reason, on the
+    # argument that they *had* ticked commodity prices and a weak reason
+    # ranks the article down the feed rather than leading with it.
+    #
+    # In a real account that argument did not survive contact: the feed of a
+    # six-van courier carried a cement price rise and five weekly price-index
+    # reports, none of which they could act on. Ranked last is still in the
+    # feed, and a feed carrying things a reader cannot use is one they stop
+    # reading.
+    #
+    # The trade is real and worth stating: a haulier who hauls cement now
+    # sees nothing about cement until they add it to what they buy. That is
+    # the same answer this product gives everywhere else, and it is a claim
+    # about their business rather than about a category.
+    assert haulier is None
 
 
 def test_a_software_house_is_not_shown_cement() -> None:

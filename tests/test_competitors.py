@@ -603,3 +603,63 @@ def test_sorting_oldest_first_reverses_the_same_query() -> None:
     # Same filter either way: the order changes, the window does not.
     for sql in (newest, oldest):
         assert "OCCURRED_ON >=" in sql.replace("  ", " ")
+
+# -- the website that makes the rest of it possible --------------------------
+
+
+def test_a_suggested_company_can_carry_a_homepage() -> None:
+    """Without one, a freshly confirmed watchlist is a dead end.
+
+    Newsroom collection needs a site to find a press feed on, and social
+    discovery only records an account the company's own site links to. Six
+    confirmed competitors with no website between them produce six panels
+    all saying "we have no website for them" -- which is true, and is the
+    product failing rather than reporting.
+    """
+    from app.competitors.discovery import parse
+
+    out = parse(
+        {
+            "suggestions": [
+                {
+                    "name": "TCS Express",
+                    "sector": "Logistics",
+                    "relationship": "competitor",
+                    "reason": "A courier operating nationwide.",
+                    "website": "tcs.com.pk",
+                }
+            ]
+        }
+    )
+
+    assert len(out) == 1
+    assert out[0].website == "tcs.com.pk"
+
+
+def test_a_website_is_a_lead_and_is_checked_for_shape_only() -> None:
+    """Whether the domain is really theirs is settled by fetching it, which
+    is what reads it. The job here is to throw out what cannot be a URL --
+    not to pretend we can tell a real site from a convincing guess."""
+    from app.competitors.discovery import _plausible_site
+
+    assert _plausible_site("tcs.com.pk") == "https://tcs.com.pk"
+    assert _plausible_site("https://leopardscourier.com") == "https://leopardscourier.com"
+
+    # Not URLs at all. A model that was not confident returns "", and the
+    # prompt tells it that is the right answer.
+    assert _plausible_site("") is None
+    assert _plausible_site(None) is None
+    assert _plausible_site("a plausible sounding company") is None
+    assert _plausible_site("nodot") is None
+
+
+def test_the_prompt_tells_the_model_not_to_invent_a_domain() -> None:
+    """A guessed domain costs a fetch and teaches us nothing. The instruction
+    is worth pinning because the failure it prevents is invisible: a wrong
+    site produces an empty panel that looks exactly like a right one with
+    nothing on it."""
+    from app.competitors.discovery import PROPOSE_TASK
+
+    assert "website" in PROPOSE_TASK
+    assert "invent" in PROPOSE_TASK.lower()
+

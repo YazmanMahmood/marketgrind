@@ -104,10 +104,11 @@ Rules for this task specifically:
 - Name only companies you are confident actually exist and operate in Pakistan. A plausible-sounding name is worse than a short list.
 - Say nothing about their size, revenue, market share, pricing, customers or recent activity. You have no evidence for any of it and must not guess.
 - "reason" is one short sentence resting only on sector and location.
+- "website" is the company's own homepage if you are confident of it, and "" if you are not. A guessed domain is worse than none: we fetch it, and a wrong one wastes a request and teaches us nothing. Never invent a plausible-looking domain.
 - If you cannot name real companies for this sector, return an empty list. An empty list is correct, and better than a guess.
 
 Return JSON exactly:
-{"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "relationship": "competitor|customer|supplier", "reason": "..."}]}"""
+{"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "relationship": "competitor|customer|supplier", "reason": "...", "website": "..."}]}"""
 
 
 @dataclass
@@ -126,6 +127,18 @@ class Suggestion:
     relationship: CompanyRelationship = CompanyRelationship.COMPETITOR
     competitor_type: CompetitorType = CompetitorType.UNKNOWN
     reason: str = ""
+    #: Their own homepage, when the model was confident of one.
+    #:
+    #: Not a claim and not shown as one -- it is a lead. Everything that
+    #: reads it checks it first: newsroom collection fetches the site and
+    #: registers a press feed only if one is there, and social discovery
+    #: records an account only where the site itself links it. A wrong domain
+    #: therefore produces nothing rather than something false, which is why
+    #: asking a model for one is safe here and would not be for a figure.
+    #:
+    #: Without it both of those are dead ends, which is what made a freshly
+    #: confirmed watchlist show "no website for them" six times over.
+    website: str = ""
     confidence: float | None = None
     evidence_level: EvidenceLevel = EvidenceLevel.UNVERIFIED
     article_id: int | None = None
@@ -225,6 +238,9 @@ def parse(payload: dict | None) -> list[Suggestion]:
                 relationship=relationship,
                 competitor_type=competitor_type,
                 reason=str(raw.get("reason") or "").strip()[:300],
+                # A lead, not a claim: everything that reads it fetches it
+                # first, so a wrong one costs a request and nothing else.
+                website=str(raw.get("website") or "").strip()[:300],
                 # Nothing of ours stands behind this name. Said plainly here
                 # so the interface can say it plainly to the reader.
                 evidence_level=EvidenceLevel.UNVERIFIED,
@@ -465,6 +481,7 @@ def store(db: Session, user: User, suggestions: list[Suggestion]) -> int:
                 name=suggestion.name[:200],
                 normalized_name=key[:200],
                 sector=suggestion.sector or None,
+                website=_plausible_site(suggestion.website),
                 relationship_type=suggestion.relationship,
                 competitor_type=suggestion.competitor_type,
                 status=WatchStatus.SUGGESTED,
@@ -521,3 +538,22 @@ def refresh(db: Session, user: User) -> int:
     except GroqNotConfigured:
         log.info("competitor discovery skipped: no API key")
         return 0
+
+
+def _plausible_site(value: str | None) -> str | None:
+    """A homepage worth trying, or None.
+
+    Shape only. Whether the domain is really theirs is settled by fetching
+    it, which is what newsroom collection and social discovery already do --
+    so the job here is to throw out what cannot be a URL at all rather than
+    to pretend we can tell a real company site from a convincing guess.
+    """
+    text = (value or "").strip()
+    if not text or " " in text:
+        return None
+    if not text.startswith(("http://", "https://")):
+        text = f"https://{text}"
+    host = text.split("//", 1)[-1].split("/", 1)[0]
+    if "." not in host or host.startswith(".") or host.endswith("."):
+        return None
+    return text[:300]
