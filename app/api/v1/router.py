@@ -168,14 +168,15 @@ def register(
     is an account that has to be logged into, and the next thing we ask for
     is onboarding, which needs a session anyway.
     """
-    full_name = body.full_name.strip()
+    # Empty rather than absent: the column is NOT NULL, and the email
+    # templates already guard on `full_name` and greet without a name when
+    # there is not one. Onboarding fills it in on the very next screen.
+    full_name = (body.full_name or "").strip()
     email = body.email.strip().lower()
     company_name = (body.company_name or "").strip()
     phone = (body.phone or "").strip()
 
     errors: dict[str, str] = {}
-    if not full_name:
-        errors["fullName"] = "We need a name to address you by."
     if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
         errors["email"] = "That does not look like an email address."
     if len(body.password) < MIN_PASSWORD_LENGTH:
@@ -226,6 +227,31 @@ def sign_out(request: Request, response: Response, db: Session = Depends(get_db)
     """
     end_session(request, response, db)
     return schemas.OkOut(message="Signed out.")
+
+
+# -- the catalogue -----------------------------------------------------------
+
+
+@router.get("/industries", response_model=list[schemas.IndustryOut])
+def industries(_user: User = Depends(require_api_user)):
+    """Every industry, with what a business in it buys.
+
+    Behind the sign-in like everything else, though there is nothing private
+    in it. The alternative was a second copy of the table in TypeScript, and
+    `web/lib/markets.ts` is already carrying one of those -- guarded by a
+    test that parses it, which is the price of the duplication. One copy
+    served over the wire costs a request and cannot drift at all.
+    """
+    from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
+
+    return [
+        schemas.IndustryOut(
+            value=industry.slug,
+            label=industry.label,
+            commodities=list(industry.commodities),
+        )
+        for industry in INDUSTRY_TABLE
+    ]
 
 
 # -- overview ----------------------------------------------------------------
@@ -685,9 +711,26 @@ def decide_competitor(
 
     company = _own_company(db, user, company_id)
     discovery.decide(db, company, confirmed=confirm)
+
+    if not confirm:
+        return schemas.OkOut(ok=True, message="We will not suggest that again.")
+
+    # Confirming a competitor changes what this reader matches on, and the
+    # articles that name them were collected before they said so. Without
+    # this, agreeing to watch a rival means watching them from tomorrow --
+    # and the reader who just told us who they compete with gets nothing back
+    # for it until the next collection pass.
+    from app.alerts.matching import match_for_user
+
+    matched = match_for_user(db, user)
+
     return schemas.OkOut(
         ok=True,
-        message=f"Now watching {company.name}." if confirm else "We will not suggest that again.",
+        message=(
+            f"Now watching {company.name} — {matched} recent item(s) name them."
+            if matched
+            else f"Now watching {company.name}."
+        ),
     )
 
 
@@ -900,7 +943,29 @@ def save_onboarding(
 
     llm.invalidate(db, user.id)
 
-    return schemas.OkOut(ok=True, message="Saved.")
+    # And then fill their feed, before they ever see it empty.
+    #
+    # `match_attempted_at` is a global flag -- it means "offered to everybody
+    # who existed when this was collected" -- so every article older than this
+    # account is invisible to them and the overview they land on says nothing
+    # has reached them. Which is true, and reads as "this product is empty".
+    #
+    # Pure database work against labels the model already wrote: no network,
+    # no model call, nothing that makes them wait on Groq. Run here rather
+    # than on the page load so that the overview is simply correct when it
+    # arrives.
+    from app.alerts.matching import match_for_user
+
+    matched = match_for_user(db, user)
+
+    return schemas.OkOut(
+        ok=True,
+        message=(
+            f"Saved. {matched} recent item(s) already match your business."
+            if matched
+            else "Saved."
+        ),
+    )
 
 
 # -- the assistant -----------------------------------------------------------

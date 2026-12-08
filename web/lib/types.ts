@@ -65,6 +65,22 @@ export interface SessionStarted {
   next: string;
 }
 
+/**
+ * One industry, and what a business in it buys.
+ *
+ * Served rather than duplicated in TypeScript. `markets.ts` carries the only
+ * mirror of a Python table in this codebase and pays for it with a test that
+ * parses the file; one copy over the wire cannot drift at all.
+ */
+export interface IndustryOption {
+  value: string;
+  label: string;
+  /** What the extractor matches a price move against. A tick here is the
+   *  difference between a fuel revision being priced for this reader and
+   *  being filed under "we cannot estimate this". */
+  commodities: string[];
+}
+
 /* -- settings -------------------------------------------------------------- */
 
 /** A value and the words to show for it. The labels come from the server

@@ -11,11 +11,13 @@ import { ApiError, api } from "@/lib/api";
 /**
  * Create an account.
  *
- * Three required answers and two optional ones, which is what the Jinja form
- * asked for and no more: a name to address somebody by, an address to reach
- * them at, and a password. The company name and phone are asked here because
- * it is the natural moment, not because anything needs them yet — everything
- * that shapes the product is asked by onboarding, which is where this lands.
+ * Two fields. That is the whole form.
+ *
+ * It asked for five. Registration is the worst moment to ask anything — the
+ * reader has no account, has been shown nothing, and every field is one more
+ * reason to close the tab. Everything that was here is asked by onboarding
+ * on the very next screen, where it has context and where almost all of it
+ * is a list to pick from rather than a box to fill.
  *
  * Errors are shown against the field they belong to. The server returns them
  * that way, so the page does not have to guess which input a sentence meant.
@@ -23,26 +25,14 @@ import { ApiError, api } from "@/lib/api";
 const MIN_PASSWORD_LENGTH = 12;
 
 export default function RegisterPage() {
-  const [values, setValues] = useState({
-    fullName: "",
-    email: "",
-    password: "",
-    companyName: "",
-    phone: "",
-  });
+  const [values, setValues] = useState({ email: "", password: "" });
 
   const set = (key: keyof typeof values) => (value: string) =>
     setValues((previous) => ({ ...previous, [key]: value }));
 
   const register = useMutation({
     mutationFn: () =>
-      api.register({
-        fullName: values.fullName,
-        email: values.email,
-        password: values.password,
-        companyName: values.companyName || undefined,
-        phone: values.phone || undefined,
-      }),
+      api.register({ email: values.email, password: values.password }),
     onSuccess: (started) => {
       // Always onboarding for a new account, but the server says so rather
       // than this page assuming it.
@@ -77,15 +67,6 @@ export default function RegisterPage() {
           }}
         >
           <Field
-            label="Your name"
-            autoComplete="name"
-            autoFocus
-            required
-            value={values.fullName}
-            onChange={set("fullName")}
-            error={fields?.fullName}
-          />
-          <Field
             label="Email"
             type="email"
             autoComplete="username"
@@ -105,23 +86,6 @@ export default function RegisterPage() {
             onChange={set("password")}
             error={fields?.password}
           />
-          <Field
-            label="Company"
-            hint="Optional."
-            autoComplete="organization"
-            value={values.companyName}
-            onChange={set("companyName")}
-            error={fields?.companyName}
-          />
-          <Field
-            label="Phone"
-            hint="Optional."
-            autoComplete="tel"
-            value={values.phone}
-            onChange={set("phone")}
-            error={fields?.phone}
-          />
-
           {message && (
             <p
               role="alert"

@@ -130,8 +130,7 @@ describe("creating an account", () => {
     );
     renderPage(<RegisterPage />);
 
-    await user.type(await screen.findByLabelText(/^Your name/), "Someone");
-    await user.type(screen.getByLabelText(/^Email/), "taken@company.pk");
+    await user.type(await screen.findByLabelText(/^Email/), "taken@company.pk");
     await user.type(screen.getByLabelText(/^Password/), "a long password");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
@@ -161,8 +160,7 @@ describe("creating an account", () => {
     );
     renderPage(<RegisterPage />);
 
-    await user.type(await screen.findByLabelText(/^Your name/), "Someone");
-    await user.type(screen.getByLabelText(/^Email/), "taken@company.pk");
+    await user.type(await screen.findByLabelText(/^Email/), "taken@company.pk");
     await user.type(screen.getByLabelText(/^Password/), "a long password");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
@@ -175,8 +173,7 @@ describe("creating an account", () => {
     fetchMock.mockResolvedValue(respond(503, { detail: "We are not taking sign-ups." }));
     renderPage(<RegisterPage />);
 
-    await user.type(await screen.findByLabelText(/^Your name/), "Someone");
-    await user.type(screen.getByLabelText(/^Email/), "someone@company.pk");
+    await user.type(await screen.findByLabelText(/^Email/), "someone@company.pk");
     await user.type(screen.getByLabelText(/^Password/), "a long password");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 

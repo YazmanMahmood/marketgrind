@@ -121,19 +121,28 @@ class SignInIn(Camel):
 class RegisterIn(Camel):
     """What the registration form sends.
 
-    Only three of these are required, matching the form the Jinja page
-    served: a name to address somebody by, an address to reach them at, and
-    a password. The company name and phone are asked for here because this
-    is the natural moment, not because anything needs them yet.
+    Two required answers: an address to reach them at and a password. That is
+    the whole form now.
+
+    The name used to be asked here and is not, because registration is the
+    worst moment to ask anything: the reader has no account yet, nothing has
+    been shown to them, and every field is one more reason to close the tab.
+    Onboarding asks for it on the next screen, beside the company name, where
+    it costs nothing and has context. Until then `full_name` is empty, which
+    the email templates already handle -- they greet without a name rather
+    than greeting a blank.
+
+    `companyName` is accepted but unused by the form today; onboarding owns
+    it. It stays because the shape is cheap to keep and the field is real.
     """
 
     #: Upper bounds only. The lower bounds are checked in the route, which
-    #: answers with a message per field -- "We need a name to address you
-    #: by." rather than "String should have at least 1 character". A form
-    #: that reports itself in schema vocabulary is a form people re-read.
-    full_name: str = Field(max_length=160)
+    #: answers with a message per field -- "That does not look like an email
+    #: address." rather than "String should have at least 1 character". A
+    #: form that reports itself in schema vocabulary is a form people re-read.
     email: str = Field(max_length=320)
     password: str = Field(max_length=1024)
+    full_name: str | None = Field(default=None, max_length=160)
     company_name: str | None = Field(default=None, max_length=200)
     phone: str | None = Field(default=None, max_length=40)
 
@@ -789,6 +798,25 @@ class EvaluationOut(Camel):
 class OkOut(Camel):
     ok: bool = True
     message: str = ""
+
+
+class IndustryOut(Camel):
+    """One industry, and what a business in it is exposed to.
+
+    Served so that onboarding can offer what a sector buys as a list to tick
+    rather than a box to fill. The two are not the same question: a box
+    collects "diesel, tyres, lubricants" from somebody who thought of three
+    things, and a list collects the seven we know move that sector's costs --
+    including the four they would not have typed.
+
+    The commodities are the ones the extractor matches a price move against,
+    so a tick here is the difference between a fuel revision being priced for
+    this reader and being filed under "we cannot estimate this".
+    """
+
+    value: str
+    label: str
+    commodities: list[str] = Field(default_factory=list)
 
 
 # -- settings ----------------------------------------------------------------

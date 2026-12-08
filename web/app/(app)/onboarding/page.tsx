@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -58,6 +58,12 @@ export default function OnboardingPage() {
       api.saveOnboarding(payload as Record<string, unknown>),
   });
 
+  // Competitor discovery, started as soon as the industry is known and read
+  // two screens later. Hoisted here rather than owned by the last step so
+  // that the waiting happens while somebody is still answering questions,
+  // instead of in front of a spinner at the end.
+  const discovery = useDiscovery();
+
   const steps = ["About you", "Your business", "How you operate", "What to watch", "Competitors"];
 
   return (
@@ -111,8 +117,10 @@ export default function OnboardingPage() {
         >
           {(field) => (
             <>
+              {/* No email field. Registration already has it, and asking
+                  again invites a second, different address on the same
+                  account -- which is a support conversation nobody wants. */}
               <Field label="Your name" required {...field("fullName")} />
-              <Field label="Work email" required type="email" {...field("email")} />
               <Field label="Phone" {...field("phone")} hint="Optional." />
             </>
           )}
@@ -126,10 +134,31 @@ export default function OnboardingPage() {
           schema={identitySchema}
           defaults={values}
           onBack={() => setStep(0)}
-          onNext={(data) => {
-            setValues((previous) => ({ ...previous, ...data }));
+          onNext={async (data) => {
+            const merged = { ...values, ...data };
+            setValues(merged);
+
+            // Save now, with only the industry answered, and start looking
+            // for competitors against it. Everything after this step is
+            // optional, so there is no reason to make somebody finish the
+            // form before the product starts working for them: this is also
+            // what fills their feed, because the backend re-matches recent
+            // articles whenever the profile changes.
+            //
+            // Deliberately not awaited. Discovery is a model call taking
+            // several seconds, and the brief is explicit that nothing a user
+            // waits on should depend on Groq. It runs while they answer the
+            // next two screens and is simply ready when they arrive.
+            try {
+              await save.mutateAsync(merged);
+              void discovery.start();
+            } catch {
+              // A failed early save is not worth stopping for: step 3 saves
+              // the whole profile again, and that one is awaited.
+            }
             setStep(2);
           }}
+          busy={save.isPending}
         >
           {(field, form) => (
             <>
@@ -203,7 +232,7 @@ export default function OnboardingPage() {
             setStep(3);
           }}
         >
-          {(field) => (
+          {(field, form) => (
             <>
               <Area
                 label="What your business does"
@@ -224,10 +253,10 @@ export default function OnboardingPage() {
                   {...field("salesModel")}
                 />
               </div>
-              <Field
-                label="What you buy"
-                {...field("commodities")}
-                hint="The inputs you spend most on. We only price a commodity move when the commodity is one you listed."
+              <CommodityPicker
+                industry={values.industry}
+                value={(form.watch("commodities") as string) ?? ""}
+                onChange={(next) => form.setValue("commodities", next)}
               />
               <Field
                 label="Other things you depend on"
@@ -312,7 +341,9 @@ export default function OnboardingPage() {
         </StepForm>
       )}
 
-      {step === 4 && <DiscoveryStep onDone={() => router.push("/overview")} />}
+      {step === 4 && (
+        <DiscoveryStep discovery={discovery} onDone={() => router.push("/overview")} />
+      )}
     </div>
   );
 }
@@ -468,72 +499,220 @@ function Select({
 }
 
 /**
- * The last step: competitor discovery.
+ * Competitor discovery, started early and read late.
  *
- * Runs after the profile is saved, never before. It is a model call taking
- * several seconds and the brief is explicit that nothing a user waits on
- * should depend on Groq — so by the time this spinner appears their answers
- * are already safe, and a failure here costs them nothing but a suggestion.
+ * It used to be a button on the last screen: four questions answered, then a
+ * spinner, then competitors. The spinner was the problem — it is a model
+ * call taking several seconds, and it was the first thing this product ever
+ * asked somebody to wait for.
+ *
+ * Now it starts the moment the industry is known, which is the only answer
+ * it needs, and runs while the next two screens are being filled in. By the
+ * time anybody arrives here it has usually finished.
+ *
+ * `started` guards against a second call. A reader who goes back a step and
+ * forward again would otherwise pay for discovery twice, and the second
+ * answer would be the same as the first.
  */
-function DiscoveryStep({ onDone }: { onDone: () => void }) {
-  const discover = useMutation({ mutationFn: api.suggestCompetitors });
+function useDiscovery() {
   const [started, setStarted] = useState(false);
+  const run = useMutation({ mutationFn: api.suggestCompetitors });
 
+  return {
+    started,
+    pending: run.isPending,
+    done: run.isSuccess,
+    failed: run.isError,
+    message: run.data?.message ?? "",
+    start: async () => {
+      if (started) return;
+      setStarted(true);
+      // Swallowed on purpose. A failure here costs a suggestion, not their
+      // answers — those were saved before this was called.
+      try {
+        await run.mutateAsync();
+      } catch {
+        /* reported through `failed` below */
+      }
+    },
+  };
+}
+
+type Discovery = ReturnType<typeof useDiscovery>;
+
+function DiscoveryStep({
+  discovery,
+  onDone,
+}: {
+  discovery: Discovery;
+  onDone: () => void;
+}) {
   return (
     <Card>
       <CardHeader
         title="Your competitors"
-        hint="We look for companies in your sector that our collected articles have named."
+        hint="Companies in your sector that the reporting we have collected has named."
       />
       <CardBody className="space-y-4">
-        {!started ? (
-          <>
-            <p className="text-sm text-ink-muted">
-              We will look through the Pakistani business reporting we have collected
-              for companies in your sector, and propose the ones that look relevant —
-              each with the article that named them, so you can check before agreeing.
-            </p>
-            <p className="text-xs text-ink-subtle">
-              Where we have no articles for your sector yet, we will fall back to
-              suggesting names from the model&rsquo;s own knowledge. Those are marked{" "}
-              <Chip tone="caution">unverified</Chip> because nothing of ours stands
-              behind them.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setStarted(true);
-                  discover.mutate();
-                }}
-              >
-                Find my competitors
-              </Button>
-              <Button variant="ghost" onClick={onDone}>
-                Skip for now
-              </Button>
-            </div>
-          </>
-        ) : discover.isPending ? (
+        {discovery.pending && (
           <p className="flex items-center gap-2 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Reading what we have collected…
+            Still reading what we have collected…
           </p>
-        ) : (
-          <>
-            <p className="text-sm">
-              {discover.data?.message ?? "Nothing to suggest just yet."}
-            </p>
-            <p className="text-xs text-ink-subtle">
-              Nothing is watched until you say so. You can confirm or dismiss each one
-              on the competitors page.
-            </p>
-            <Button variant="primary" onClick={onDone}>
-              Go to my overview
-            </Button>
-          </>
         )}
+
+        {discovery.done && (
+          <p className="text-sm">
+            {discovery.message || "Nothing to suggest just yet."}
+          </p>
+        )}
+
+        {discovery.failed && (
+          <p className="text-sm text-ink-muted">
+            We could not look for competitors just now. Nothing is lost — your
+            answers are saved, and you can ask again from the competitors page.
+          </p>
+        )}
+
+        {!discovery.started && (
+          <p className="text-sm text-ink-muted">
+            We will look through the Pakistani business reporting we have
+            collected for companies in your sector.
+          </p>
+        )}
+
+        <p className="text-xs text-ink-subtle">
+          Nothing is watched until you say so. Each suggestion carries the
+          article that named it, so you can check before agreeing — and where
+          we had no articles for your sector, the name came from the model&rsquo;s
+          own knowledge and is marked <Chip tone="caution">unverified</Chip>,
+          because nothing of ours stands behind it.
+        </p>
+
+        <Button variant="primary" onClick={onDone}>
+          {discovery.pending ? "Skip ahead" : "Go to my overview"}
+        </Button>
       </CardBody>
     </Card>
+  );
+}
+
+/**
+ * What this business buys, as a list to tick.
+ *
+ * It was a text box, and a text box asks the wrong question. Somebody types
+ * the three inputs they happened to think of; the catalogue knows the seven
+ * that actually move their sector's costs, and the four they did not type
+ * are the four whose price moves will quietly fail to be priced for them —
+ * the extractor only estimates a commodity move when the commodity is one
+ * this reader listed.
+ *
+ * Free text stays underneath, because a catalogue is a starting point and
+ * not a limit. Somebody who buys something we have never heard of should be
+ * able to say so, and what they add is kept exactly as they wrote it.
+ */
+function CommodityPicker({
+  industry,
+  value,
+  onChange,
+}: {
+  industry: string | undefined;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const { data: industries } = useQuery({
+    queryKey: ["industries"],
+    queryFn: api.industries,
+    staleTime: Infinity,
+  });
+  const [extra, setExtra] = useState("");
+
+  const chosen = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const offered = industries?.find((item) => item.value === industry)?.commodities ?? [];
+  const added = chosen.filter((item) => !offered.includes(item));
+
+  const toggle = (item: string) =>
+    onChange(
+      (chosen.includes(item)
+        ? chosen.filter((entry) => entry !== item)
+        : [...chosen, item]
+      ).join(", ")
+    );
+
+  const add = () => {
+    const item = extra.trim();
+    if (item && !chosen.includes(item)) onChange([...chosen, item].join(", "));
+    setExtra("");
+  };
+
+  return (
+    <div>
+      <span className="text-xs font-medium text-ink-muted">What you buy</span>
+      <p className="mt-0.5 text-2xs text-ink-subtle">
+        We only price a commodity move when the commodity is one you picked.
+      </p>
+
+      {offered.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {offered.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={chosen.includes(item)}
+              onClick={() => toggle(item)}
+              className={
+                "rounded-md border px-2.5 py-1 text-xs transition-colors " +
+                (chosen.includes(item)
+                  ? "border-charcoal bg-charcoal text-ivory"
+                  : "border-line bg-paper text-ink-muted hover:bg-ivory")
+              }
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-2xs text-ink-subtle">
+          Pick an industry on the previous step and we will offer what it
+          usually buys.
+        </p>
+      )}
+
+      {added.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {added.map((item) => (
+            <button
+              key={item}
+              type="button"
+              title="Remove"
+              onClick={() => toggle(item)}
+              className="rounded-md border border-charcoal bg-charcoal px-2.5 py-1 text-xs text-ivory"
+            >
+              {item} ×
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-2 flex gap-2">
+        <input
+          value={extra}
+          onChange={(event) => setExtra(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            add();
+          }}
+          placeholder="Something else you buy"
+          className="w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+        />
+        <Button type="button" onClick={add}>
+          Add
+        </Button>
+      </div>
+    </div>
   );
 }

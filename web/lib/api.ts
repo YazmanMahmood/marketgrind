@@ -38,6 +38,7 @@ import type {
   MarketEvent,
   Me,
   Ok,
+  IndustryOption,
   Overview,
   SessionStarted,
   Settings,
@@ -199,9 +200,11 @@ export const api = {
   /** Create an account and sign into it. Field errors arrive on
    *  `ApiError.fields`; everything else is one sentence. */
   register: async (payload: {
-    fullName: string;
     email: string;
     password: string;
+    /** Asked by onboarding, not by the form. Accepted here so a caller that
+     *  already knows it does not have to make a second request. */
+    fullName?: string;
     companyName?: string;
     phone?: string;
   }) => {
@@ -254,6 +257,10 @@ export const api = {
     post<Ok>(`/api/v1/competitors/${id}/decide?confirm=${confirm}`),
 
   suggestCompetitors: () => post<Ok>("/api/v1/competitors/suggest"),
+
+  /** Every industry and what it buys, so onboarding can offer a list to
+   *  tick instead of a box to fill. */
+  industries: () => request<IndustryOption[]>("/api/v1/industries"),
 
   /** Save the progressive onboarding form. Validated again server-side. */
   saveOnboarding: (payload: Record<string, unknown>) =>

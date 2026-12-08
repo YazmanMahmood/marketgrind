@@ -177,7 +177,16 @@ def save_interests(
     _replace_topics(db, user, body.topics)
     _replace_cities(db, user, body.cities)
     db.commit()
-    return schemas.OkOut(message="Saved.")
+
+    # Ticking a topic is a request to be shown that topic, and the articles
+    # about it were collected before the tick. Matching again here means the
+    # feed answers the change immediately rather than from the next
+    # collection pass -- see `match_for_user` for why the global attempt flag
+    # cannot do this.
+    matched = _backfill(db, user)
+    return schemas.OkOut(
+        message=f"Saved. {matched} more item(s) now match." if matched else "Saved."
+    )
 
 
 @router.post(
@@ -209,7 +218,13 @@ def save_business(
 
     _attach(db, profile)
     db.commit()
-    return schemas.OkOut(message="Saved.")
+
+    # Changing industry changes which sectors' articles reach them, which is
+    # the single biggest lever on what this product shows.
+    matched = _backfill(db, user)
+    return schemas.OkOut(
+        message=f"Saved. {matched} more item(s) now match." if matched else "Saved."
+    )
 
 
 @router.post("/costs", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
@@ -341,6 +356,19 @@ def accept_brief(
 
 
 # -- helpers -----------------------------------------------------------------
+
+
+def _backfill(db: Session, user: User) -> int:
+    """Re-match this reader after they changed what they follow.
+
+    Cheap -- labels the model already wrote, no network, no model call -- and
+    idempotent, because the unique constraint on (user, article) means a
+    second run inserts nothing. That is what makes it safe to call from every
+    form that touches what a reader matches on.
+    """
+    from app.alerts.matching import match_for_user
+
+    return match_for_user(db, user)
 
 
 def _choice(value: str) -> schemas.ChoiceOut:

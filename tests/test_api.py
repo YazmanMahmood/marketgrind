@@ -316,13 +316,28 @@ def test_registration_reports_a_message_per_field(client) -> None:
     the TypeScript client puts each sentence under its own field."""
     response = client.post(
         "/api/v1/auth/register",
-        json={"fullName": "", "email": "not-an-address", "password": "short"},
+        json={"email": "not-an-address", "password": "short"},
     )
     assert response.status_code == 422
 
     detail = response.json()["detail"]
-    assert set(detail["fields"]) == {"fullName", "email", "password"}
+    # Two fields, because the form is two fields. The name moved to
+    # onboarding: registration is the worst moment to ask anything.
+    assert set(detail["fields"]) == {"email", "password"}
     assert "12" in detail["fields"]["password"], "says the length it wants"
+
+
+def test_registering_needs_only_an_address_and_a_password() -> None:
+    """The name is asked on the next screen and stored empty until then.
+
+    The column is NOT NULL, so empty rather than absent -- and the email
+    templates already guard on it, greeting without a name rather than
+    greeting a blank.
+    """
+    from app.api.v1.schemas import RegisterIn
+
+    body = RegisterIn(email="someone@example.com", password="a long enough one")
+    assert body.full_name is None
 
 
 def test_a_sign_in_cannot_be_talked_into_leaving_the_site() -> None:

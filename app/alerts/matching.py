@@ -66,6 +66,21 @@ log = get_logger("matching")
 #: things users have already been shown and then discarded.
 MATCH_WINDOW = dt.timedelta(days=2)
 
+#: How far back a brand-new account's first feed reaches.
+#:
+#: Longer than MATCH_WINDOW, and for the opposite reason. The window above is
+#: about not redoing work; this one is about a reader's first impression. An
+#: account that finishes onboarding and lands on an empty overview has been
+#: told, in the only way that counts, that there is nothing here -- and the
+#: articles that would have answered them were collected last week and are
+#: already marked attempted.
+#:
+#: A month is enough for the feed to look alive without burying them, and it
+#: roughly matches how far the impact and dependency panels already look
+#: back. Everything collected would be fuller and worse: old news presented
+#: as "what moved" is misleading.
+BACKFILL_WINDOW = dt.timedelta(days=30)
+
 
 @dataclass
 class MatchStats:
@@ -329,7 +344,12 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
             # already enforces one match per user per article, and asking it
             # to decide is both faster and free of the race a check-then-insert
             # has when two workers run at once.
-            result = db.execute(
+            # RETURNING for the same reason as above: this driver reports a
+            # rowcount of 1 for a row ON CONFLICT skipped, so the split
+            # between "created" and "already matched" in the pipeline stats
+            # was wrong in the admin portal -- every duplicate counted as new.
+            # The data was always right; only the count was not.
+            inserted = db.execute(
                 insert(Match)
                 .values(
                     user_id=item.user_id,
@@ -339,8 +359,9 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
                     matched_at=now,
                 )
                 .on_conflict_do_nothing(constraint="uq_matches_user_article")
-            )
-            if result.rowcount:
+                .returning(Match.id)
+            ).scalar()
+            if inserted is not None:
                 stats.record(reason)
             else:
                 stats.already_matched += 1
@@ -363,6 +384,96 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
 
     log.info("matching finished", extra={"result": stats.summary_line()})
     return stats
+
+
+def match_for_user(
+    db: Session,
+    user: User,
+    since: dt.datetime | None = None,
+    limit: int = 500,
+) -> int:
+    """Match recent articles against one user. Returns how many were created.
+
+    This exists because `match_attempted_at` is a *global* flag. It means
+    "this article has been offered to everybody who existed when it was
+    collected", which is exactly right for a nightly pass and exactly wrong
+    for somebody who signed up this morning: every article older than their
+    account is permanently invisible to them, and their feed is empty on the
+    day they are most likely to decide whether this product is worth
+    anything.
+
+    So this ignores that flag and asks a narrower question -- what, in the
+    last month, would have reached *this* reader -- against the labels the
+    model already wrote. No model call, no network, nothing that cannot run
+    while somebody waits.
+
+    **It deliberately does not set `match_attempted_at`.** Setting it would
+    tell the nightly pass that these articles have been shown to everyone,
+    and every other user would silently stop receiving them. The flag belongs
+    to the global pass and only the global pass may write it.
+
+    Safe to run repeatedly. The unique constraint on (user, article) makes a
+    second run insert nothing, which is what lets this be called whenever a
+    profile changes rather than only once.
+    """
+    interests = load_interests(db, user)
+    if not interests.follows_anything:
+        return 0
+
+    cutoff = since or (dt.datetime.now(dt.UTC) - BACKFILL_WINDOW)
+    articles = list(
+        db.scalars(
+            select(Article)
+            .where(
+                Article.analysis_status == AnalysisStatus.DONE,
+                Article.fetched_at >= cutoff,
+            )
+            .order_by(Article.published_at.desc().nullslast())
+            .limit(limit)
+        )
+    )
+    if not articles:
+        return 0
+
+    now = dt.datetime.now(dt.UTC)
+    created = 0
+
+    for article in articles:
+        if not article.effective_relevant:
+            continue
+
+        companies, cities, commodities, labels = entities_of(db, article)
+        outcome = reason_for(article, interests, companies, cities, commodities, labels)
+        if outcome is None:
+            continue
+
+        reason, value = outcome
+        # RETURNING, not rowcount. `ON CONFLICT DO NOTHING` still reports a
+        # rowcount of 1 for a row it skipped on this driver, so counting that
+        # way told a returning reader that eighteen new items had arrived
+        # every time they saved a form. RETURNING yields a row only for an
+        # insert that actually happened.
+        inserted = db.execute(
+            insert(Match)
+            .values(
+                user_id=user.id,
+                article_id=article.id,
+                reason=reason,
+                matched_value=value[:200],
+                matched_at=now,
+            )
+            .on_conflict_do_nothing(constraint="uq_matches_user_article")
+            .returning(Match.id)
+        ).scalar()
+        if inserted is not None:
+            created += 1
+
+    db.commit()
+    log.info(
+        "backfilled one reader",
+        extra={"user_id": user.id, "considered": len(articles), "created": created},
+    )
+    return created
 
 
 def pending_matches(db: Session, user_id: int, limit: int = 50) -> list[Match]:
