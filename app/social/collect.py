@@ -93,23 +93,44 @@ def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
         if row is not None:
             row.title = upload.title or row.title
             row.body = upload.description or row.body
+            _apply_counts(row, upload)
             continue
-        db.add(
-            SocialPost(
-                profile_id=profile.id,
-                platform_post_id=upload.video_id,
-                url=upload.url,
-                title=upload.title or None,
-                body=upload.description or None,
-                published_at=upload.published_at,
-                collected_at=now,
-            )
+        post = SocialPost(
+            profile_id=profile.id,
+            platform_post_id=upload.video_id,
+            url=upload.url,
+            title=upload.title or None,
+            body=upload.description or None,
+            published_at=upload.published_at,
+            collected_at=now,
         )
+        _apply_counts(post, upload)
+        db.add(post)
         new += 1
 
     profile.verified_at = profile.verified_at or now
     db.commit()
     return new
+
+
+def _apply_counts(row: SocialPost, upload) -> None:
+    """Refresh the engagement counts on a stored post.
+
+    Deliberately overwritten on every pass, unlike `analysed_at`. The counts
+    are the one thing here that is *supposed* to move: a view count frozen at
+    whatever it was the day we first saw the video is not a trend, it is a
+    fossil, and `app/social/engagement.py` would be comparing the age of our
+    rows rather than the reach of their posts.
+
+    A count the API did not return leaves the stored one alone rather than
+    nulling it. The usual cause is a statistics call that failed or was
+    refused for quota, and throwing away a figure collected last week
+    because this week's call did not land would lose history to a hiccup.
+    """
+    for attribute in ("view_count", "like_count", "comment_count"):
+        value = getattr(upload, attribute, None)
+        if value is not None:
+            setattr(row, attribute, value)
 
 
 def for_company(db: Session, company: TrackedCompany, client=None) -> Report:

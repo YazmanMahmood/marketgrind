@@ -12,12 +12,22 @@ profile, so every later pass costs a single unit -- a handle can be changed
 by its owner and a channel id cannot, which makes it both cheaper and more
 correct to key on.
 
-**Statistics are a separate call and are not made.** `videos.list` would add
-view and like counts at one unit per fifty videos. It is deliberately left
-out: those counts move constantly, so fetching them means rewriting every
-row on every pass to chase numbers nobody has asked to see, and §5 wants to
-know *what a competitor announced* before it wants to know who watched. The
-columns exist for when that changes.
+**Statistics are a third call, and are now made.** `videos.list` adds view,
+like and comment counts at one unit per fifty videos.
+
+This was deliberately left out at first, on the grounds that the counts move
+constantly, that fetching them means rewriting rows on every pass, and that
+§5 wants to know *what a competitor announced* before it wants to know who
+watched. That reasoning held until the engagement arithmetic was built --
+`app/social/engagement.py` reads exactly these three columns, and without
+this call it would have had nothing to read and would have reported "no
+figures collected" forever. A feature that is honest about being empty is
+still empty.
+
+The original objection was right about the cost and is accepted: a pass
+rewrites the counts on existing rows, by design, because a count that is
+not refreshed is not a trend. One unit per fifty videos against a daily
+10,000 makes that affordable.
 
 **No key is a state, not an error.** A deployment without one gets a plain
 report saying so, in the same shape as a platform that offers no method at
@@ -43,6 +53,12 @@ API_BASE = "https://www.googleapis.com/youtube/v3"
 #: calls are list methods, and a list method costs one unit.
 UNITS_PER_CHANNEL_LOOKUP = 1
 UNITS_PER_PAGE_OF_UPLOADS = 1
+#: `videos.list` costs one unit per call and takes up to fifty ids at once,
+#: so one page of uploads is one more unit.
+UNITS_PER_PAGE_OF_STATISTICS = 1
+
+#: What `videos.list` accepts in a single `id` parameter.
+STATISTICS_BATCH = 50
 
 #: The platform this module serves. Named so a reader of `app/social/` can
 #: see at a glance that only one of the five has a collector behind it.
@@ -57,6 +73,13 @@ class Upload:
     title: str
     description: str
     published_at: dt.datetime | None
+
+    #: None means the API did not return it, which is not the same as zero
+    #: and must never be stored as one. A video with likes hidden by its
+    #: owner is the ordinary case, not an error.
+    view_count: int | None = None
+    like_count: int | None = None
+    comment_count: int | None = None
 
     @property
     def url(self) -> str:
@@ -205,6 +228,43 @@ class YouTubeClient:
         return uploads, ""
 
 
+    def statistics(self, video_ids: list[str]) -> tuple[dict[str, dict], str]:
+        """View, like and comment counts for up to fifty videos. One unit.
+
+        Returned keyed by video id rather than as a list, because the API
+        omits videos it cannot return rather than returning a placeholder --
+        a private or deleted video simply is not in the reply, and zipping
+        the answer against the request would silently shift every count onto
+        the wrong video.
+
+        A count the API does not return stays absent. Owners can hide like
+        counts, comments can be disabled, and both are ordinary states that
+        must not be recorded as zero.
+        """
+        if not video_ids:
+            return {}, ""
+
+        payload, error = self._get(
+            "videos",
+            {"part": "statistics", "id": ",".join(video_ids[:STATISTICS_BATCH])},
+        )
+        if error:
+            return {}, error
+
+        counts: dict[str, dict] = {}
+        for item in (payload or {}).get("items") or []:
+            video_id = item.get("id")
+            if not video_id:
+                continue
+            stats = item.get("statistics") or {}
+            counts[video_id] = {
+                "view_count": _count(stats.get("viewCount")),
+                "like_count": _count(stats.get("likeCount")),
+                "comment_count": _count(stats.get("commentCount")),
+            }
+        return counts, ""
+
+
 def collect(
     handle: str,
     channel_id: str | None = None,
@@ -249,6 +309,24 @@ def collect(
     if error:
         return Collected(channel_id=channel_id, limitation=error, units_spent=spent)
 
+    # Counts last, and never fatally. Uploads without engagement figures are
+    # most of what this product is for -- what a competitor announced -- so a
+    # statistics call that fails must not throw away the titles that did
+    # arrive. The figures are simply absent, which is a state everything
+    # downstream already handles.
+    if uploads:
+        counts, stats_error = client.statistics([upload.video_id for upload in uploads])
+        spent += UNITS_PER_PAGE_OF_STATISTICS
+        if stats_error:
+            log.info("youtube statistics unavailable", extra={"why": stats_error})
+        for upload in uploads:
+            found = counts.get(upload.video_id)
+            if not found:
+                continue
+            upload.view_count = found["view_count"]
+            upload.like_count = found["like_count"]
+            upload.comment_count = found["comment_count"]
+
     log.info(
         "youtube uploads collected",
         extra={"handle": handle, "count": len(uploads), "units": spent},
@@ -264,3 +342,20 @@ def _parsed(value: str | None) -> dt.datetime | None:
         return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def _count(value) -> int | None:
+    """One statistic, as an integer, or None when there is not one.
+
+    The API returns these as strings and omits the field entirely where the
+    owner has hidden it. Absent stays absent: a video with likes hidden has
+    an unknown number of likes, not nought, and storing a zero would hand
+    `app/social/engagement.py` a figure nobody measured.
+    """
+    if value is None:
+        return None
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        return None
+    return count if count >= 0 else None

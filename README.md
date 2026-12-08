@@ -545,7 +545,11 @@ every newspaper, because a company is first-party on what it did and not
 neutral about its market. For a Pakistani firm an expansion reaches its own
 press page long before it reaches anyone's feed.
 
-**Engagement** is arithmetic, with no model anywhere near it. Views, likes
+**Engagement** is arithmetic, with no model anywhere near it. Collecting a
+channel costs three quota units rather than two: one to resolve the handle,
+one to read the uploads, one to read their view, like and comment counts.
+Against a free daily allowance of 10,000 that is still not the constraint on
+any realistic watchlist. Views, likes
 and comments are already stored against each post, so what their audience
 does with what they publish is a median away — and asking a model to
 characterise a trend it could not check would be inventing a finding.
