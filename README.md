@@ -96,8 +96,21 @@ docker compose down -v           # stop AND erase the database
 To run the tests:
 
 ```bash
-docker compose run --rm app pytest
+docker compose run --rm app pytest   # the Python suite
+cd web && npm test                   # the frontend suite
 ```
+
+Two suites, because there are two languages and they guard different things.
+`pytest` covers everything decided on the server: what is collected, what an
+estimate is allowed to claim, what the API will and will not return. `npm
+test` covers what is decided in the browser — how a figure is written, what a
+page does with an error, and whether a form loses work.
+
+The split is worth knowing when you move a rule. "A publisher's text never
+leaves this application" belongs in `pytest`, because the frontend cannot
+show what it is not given. "A range is never collapsed to a midpoint" needs
+both: the backend refuses to publish a midpoint, and the formatter must not
+invent one at the last moment.
 
 ### Running it without Docker
 
