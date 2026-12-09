@@ -264,6 +264,12 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
         >
           {profile.handle}
         </a>
+        {/* A search result is not the company saying "this is ours". The
+            difference is the whole claim the panel makes, so it is said
+            beside the handle rather than left to the note underneath. */}
+        {profile.verification !== "declared" && (
+          <Chip tone="caution">found by search, not verified</Chip>
+        )}
         {profile.postCount > 0 ? (
           <span className="text-2xs text-ink-subtle">
             {profile.postCount} post{profile.postCount === 1 ? "" : "s"}

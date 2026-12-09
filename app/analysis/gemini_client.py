@@ -113,6 +113,7 @@ class GeminiClient:
         json_object: bool = True,
         temperature: float = 0.1,
         max_tokens: int = 1600,
+        tools: list[dict[str, Any]] | None = None,
     ) -> LlmResult:
         """Make one request, retrying transient failures.
 
@@ -140,8 +141,13 @@ class GeminiClient:
                 "maxOutputTokens": max(max_tokens, MIN_OUTPUT_TOKENS),
             },
         }
-        if json_object:
+        # A grounded call cannot also ask for a JSON mime type: the API
+        # rejects the pair. The JSON is still pulled out of the text below,
+        # so a caller gets `data` either way.
+        if json_object and not tools:
             body["generationConfig"]["responseMimeType"] = "application/json"
+        if tools:
+            body["tools"] = tools
 
         url = f"{API_BASE}/models/{self.model}:generateContent"
         started = time.monotonic()
@@ -178,7 +184,11 @@ class GeminiClient:
 
             if response.status_code == 429:
                 result.rate_limited = True
-                result.error = "rate limited"
+                # The body says which limit: requests a minute, a daily
+                # cap, or a tool this tier does not have. Those call for
+                # different responses, so the message is kept.
+                result.error = f"rate limited: {_message_of(response)}"[:300]
+                result.raw_response = response.text[:4000]
                 result.attempts.append("429")
                 if attempt < self.max_retries:
                     time.sleep(_backoff(attempt))
@@ -264,6 +274,15 @@ def _fill_from(result: LlmResult, payload: dict[str, Any], json_object: bool) ->
 
     result.text = text
     result.ok = True
+
+    # What a grounded reply actually looked at. Kept as (title, uri) pairs
+    # so a caller can say "this came from a search result" rather than
+    # "the model remembered it", which is the whole difference.
+    grounding = first.get("groundingMetadata") or {}
+    for chunk in grounding.get("groundingChunks") or []:
+        web = chunk.get("web") or {}
+        if web.get("uri"):
+            result.sources.append({"title": str(web.get("title") or ""), "uri": str(web["uri"])})
 
     if json_object:
         parsed = extract_json(text)

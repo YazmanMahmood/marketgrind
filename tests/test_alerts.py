@@ -322,6 +322,46 @@ def fact() -> ExtractedFact:
     )
 
 
+def _finding(headline: str = "Opened a second line at Pezu", assessed: bool = False):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        company=SimpleNamespace(name="Lucky Cement"),
+        headline=headline,
+        kind=SimpleNamespace(value="expansion"),
+        verification=SimpleNamespace(value="assessed" if assessed else "reported"),
+        evidence="our second line at Pezu is now running",
+        post=SimpleNamespace(
+            url="https://www.instagram.com/p/C9abcDEF12/",
+            profile=SimpleNamespace(platform=SimpleNamespace(value="instagram")),
+        ),
+    )
+
+
+def test_a_digest_carries_what_competitors_said_after_the_news(
+    user: User, source: Source
+) -> None:
+    pairs = [(make_match(), make_article(source))]
+    _, html, text, _ = render_digest(user, pairs, [_finding(assessed=True)])
+
+    for body in (html, text):
+        assert "Lucky Cement" in body and "Opened a second line at Pezu" in body
+        assert "instagram" in body
+        assert "https://www.instagram.com/p/C9abcDEF12/" in body
+        # Said beside the finding, not left to a footer: the reader must see
+        # that this is the company's own claim, and that this one is our
+        # reading of it rather than a quote.
+        assert "not what anyone has confirmed" in body
+        assert "our reading" in body
+        assert body.index("Govt raises petrol price") < body.index("Opened a second line")
+
+
+def test_a_digest_with_findings_but_no_news_still_has_a_subject(user: User) -> None:
+    subject, html, text, _ = render_digest(user, [], [_finding(), _finding("Cut bag prices")])
+    assert "2 things your competitors announced" in subject
+    assert "Cut bag prices" in html and "Cut bag prices" in text
+
+
 def test_a_digest_renders_both_bodies(user: User, source: Source, fact: ExtractedFact) -> None:
     pairs = [(make_match(), make_article(source, facts=[fact]))]
     subject, html, text, unsubscribe = render_digest(user, pairs)

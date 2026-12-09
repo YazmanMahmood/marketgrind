@@ -103,23 +103,42 @@ def digest_subject(pairs: list[tuple[Match, Article]], when: dt.datetime) -> str
 
 
 def render_digest(
-    user: User, pairs: list[tuple[Match, Article]]
+    user: User,
+    pairs: list[tuple[Match, Article]],
+    findings: list | None = None,
 ) -> tuple[str, str, str, str]:
-    """Returns (subject, html, text, unsubscribe_url)."""
+    """Returns (subject, html, text, unsubscribe_url).
+
+    `findings` are what the companies this reader watches said about
+    themselves on their own channels since the last digest -- read by a
+    model from their posts, never confirmed by anyone, and the templates say
+    so. They come after the news, because a newspaper's report of a price
+    rise outranks a competitor's own announcement of a sale.
+    """
     settings = get_settings()
     when = dt.datetime.now(settings.tz)
     context = _context(user)
+    findings = list(findings or [])
 
     high = [(m, a) for m, a in pairs if a.effective_urgency and a.effective_urgency.value == "high"]
     rest = [(m, a) for m, a in pairs if (m, a) not in high]
+
+    if pairs:
+        subject = digest_subject(pairs, when)
+    else:
+        subject = (
+            f"{len(findings)} thing{'' if len(findings) == 1 else 's'} your "
+            f"competitors announced -- {when.strftime('%d %b')}"
+        )
 
     context.update(
         {
             "pairs": pairs,
             "high": high,
             "rest": rest,
+            "findings": findings,
             "when": when,
-            "subject": digest_subject(pairs, when),
+            "subject": subject,
         }
     )
 

@@ -245,6 +245,36 @@ def _deliver(
     return result
 
 
+def recent_findings(db: Session, user_id: int, hours: int = 24) -> list:
+    """What this reader's watched companies said about themselves lately.
+
+    Findings are read from the companies' own posts (see app/social), so
+    they carry no match row and no "sent" record; the window is the digest
+    interval, which is what stops yesterday's finding arriving twice. Loaded
+    with their post and account, because the template links the post and
+    names the platform.
+    """
+    from sqlalchemy.orm import joinedload
+
+    from app.models.social import SocialFinding, SocialPost
+    from app.models.user import TrackedCompany
+
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(hours=hours)
+    return list(
+        db.scalars(
+            select(SocialFinding)
+            .join(TrackedCompany, TrackedCompany.id == SocialFinding.tracked_company_id)
+            .where(TrackedCompany.user_id == user_id, SocialFinding.created_at >= since)
+            .options(
+                joinedload(SocialFinding.company),
+                joinedload(SocialFinding.post).joinedload(SocialPost.profile),
+            )
+            .order_by(SocialFinding.created_at.desc())
+            .limit(20)
+        )
+    )
+
+
 def send_digest_to(
     db: Session,
     user: User,
@@ -254,12 +284,13 @@ def send_digest_to(
     """Build and send one user's digest. Never raises for an ordinary failure."""
     pairs = unsent_matches(db, user.id)
     pairs = [(m, a) for m, a in pairs if not already_sent(db, user.id, a.id)]
+    findings = recent_findings(db, user.id)
 
-    if not pairs:
+    if not pairs and not findings:
         stats.skipped_nothing_to_say += 1
         return
 
-    subject, html, text, unsubscribe = render_digest(user, pairs)
+    subject, html, text, unsubscribe = render_digest(user, pairs, findings)
     result = _deliver(
         db, user, NotificationKind.DIGEST, subject, html, text, pairs, provider, unsubscribe
     )

@@ -66,6 +66,10 @@ COMPETITOR_INTERVAL_MINUTES = 15
 # a slow mail provider cannot hold up the matching pass.
 IMMEDIATE_INTERVAL_MINUTES = 10
 
+# One grounded Gemini request per watched company per run. Daily, because
+# Google's index of a company's posts moves by the day, not the hour.
+SOCIAL_SEARCH_INTERVAL_HOURS = 24
+
 # How often cost estimates are worked out for new matches. Nothing depends on
 # this for correctness -- opening an alert computes the estimate anyway -- so
 # it exists only to make sure the figure is already there when the page loads
@@ -261,6 +265,19 @@ def read_competitors() -> None:
     _job("competitors", lambda db: refresh(db, limit=COMPETITOR_BATCH_SIZE))
 
 
+def social_search() -> None:
+    """Find each watched company's public social posts through Google.
+
+    Once a day, because each company costs one grounded Gemini request and
+    what Google has indexed does not change by the hour. Posts it stores
+    are read by the analysis step in the same pass, so a finding is on the
+    page and in the next digest without waiting for anything else.
+    """
+    from app.social.search import run
+
+    _job("social_search", lambda db: run(db))
+
+
 def send_immediate() -> None:
     """Email high-urgency matches at once.
 
@@ -383,6 +400,21 @@ def build_scheduler() -> BlockingScheduler:
         # Well after analysis: there is nothing to read until articles have
         # been analysed and their companies extracted.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=8),
+    )
+    scheduler.add_job(
+        social_search,
+        trigger="interval",
+        hours=SOCIAL_SEARCH_INTERVAL_HOURS,
+        id="social_search",
+        name="Search for competitors' public social posts",
+        coalesce=True,
+        max_instances=1,
+        # In the small hours, after the day's collection has settled and
+        # before anybody's digest hour.
+        next_run_time=dt.datetime.now(settings.tz).replace(
+            hour=3, minute=0, second=0, microsecond=0
+        )
+        + dt.timedelta(days=1),
     )
     scheduler.add_job(
         send_immediate,

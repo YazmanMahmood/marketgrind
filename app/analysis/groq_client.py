@@ -77,6 +77,10 @@ class LlmResult:
     error: str | None = None
     raw_response: str | None = None
     attempts: list[str] = field(default_factory=list)
+    #: What a grounded reply searched and cited: one {"title", "uri"} per
+    #: source Gemini's Google Search tool returned. Empty for an ordinary
+    #: call, and always empty from Groq, which has no such tool.
+    sources: list[dict[str, str]] = field(default_factory=list)
 
     def to_log(self, article_id: int | None = None) -> LlmCallLog:
         """The database row for this call.

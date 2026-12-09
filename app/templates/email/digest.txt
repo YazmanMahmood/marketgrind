@@ -49,6 +49,24 @@ ALSO TODAY
 {% endfor %}
 {%- endif %}
 
+{%- if findings %}
+
+WHAT YOUR COMPETITORS SAID
+{{ '=' * 60 }}
+Read from posts on their own channels. What a company says about itself,
+not what anyone has confirmed.
+{% for finding in findings %}
+{{ loop.index }}. {{ finding.company.name }}: {{ finding.headline }}
+   {{ finding.kind.value.replace('_', ' ') }}{% if finding.post and finding.post.profile %} | on {{ finding.post.profile.platform.value }}{% endif %}{% if finding.verification.value == 'assessed' %} | our reading, not a quote{% endif %}
+{% if finding.evidence %}
+   "{{ finding.evidence }}"
+{% endif %}
+{% if finding.post %}
+   The post: {{ finding.post.url }}
+{% endif %}
+{% endfor %}
+{%- endif %}
+
 {{ '-' * 60 }}
 Your dashboard: {{ base_url }}/dashboard
 

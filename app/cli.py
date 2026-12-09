@@ -880,6 +880,55 @@ def cmd_social(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_social_search(args: argparse.Namespace) -> int:
+    """Find each company's public Instagram, Facebook and X posts via Google.
+
+    One grounded Gemini request per company, so the spend is visible in the
+    count printed at the end. Nothing is fetched from a platform: what is
+    stored is what Google's index had, and every account recorded this way
+    is marked unverified until the company's own website says otherwise.
+    """
+    from sqlalchemy import select
+
+    from app.db import session_scope
+    from app.models.enums import WatchStatus
+    from app.models.user import TrackedCompany
+    from app.social import analyse as social_analyse
+    from app.social import search as social_search
+
+    with session_scope() as db:
+        companies = list(
+            db.scalars(
+                select(TrackedCompany)
+                .where(TrackedCompany.status == WatchStatus.CONFIRMED)
+                .order_by(TrackedCompany.name)
+            )
+        )
+        if args.company:
+            wanted = args.company.lower()
+            companies = [c for c in companies if wanted in c.name.lower()]
+        if not companies:
+            print("No confirmed companies to search for.")
+            return 0
+
+        stored = 0
+        for company in companies:
+            report = social_search.for_company(db, company)
+            stored += report.stored
+            if report.found:
+                print(
+                    f"  {company.name}: {len(report.found)} post(s) found, "
+                    f"{report.stored} new"
+                )
+                if not args.no_analyse and report.stored:
+                    social_analyse.for_company(db, company)
+            else:
+                print(f"  {company.name}: {report.limitation}")
+        print()
+        print(f"{stored} new post(s) stored, {len(companies)} Gemini search request(s).")
+    return 0
+
+
 def cmd_social_analyse(args: argparse.Namespace) -> int:
     """Read what each company published, and write down what it says.
 
@@ -1314,6 +1363,18 @@ def main(argv: list[str] | None = None) -> int:
         "--collect-only", action="store_true", help="skip discovery, collect only"
     )
     social.set_defaults(func=cmd_social)
+
+    social_search_cmd = sub.add_parser(
+        "social-search",
+        help="find each company's public Instagram, Facebook and X posts via Google",
+    )
+    social_search_cmd.add_argument(
+        "--company", help="only companies whose name contains this"
+    )
+    social_search_cmd.add_argument(
+        "--no-analyse", action="store_true", help="store what is found, read it later"
+    )
+    social_search_cmd.set_defaults(func=cmd_social_search)
 
     social_analyse_cmd = sub.add_parser(
         "social-analyse",

@@ -539,6 +539,21 @@ blank panel, "LinkedIn forbids this", "X would charge for this", "nobody has
 made a YouTube key yet" and "a bug" are indistinguishable -- and exactly one
 of those is something the reader can fix this afternoon.
 
+**Search discovery** (`app/social/search.py`) asks Google, through Gemini's
+Google Search tool, for a company's public Instagram, Facebook and X posts
+-- the permalink, the caption or snippet as indexed, and a date where the
+result carried one. No platform is fetched. Every account found this way is
+stored `unverified` with a note saying so, and the panel labels it "found by
+search, not verified"; a URL the model wrote without a search source behind
+it is kept but marked as the model's own. Posts land in the same
+`social_posts` table as YouTube uploads, are de-duplicated by the same
+constraint, and are read by the same Gemini analysis step, so a finding
+reaches the competitor panel and the next digest's "What your competitors
+said" section without any further plumbing. `python -m app.cli
+social-search` runs it by hand; the worker runs it nightly. It needs a
+Gemini key whose tier includes Search grounding: on a key without that
+quota the API answers 429 and the command says so.
+
 **Browser collection** (`app/social/browser.py`) is the one place this
 product presents itself as a browser rather than as itself. It drives a
 headless Chromium through [scrapling](https://github.com/D4Vinci/Scrapling)

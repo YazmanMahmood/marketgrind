@@ -43,6 +43,34 @@
     {% endfor %}
   {% endif %}
 
+  {% if findings %}
+    <p style="margin:{{ '24px' if pairs else '0' }} 0 4px 0; font-family:Arial,Helvetica,sans-serif;
+              font-size:12px; font-weight:bold; text-transform:uppercase; letter-spacing:0.5px;
+              color:{{ colours['text-subtle'] }};">What your competitors said</p>
+    <p style="margin:0 0 10px 0; font-family:Arial,Helvetica,sans-serif; font-size:12px;
+              color:{{ colours['text-subtle'] }};">Read from posts on their own channels. What a
+      company says about itself, not what anyone has confirmed.</p>
+    {% for finding in findings %}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+             style="margin:0 0 12px 0; border-left:3px solid {{ colours['border'] }};">
+        <tr>
+          <td style="padding:4px 12px; font-family:Arial,Helvetica,sans-serif;">
+            <p style="margin:0; font-size:14px; color:{{ colours['text'] }};">
+              <strong>{{ finding.company.name }}</strong>: {{ finding.headline }}
+            </p>
+            <p style="margin:4px 0 0 0; font-size:12px; color:{{ colours['text-subtle'] }};">
+              {{ finding.kind.value.replace('_', ' ') }}{% if finding.post and finding.post.profile %} &middot; on {{ finding.post.profile.platform.value }}{% endif %}{% if finding.verification.value == 'assessed' %} &middot; our reading, not a quote{% endif %}
+              {% if finding.post %} &middot; <a href="{{ finding.post.url }}" style="color:{{ colours['text-subtle'] }};">the post</a>{% endif %}
+            </p>
+            {% if finding.evidence %}
+              <p style="margin:4px 0 0 0; font-size:12px; font-style:italic; color:{{ colours['text-subtle'] }};">&ldquo;{{ finding.evidence }}&rdquo;</p>
+            {% endif %}
+          </td>
+        </tr>
+      </table>
+    {% endfor %}
+  {% endif %}
+
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
     <tr>
       <td align="center">
