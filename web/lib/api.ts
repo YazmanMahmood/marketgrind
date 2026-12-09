@@ -32,6 +32,7 @@ import type {
   DependencyHistory,
   Development,
   Evaluation,
+  Facts,
   Feed,
   ImpactLedger,
   ImpactWorking,
@@ -163,6 +164,13 @@ function query(params: Record<string, string | number | boolean | undefined | nu
   return text ? `?${text}` : "";
 }
 
+export interface FactFilters extends Record<string, string | number | boolean | undefined | null> {
+  commodity?: string;
+  days?: number;
+  offset?: number;
+  limit?: number;
+}
+
 export interface FeedFilters extends Record<string, string | number | boolean | undefined | null> {
   topic?: string;
   urgency?: string;
@@ -232,6 +240,8 @@ export const api = {
   overview: () => request<Overview>("/api/v1/overview"),
 
   feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
+
+  facts: (filters: FactFilters = {}) => request<Facts>(`/api/v1/facts${query(filters)}`),
 
   event: (id: number) => request<MarketEvent>(`/api/v1/events/${id}`),
 

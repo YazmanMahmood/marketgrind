@@ -258,6 +258,49 @@ export interface Feed {
   limit: number;
 }
 
+/** A printed figure with the article it came from. Never without one. */
+export interface FactRow extends Fact {
+  articleId: number;
+  articleTitle: string | null;
+  sourceName: string | null;
+  publishedAt: string | null;
+  url: string | null;
+}
+
+export interface FactReading {
+  date: string;
+  value: number;
+  articleId: number;
+  sourceName: string;
+}
+
+/**
+ * One commodity across the window, as arithmetic over its printed readings.
+ * `change` is null below two readings or off a zero base; `plottable` is
+ * false below two dated readings, and the view must not draw a line then.
+ */
+export interface FactCommodity {
+  commodity: string;
+  count: number;
+  unit: string | null;
+  readings: FactReading[];
+  latestValue: number | null;
+  latestDate: string | null;
+  change: number | null;
+  plottable: boolean;
+}
+
+export interface Facts {
+  items: FactRow[];
+  total: number;
+  offset: number;
+  limit: number;
+  commodity: string | null;
+  windowDays: number;
+  windowChoices: number[];
+  commodities: FactCommodity[];
+}
+
 export interface IndicatorPoint {
   date: string;
   value: number;

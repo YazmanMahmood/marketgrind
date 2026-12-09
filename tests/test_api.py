@@ -1130,6 +1130,44 @@ def test_a_notice_says_whether_it_is_still_showing() -> None:
     assert serialise.company_notice(row).still_up is False
 
 
+def test_a_printed_figure_cannot_be_listed_without_its_article() -> None:
+    """The facts ledger exists to show the numbers we did not produce. A
+    row with no page behind it would be one we did."""
+    fields = schemas.FactRowOut.model_fields
+    assert fields["article_id"].is_required()
+    assert "evidence" in fields
+
+
+def test_a_commodity_summary_never_claims_a_change_from_one_reading() -> None:
+    import datetime as dt
+
+    from app.users.facts import Reading, Summary
+
+    one = Summary(commodity="cement", count=1, unit="PKR per bag")
+    one.readings.append(Reading(dt.date(2026, 12, 1), 1400.0, "PKR per bag", 1, "BR"))
+    assert one.change is None
+
+    two = Summary(commodity="cement", count=2, unit="PKR per bag")
+    two.readings.append(Reading(dt.date(2026, 11, 1), 1400.0, "PKR per bag", 1, "BR"))
+    two.readings.append(Reading(dt.date(2026, 12, 1), 1470.0, "PKR per bag", 2, "BR"))
+    assert two.change == 0.05
+
+    zero = Summary(commodity="x", count=2, unit=None)
+    zero.readings.append(Reading(dt.date(2026, 11, 1), 0.0, None, 1, "BR"))
+    zero.readings.append(Reading(dt.date(2026, 12, 1), 5.0, None, 2, "BR"))
+    assert zero.change is None, "no percentage off a zero base"
+
+
+def test_the_facts_window_is_clamped_to_what_is_offered() -> None:
+    from app.users.facts import DEFAULT_WINDOW, WINDOW_CHOICES, window_for
+
+    assert window_for(None) == DEFAULT_WINDOW
+    assert window_for(10_000) == DEFAULT_WINDOW
+    for choice in WINDOW_CHOICES:
+        assert window_for(choice) == choice
+    assert schemas.FactsOut.model_fields["window_choices"].default_factory is not None
+
+
 def test_a_development_on_the_shared_timeline_says_whose_it_is() -> None:
     """The list that spans every watched company has to say which company
     each line is about, or the client cannot lay them side by side. Optional

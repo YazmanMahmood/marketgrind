@@ -84,6 +84,41 @@ def fact(row) -> schemas.FactOut:
     )
 
 
+def fact_row(row, article: Article) -> schemas.FactRowOut:
+    """A fact with the article it came from attached."""
+    base = fact(row)
+    return schemas.FactRowOut(
+        **base.model_dump(),
+        article_id=article.id,
+        article_title=article.display_title,
+        source_name=article.source.name if article.source else None,
+        published_at=article.published_at,
+        url=article.url,
+    )
+
+
+def fact_commodity(summary) -> schemas.FactCommodityOut:
+    latest = summary.latest
+    return schemas.FactCommodityOut(
+        commodity=summary.commodity,
+        count=summary.count,
+        unit=summary.unit,
+        readings=[
+            schemas.FactReadingOut(
+                date=reading.date,
+                value=reading.value,
+                article_id=reading.article_id,
+                source_name=reading.source_name,
+            )
+            for reading in summary.readings
+        ],
+        latest_value=latest.value if latest else None,
+        latest_date=latest.date if latest else None,
+        change=summary.change,
+        plottable=len(summary.readings) >= 2,
+    )
+
+
 def impact(estimate: ImpactEstimate | None) -> schemas.ImpactOut | None:
     """An estimate as the API returns it: percentages first.
 

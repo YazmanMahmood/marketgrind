@@ -1,0 +1,160 @@
+"""The figures our sources printed, as a ledger anyone signed in can read.
+
+Every row in `extracted_facts` is a number that appeared in an article and
+was checked against its text before it was stored. This module lists them,
+newest first, and sums them up per commodity: how many readings, the latest
+one, and how far it has moved since the first reading in the window.
+
+Not per reader. The feed and the overview answer "what reached *me*"; this
+answers "what did the press print a figure for", which is the same for
+everyone and is the raw material the per-reader answers are built from. A
+reader who wants only what they buy has the dependencies page for that.
+
+What is deliberately not here: any figure that was not printed. A commodity
+with one reading has no change; a commodity with none is not listed. The
+summary is arithmetic over stored rows, never a model's view of the market.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, joinedload
+
+from app.models.content import Article, ExtractedFact
+
+#: The windows the page may ask for. Served, so the control cannot offer a
+#: range the server would refuse.
+WINDOW_CHOICES = (30, 90, 180, 365)
+DEFAULT_WINDOW = 90
+
+
+@dataclass
+class Reading:
+    """One printed figure, at the moment it was printed."""
+
+    date: dt.date
+    value: float
+    unit: str | None
+    article_id: int
+    source_name: str
+
+
+@dataclass
+class Summary:
+    """One commodity across the window."""
+
+    commodity: str
+    count: int
+    unit: str | None
+    readings: list[Reading] = field(default_factory=list)
+
+    @property
+    def latest(self) -> Reading | None:
+        return self.readings[-1] if self.readings else None
+
+    @property
+    def first(self) -> Reading | None:
+        return self.readings[0] if self.readings else None
+
+    @property
+    def change(self) -> float | None:
+        """Fraction moved from the first reading to the latest, or None.
+
+        None with fewer than two readings, or when the first is zero: one
+        figure is not a trend, and a change off a zero base is not a figure.
+        """
+        if len(self.readings) < 2 or not self.first or not self.first.value:
+            return None
+        return (self.latest.value - self.first.value) / abs(self.first.value)
+
+
+def window_for(days: int | None) -> int:
+    """Clamp a requested window to one we offer."""
+    return days if days in WINDOW_CHOICES else DEFAULT_WINDOW
+
+
+def _since(days: int) -> dt.datetime:
+    return dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
+
+
+def _when(fact: ExtractedFact, article: Article) -> dt.date | None:
+    """The day a figure applies to: its own effective date, else the day it
+    was printed. A fact with neither is not plotted."""
+    if fact.effective_date:
+        return fact.effective_date
+    return article.published_at.date() if article.published_at else None
+
+
+def browse(
+    db: Session,
+    commodity: str | None = None,
+    days: int = DEFAULT_WINDOW,
+    offset: int = 0,
+    limit: int = 50,
+) -> tuple[list[tuple[ExtractedFact, Article]], int]:
+    """Facts newest first, optionally for one commodity. Returns (rows, total)."""
+    conditions = [Article.published_at >= _since(days)]
+    if commodity:
+        conditions.append(ExtractedFact.commodity == commodity)
+
+    total = db.scalar(
+        select(func.count(ExtractedFact.id))
+        .join(Article, Article.id == ExtractedFact.article_id)
+        .where(*conditions)
+    ) or 0
+
+    rows = db.execute(
+        select(ExtractedFact, Article)
+        .join(Article, Article.id == ExtractedFact.article_id)
+        .options(joinedload(Article.source))
+        .where(*conditions)
+        .order_by(Article.published_at.desc().nullslast(), ExtractedFact.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return [(fact, article) for fact, article in rows], total
+
+
+def summaries(db: Session, days: int = DEFAULT_WINDOW) -> list[Summary]:
+    """Every commodity with at least one reading in the window.
+
+    Ordered by how many readings it has, so the things the press writes
+    about most sit first. Readings inside a summary are oldest first, which
+    is what a chart and a first-to-latest change both want.
+    """
+    rows = db.execute(
+        select(ExtractedFact, Article)
+        .join(Article, Article.id == ExtractedFact.article_id)
+        .options(joinedload(Article.source))
+        .where(Article.published_at >= _since(days), ExtractedFact.commodity.is_not(None))
+        .order_by(Article.published_at.asc())
+    ).all()
+
+    by_commodity: dict[str, Summary] = {}
+    for fact, article in rows:
+        summary = by_commodity.setdefault(
+            fact.commodity, Summary(commodity=fact.commodity, count=0, unit=fact.unit)
+        )
+        summary.count += 1
+        summary.unit = summary.unit or fact.unit
+        when = _when(fact, article)
+        value = fact.new_value if fact.new_value is not None else fact.magnitude
+        if when is None or value is None:
+            continue
+        summary.readings.append(
+            Reading(
+                date=when,
+                value=float(value),
+                unit=fact.unit,
+                article_id=article.id,
+                source_name=article.source.name if article.source else "",
+            )
+        )
+
+    for summary in by_commodity.values():
+        summary.readings.sort(key=lambda reading: reading.date)
+
+    return sorted(by_commodity.values(), key=lambda item: (-item.count, item.commodity))

@@ -386,6 +386,43 @@ def feed(
     )
 
 
+@router.get("/facts", response_model=schemas.FactsOut)
+def facts(
+    _user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    commodity: str | None = Query(default=None, max_length=80),
+    days: int = Query(default=None, description="How far back to read."),
+    offset: int = Query(0, ge=0, le=100_000),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """Every figure our sources printed, with the sentence it came from.
+
+    Not per reader: the same ledger for everyone, which is what makes it
+    checkable. The per-commodity summaries are arithmetic over stored rows
+    and carry their readings so a client can draw them without a second
+    request.
+    """
+    from app.users import facts as facts_module
+
+    window = facts_module.window_for(days)
+    rows, total = facts_module.browse(
+        db, commodity=commodity or None, days=window, offset=offset, limit=limit
+    )
+    return schemas.FactsOut(
+        items=[serialise.fact_row(fact, article) for fact, article in rows],
+        total=total,
+        offset=offset,
+        limit=limit,
+        commodity=commodity or None,
+        window_days=window,
+        window_choices=list(facts_module.WINDOW_CHOICES),
+        commodities=[
+            serialise.fact_commodity(summary)
+            for summary in facts_module.summaries(db, days=window)
+        ],
+    )
+
+
 @router.get("/events/{article_id}", response_model=schemas.EventOut)
 def event_detail(
     article_id: int,

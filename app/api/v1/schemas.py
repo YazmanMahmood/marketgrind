@@ -193,6 +193,58 @@ class FactOut(Camel):
     evidence: str | None = None
 
 
+class FactRowOut(FactOut):
+    """A figure with the article it was printed in.
+
+    `article_id` is required for the same reason a development's is: a
+    number with no page behind it is a number we produced, and this ledger
+    exists to show the ones we did not.
+    """
+
+    article_id: int
+    article_title: str | None = None
+    source_name: str | None = None
+    published_at: dt.datetime | None = None
+    url: str | None = None
+
+
+class FactReadingOut(Camel):
+    """One point on a commodity's line: a printed figure on a day."""
+
+    date: dt.date
+    value: float
+    article_id: int
+    source_name: str = ""
+
+
+class FactCommodityOut(Camel):
+    """One commodity across the window, as arithmetic over its readings."""
+
+    commodity: str
+    count: int
+    unit: str | None = None
+    readings: list[FactReadingOut] = Field(default_factory=list)
+    latest_value: float | None = None
+    latest_date: dt.date | None = None
+    #: First reading to latest, as a fraction. None below two readings or
+    #: off a zero base -- never 0, which would claim a stability nobody
+    #: measured.
+    change: float | None = None
+    #: Two or more dated readings. One figure is a dot, not a line.
+    plottable: bool = False
+
+
+class FactsOut(Camel):
+    items: list[FactRowOut] = Field(default_factory=list)
+    total: int = 0
+    offset: int = 0
+    limit: int = 50
+    commodity: str | None = None
+    window_days: int = 90
+    window_choices: list[int] = Field(default_factory=list)
+    commodities: list[FactCommodityOut] = Field(default_factory=list)
+
+
 class ImpactOut(Camel):
     """What a development may cost, as a share of monthly cost.
 
