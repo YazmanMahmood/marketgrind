@@ -467,6 +467,35 @@ export interface Sources {
   silentAfterDays: number;
 }
 
+/**
+ * One of the matcher's six rules as this reader's: what it watches, how
+ * often it fired in the window, and which values fired most. `editAt` is
+ * where its inputs are changed; null means on the monitoring page itself.
+ */
+export interface MonitoringRule {
+  reason: "company" | "dependency" | "city" | "industry" | "keyword" | "topic" | string;
+  terms: string[];
+  defaultTerms: string[];
+  matched: number;
+  top: Array<{ value: string; count: number }>;
+  editAt: string | null;
+}
+
+export interface Monitoring {
+  rules: MonitoringRule[];
+  total: number;
+  windowDays: number;
+  windowChoices: number[];
+  keywordsText: string;
+  industryLabel: string;
+}
+
+export interface KeywordsSaved {
+  terms: string[];
+  matched: number;
+  message: string;
+}
+
 /** A past issue read again: rebuilt from its record, and `note` says what that leaves out. */
 export interface RebuiltIssue {
   issue: Issue;

@@ -515,6 +515,46 @@ class SourcesOut(Camel):
     silent_after_days: int
 
 
+class RuleHitOut(Camel):
+    value: str
+    count: int
+
+
+class MonitoringRuleOut(Camel):
+    """One of the matcher's six rules: what it is watching for this reader
+    right now, how often it fired in the window, and which values fired
+    most. `edit_at` is where its inputs are changed; null means here."""
+
+    reason: str
+    terms: list[str] = Field(default_factory=list)
+    default_terms: list[str] = Field(default_factory=list)
+    matched: int = 0
+    top: list[RuleHitOut] = Field(default_factory=list)
+    edit_at: str | None = None
+
+
+class MonitoringOut(Camel):
+    rules: list[MonitoringRuleOut] = Field(default_factory=list)
+    total: int = 0
+    window_days: int
+    window_choices: list[int] = Field(default_factory=list)
+    keywords_text: str = ""
+    industry_label: str = ""
+
+
+class KeywordsIn(Camel):
+    keywords: str | None = Field(default=None, max_length=2000)
+
+
+class KeywordsOut(Camel):
+    """What was kept, in the form it will be matched, and how many more
+    items now match because of it."""
+
+    terms: list[str] = Field(default_factory=list)
+    matched: int = 0
+    message: str = ""
+
+
 class RebuiltIssueOut(Camel):
     """A past issue read again. `html` is rebuilt from the record of what
     it carried and `note` says what that leaves out; `missing` is how many

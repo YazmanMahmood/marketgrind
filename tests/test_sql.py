@@ -168,6 +168,15 @@ def test_the_newsletters_page_queries_compile_for_postgres(db, user) -> None:
     assert any("LEFT OUTER JOIN matches" in statement for statement in found.statements)
 
 
+def test_the_monitoring_page_queries_compile_for_postgres(db, user) -> None:
+    """A GROUP BY over an enum column and a text column, after the
+    interests loader's own four queries."""
+    from app.users import monitoring
+
+    monitoring.build(db, user, days=30)
+    assert any("GROUP BY matches.reason, matches.matched_value" in s for s in db.statements)
+
+
 # -- the estimator -----------------------------------------------------------
 
 

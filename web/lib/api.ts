@@ -39,10 +39,12 @@ import type {
   Feed,
   MarketAnalysis,
   Markets,
+  Monitoring,
   Newsletters,
   Opportunities,
   ImpactLedger,
   ImpactWorking,
+  KeywordsSaved,
   MarketEvent,
   Me,
   Ok,
@@ -268,6 +270,12 @@ export const api = {
 
   sources: (filters: { q?: string; days?: number } = {}) =>
     request<Sources>(`/api/v1/sources${query(filters)}`),
+
+  monitoring: (filters: { days?: number } = {}) =>
+    request<Monitoring>(`/api/v1/monitoring${query(filters)}`),
+
+  saveKeywords: (keywords: string) =>
+    post<KeywordsSaved>("/api/v1/monitoring/keywords", { keywords }),
 
   marketAnalysis: (filters: { days?: number } = {}) =>
     request<MarketAnalysis>(`/api/v1/analysis/market${query(filters)}`),

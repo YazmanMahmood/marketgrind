@@ -77,7 +77,7 @@ export const NAV: NavGroup[] = [
       { href: "/newsletters", label: "Newsletters", icon: Mail, ready: true },
       { href: "/sources", label: "Sources", icon: Activity, ready: true },
       { href: "/settings", label: "Business Profile", icon: UserCircle, ready: true },
-      { href: "/monitoring", label: "Monitoring Settings", icon: Settings2, ready: false },
+      { href: "/monitoring", label: "Monitoring Settings", icon: Settings2, ready: true },
     ],
   },
 ];

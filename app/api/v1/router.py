@@ -623,6 +623,62 @@ def sources(
     )
 
 
+@router.get("/monitoring", response_model=schemas.MonitoringOut)
+def monitoring(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="Window for the counts."),
+):
+    """The six matching rules as this reader's: what each watches, how
+    often it fired, and which values fired most."""
+    from app.users import monitoring as module
+
+    data = module.build(db, user, days=module.window_for(days))
+    return schemas.MonitoringOut(
+        rules=[
+            schemas.MonitoringRuleOut(
+                reason=rule.reason,
+                terms=rule.terms,
+                default_terms=rule.default_terms,
+                matched=rule.matched,
+                top=[schemas.RuleHitOut(value=hit.value, count=hit.count) for hit in rule.top],
+                edit_at=rule.edit_at,
+            )
+            for rule in data.rules
+        ],
+        total=data.total,
+        window_days=data.window_days,
+        window_choices=list(module.WINDOW_CHOICES),
+        keywords_text=data.keywords_text,
+        industry_label=data.industry_label,
+    )
+
+
+@router.post(
+    "/monitoring/keywords",
+    response_model=schemas.KeywordsOut,
+    dependencies=[Depends(require_csrf)],
+)
+def save_monitoring_keywords(
+    body: schemas.KeywordsIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Replace the terms we watch headlines for. Re-matches afterwards,
+    like every other form that changes what a reader matches on."""
+    from app.alerts.matching import match_for_user
+    from app.users import monitoring as module
+
+    terms = module.save_keywords(db, user, body.keywords)
+    matched = match_for_user(db, user)
+    kept = f"Watching {len(terms)} term{'' if len(terms) == 1 else 's'}."
+    return schemas.KeywordsOut(
+        terms=terms,
+        matched=matched,
+        message=f"{kept} {matched} more item(s) now match." if matched else kept,
+    )
+
+
 def _issue_out(issue) -> schemas.IssueOut:
     return schemas.IssueOut(
         id=issue.id,
