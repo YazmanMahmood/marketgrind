@@ -550,6 +550,33 @@ class CompanyDevelopment(TimestampMixin, Base):
     )
 
 
+class CompanyArticleRead(Base):
+    """An article a pass has already read for a watched company.
+
+    `company_developments` records what an article said a company did. It
+    cannot record that an article said nothing -- and most articles that name
+    a company say nothing about what it did. With only the developments table
+    to consult, every such article looked unread on every pass, and the
+    worker sent the same quiet article to the model every fifteen minutes
+    for as long as it stayed in the window.
+
+    A row here is written when the model has answered for this pair, whatever
+    it answered. It is not written when the call failed: a rate-limited
+    minute must not retire an article for good. Nothing a reader sees comes
+    from this table; it only decides what we do not ask twice.
+    """
+
+    __tablename__ = "company_article_reads"
+
+    tracked_company_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_companies.id", ondelete="CASCADE"), primary_key=True
+    )
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    read_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class CompanyAlias(Base):
     """Another name for a tracked company.
 

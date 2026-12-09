@@ -100,3 +100,58 @@ def test_garbage_in_is_an_empty_brief_not_an_exception() -> None:
 def test_the_instructions_forbid_the_usual_inventions() -> None:
     for phrase in ("Do not estimate size, revenue, market share", "must cite the numbers", "NOTHING else"):
         assert phrase in analysis.INSTRUCTIONS
+
+
+# -- the call is logged -------------------------------------------------------
+
+
+def test_the_brief_call_reaches_the_call_log(monkeypatch) -> None:
+    """The brief went straight into `llm.cached`, which stores the answer and
+    nothing else, so the most expensive call in the product was the one the
+    admin cost page could not see."""
+    from app.models.user import User
+
+    class LogRow:
+        pass
+
+    class FakeResult:
+        ok = True
+        model = "gemini-test"
+        data = {"companies": [], "overall": "", "gaps": []}
+
+        def log_rows(self):
+            return [LogRow()]
+
+    class FakeClient:
+        def complete(self, *args, **kwargs):
+            return FakeResult()
+
+    class Nothing:
+        def first(self):
+            return None
+
+    class FakeDb:
+        def __init__(self):
+            self.added = []
+
+        def scalars(self, statement):
+            return Nothing()
+
+        def add(self, row):
+            self.added.append(row)
+
+        def add_all(self, rows):
+            self.added.extend(rows)
+
+        def commit(self):
+            return None
+
+    monkeypatch.setattr(analysis, "gather", lambda db, user, days: (ROWS, ITEMS))
+    monkeypatch.setattr(analysis.llm, "describe", lambda: {"deep_task_provider": "gemini"})
+
+    user = User(id=7, email="a@b.pk", full_name="Imran", password_hash="x")
+    db = FakeDb()
+    out = analysis.analyse(db, user, days=90, write=True, client=FakeClient())
+
+    assert out.written
+    assert any(isinstance(row, LogRow) for row in db.added), "the call was not logged"

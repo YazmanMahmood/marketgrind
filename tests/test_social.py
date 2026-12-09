@@ -314,3 +314,36 @@ def test_the_model_refuses_to_call_an_unverified_row_verified() -> None:
     assert not row.is_verified
     row.verification = SocialVerification.DECLARED
     assert row.is_verified
+
+
+# -- the client we build is closed ---------------------------------------------
+
+
+class ClosingClient(FakeClient):
+    def __init__(self, pages=None):
+        super().__init__(pages)
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+
+    def close(self):
+        self.closed = True
+
+
+def test_a_client_built_for_one_discovery_is_closed_afterwards(monkeypatch) -> None:
+    """Built here and never closed, each discovery leaked a connection pool
+    for the life of the worker."""
+    from app.sources import http
+
+    client = ClosingClient()
+    monkeypatch.setattr(http, "PoliteClient", lambda *a, **k: client)
+
+    outcome = discovery.discover(FakeCompany())
+
+    assert outcome.found == []
+    assert client.asked, "the company's own site was read"
+    assert client.closed

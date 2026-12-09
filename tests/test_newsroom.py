@@ -195,3 +195,39 @@ def test_a_companys_own_account_ranks_below_a_newspaper() -> None:
 def test_nothing_is_registered_when_nothing_was_found() -> None:
     found = newsroom.Newsroom(company_id=1, domain="x.pk", limitation="none found")
     assert newsroom.register(None, FakeCompany(), found) is None
+
+
+# -- the client we build is closed ---------------------------------------------
+
+
+class ClosingClient(FakeClient):
+    def __init__(self, pages=None):
+        super().__init__(pages)
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+
+    def close(self):
+        self.closed = True
+
+
+def test_a_client_built_for_one_discovery_is_closed_afterwards(monkeypatch) -> None:
+    """Built here and never closed, each discovery leaked a connection pool
+    for the life of the worker."""
+    from app.sources import http
+
+    client = ClosingClient()
+    monkeypatch.setattr(http, "PoliteClient", lambda *a, **k: client)
+    monkeypatch.setattr(
+        newsroom.site, "investigate",
+        lambda *a, **k: FakeReport(best=FakeFeed("https://www.luckycement.com/feed")),
+    )
+
+    found = newsroom.discover(FakeCompany())
+
+    assert found.feed_url == "https://www.luckycement.com/feed"
+    assert client.closed

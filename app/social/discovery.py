@@ -169,7 +169,11 @@ def discover(company: TrackedCompany, client=None) -> Outcome:
     if client is None:
         from app.sources.http import PoliteClient
 
-        client = PoliteClient()
+        # A client we built is ours to close; one the caller lent us is
+        # theirs. Built here and never closed, each discovery leaked a
+        # connection pool for the life of the process.
+        with PoliteClient() as owned:
+            return discover(company, owned)
 
     pages = 0
     for path in CANDIDATE_PATHS:

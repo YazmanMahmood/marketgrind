@@ -156,7 +156,11 @@ def discover(company: TrackedCompany, client=None) -> Newsroom:
     if client is None:
         from app.sources.http import PoliteClient
 
-        client = PoliteClient()
+        # A client we built is ours to close; one the caller lent us is
+        # theirs. Built here and never closed, each discovery leaked a
+        # connection pool for the life of the process.
+        with PoliteClient() as owned:
+            return discover(company, owned)
 
     # Feeds first, through the module that proves them: `investigate` checks
     # robots, reads the declared <link rel="alternate"> tags, tries the

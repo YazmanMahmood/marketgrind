@@ -73,10 +73,19 @@ class FetchResult:
 
 
 class _DomainThrottle:
-    """Enforces a minimum gap between requests to the same host."""
+    """Enforces a minimum gap between requests to the same host.
 
-    def __init__(self, default_delay: float) -> None:
-        self._default_delay = default_delay
+    One of these for the whole process, below, rather than one per client.
+    The promise in the module docstring -- one request at a time per domain
+    -- used to be kept per `PoliteClient`, and the worker runs collection,
+    extraction and notice reading at the same time, each with a client of
+    its own. Three clients meant three throttles that had never heard of
+    each other, and a newspaper could get three requests at once from a
+    process that believed it was sending one. The same mistake, and the same
+    fix, as `app/analysis/pace.py` made for the model providers.
+    """
+
+    def __init__(self) -> None:
         self._last_request: dict[str, float] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
@@ -85,8 +94,7 @@ class _DomainThrottle:
         with self._guard:
             return self._locks.setdefault(host, threading.Lock())
 
-    def wait(self, host: str, delay: float | None = None) -> None:
-        gap = self._default_delay if delay is None else delay
+    def wait(self, host: str, gap: float) -> None:
         # Holding the per-host lock for the whole sleep is what serialises
         # requests to that host. Different hosts never block each other.
         self._lock_for(host).acquire()
@@ -98,9 +106,46 @@ class _DomainThrottle:
             self._last_request[host] = time.monotonic()
             self._lock_for(host).release()
 
+    def last_request_at(self, host: str) -> float | None:
+        """When this process last spoke to a host, on the monotonic clock."""
+        with self._lock_for(host):
+            return self._last_request.get(host)
+
+    def clear(self) -> None:
+        with self._guard:
+            self._last_request.clear()
+            self._locks.clear()
+
+
+#: The one throttle in this process. Every client waits on it, whichever
+#: job built the client.
+_throttle = _DomainThrottle()
+
+#: robots.txt, parsed, per "scheme://host", shared for the same reason as the
+#: throttle: a site's rules do not depend on which of our jobs is asking, and
+#: fetching the file once per client is one more request than it should be.
+#: None means we tried and could not read it.
+_robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+_robots_guard = threading.Lock()
+
+
+def reset() -> None:
+    """Forget every host's last request and every cached robots.txt.
+
+    For tests, which must not be made to wait on a gap that an earlier test
+    opened, nor read a robots.txt that an earlier test cached.
+    """
+    _throttle.clear()
+    with _robots_guard:
+        _robots.clear()
+
 
 class PoliteClient:
-    """A shared HTTP client. Create one per process and reuse it."""
+    """A shared HTTP client. Create one per process and reuse it.
+
+    "Shared" is about connections, not politeness: two clients are as polite
+    as one, because the throttle and the robots cache live on the module.
+    """
 
     def __init__(
         self,
@@ -114,13 +159,11 @@ class PoliteClient:
         self.respect_robots = (
             settings.respect_robots_txt if respect_robots is None else respect_robots
         )
-        self._throttle = _DomainThrottle(
+        self.per_domain_delay = (
             per_domain_delay
             if per_domain_delay is not None
             else settings.per_domain_delay_seconds
         )
-        self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
-        self._robots_guard = threading.Lock()
         self._client = httpx.Client(
             timeout=httpx.Timeout(self.timeout),
             follow_redirects=True,
@@ -139,13 +182,13 @@ class PoliteClient:
     def _robots_for(self, scheme: str, host: str):
         """Fetch and cache robots.txt for a host. None means we could not read it."""
         key = f"{scheme}://{host}"
-        with self._robots_guard:
-            if key in self._robots:
-                return self._robots[key]
+        with _robots_guard:
+            if key in _robots:
+                return _robots[key]
 
         parser: urllib.robotparser.RobotFileParser | None = None
         try:
-            self._throttle.wait(host)
+            _throttle.wait(host, self.per_domain_delay)
             response = self._client.get(f"{key}/robots.txt")
             if response.status_code == 200:
                 parser = urllib.robotparser.RobotFileParser()
@@ -159,8 +202,8 @@ class PoliteClient:
         except Exception as exc:
             log.debug("robots.txt unreadable", extra={"host": host, "detail": str(exc)[:120]})
 
-        with self._robots_guard:
-            self._robots[key] = parser
+        with _robots_guard:
+            _robots[key] = parser
         return parser
 
     def is_allowed(self, url: str) -> bool:
@@ -223,7 +266,10 @@ class PoliteClient:
         last_status: int | None = None
 
         for attempt in range(max_retries + 1):
-            self._throttle.wait(host, effective_delay)
+            _throttle.wait(
+                host,
+                self.per_domain_delay if effective_delay is None else effective_delay,
+            )
             try:
                 response = self._client.get(
                     url, timeout=httpx.Timeout(timeout or self.timeout)

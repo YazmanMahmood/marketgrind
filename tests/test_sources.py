@@ -177,3 +177,101 @@ def test_the_real_sources_file_is_valid() -> None:
             assert source.feed_url or source.page_url, source.slug
         if source.feed_url:
             assert source.feed_url.startswith("http"), source.slug
+
+
+# -- the polite client is polite across clients -------------------------------
+
+
+class FakeResponse:
+    def __init__(self, url: str, text: str = "", status_code: int = 200) -> None:
+        self.url = url
+        self.text = text
+        self.content = text.encode()
+        self.status_code = status_code
+        self.headers = {"content-type": "text/plain"}
+
+
+class FakeHttp:
+    """Stands in for the httpx.Client inside a PoliteClient."""
+
+    def __init__(self, pages: dict[str, str] | None = None, forbid: bool = False) -> None:
+        self.pages = pages or {}
+        self.forbid = forbid
+        self.asked: list[str] = []
+
+    def get(self, url: str, timeout=None):
+        if self.forbid:
+            raise AssertionError(f"this client must not fetch anything, asked for {url}")
+        self.asked.append(url)
+        if url in self.pages:
+            return FakeResponse(url, self.pages[url])
+        return FakeResponse(url, status_code=404)
+
+    def close(self) -> None:
+        return None
+
+
+def _stubbed(fake: FakeHttp, **kwargs):
+    """A PoliteClient whose network is `fake`. The real httpx client it built
+    is closed first so the test leaks nothing."""
+    from app.sources import http
+
+    client = http.PoliteClient(**kwargs)
+    client._client.close()
+    client._client = fake
+    return client
+
+
+@pytest.fixture
+def clean_http():
+    from app.sources import http
+
+    http.reset()
+    yield
+    http.reset()
+
+
+def test_two_clients_share_one_throttle(clean_http) -> None:
+    """The worker runs collection, extraction and notice reading at once,
+    each with its own client. "One request at a time per domain" has to hold
+    across them, which means the gap a first client opens is one a second
+    client waits out."""
+    import time
+
+    a = _stubbed(FakeHttp(), per_domain_delay=0.15, respect_robots=False)
+    b = _stubbed(FakeHttp(), per_domain_delay=0.15, respect_robots=False)
+
+    a.get("https://www.brecorder.com/feed", check_robots=False)
+    started = time.monotonic()
+    b.get("https://www.brecorder.com/feed", check_robots=False)
+    waited = time.monotonic() - started
+    assert waited >= 0.14, f"the second client went straight through after {waited:.3f}s"
+
+    # Different hosts never wait on each other, whichever client asks.
+    started = time.monotonic()
+    b.get("https://www.dawn.com/feed", check_robots=False)
+    assert time.monotonic() - started < 0.1
+
+
+def test_two_clients_share_one_robots_cache(clean_http) -> None:
+    """A site's rules do not depend on which of our jobs is asking, and a
+    second client fetching the same robots.txt is one request too many."""
+    robots = "User-agent: *\nDisallow: /private\n"
+    a = _stubbed(
+        FakeHttp({"https://x.example/robots.txt": robots}),
+        per_domain_delay=0, respect_robots=True,
+    )
+    assert a.is_allowed("https://x.example/public")
+    assert not a.is_allowed("https://x.example/private")
+
+    b = _stubbed(FakeHttp(forbid=True), per_domain_delay=0, respect_robots=True)
+    assert not b.is_allowed("https://x.example/private")
+    assert b.is_allowed("https://x.example/public")
+
+
+def test_the_polite_client_closes_itself_as_a_context_manager() -> None:
+    from app.sources import http
+
+    with http.PoliteClient() as client:
+        assert not client._client.is_closed
+    assert client._client.is_closed

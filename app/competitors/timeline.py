@@ -31,7 +31,7 @@ from app.analysis.groq_client import GroqClient, GroqNotConfigured
 from app.logging import get_logger
 from app.models.content import Article, ArticleCompany, ArticleContent
 from app.models.enums import DevelopmentKind, LlmPurpose, Verification, WatchStatus
-from app.models.user import CompanyDevelopment, TrackedCompany, User
+from app.models.user import CompanyArticleRead, CompanyDevelopment, TrackedCompany, User
 
 log = get_logger("competitors")
 
@@ -157,8 +157,12 @@ def extract(
     article: Article,
     body: str | None,
     client: GroqClient | None = None,
-) -> list[Development]:
+) -> list[Development] | None:
     """Ask what this article says this company did. Stores nothing.
+
+    None when the model did not answer; a list, often empty, when it did.
+    The caller needs the difference: an article the model read and found
+    nothing in is finished with, and an article the model never saw is not.
 
     Routed through `app.analysis.llm` but deliberately **not** a deep task,
     and the distinction is the whole of §8. Reading a development out of a
@@ -194,7 +198,7 @@ def extract(
     db.add_all(result.log_rows(article_id=article.id))
 
     if not result.ok:
-        return []
+        return None
     return parse(result.data, body)
 
 
@@ -236,6 +240,50 @@ def store(
         ).all()
         written += len(stored)
     return written
+
+
+def already_read(db: Session, company: TrackedCompany, article: Article) -> bool:
+    """Has a pass already read this article for this company?
+
+    Two tables answer. `company_article_reads` is the record kept for the
+    purpose; `company_developments` is consulted as well because articles
+    read before that table existed left a row there and nowhere else, and
+    re-reading every one of them would be a day of model calls for nothing.
+    """
+    read = db.scalar(
+        select(CompanyArticleRead.article_id).where(
+            CompanyArticleRead.tracked_company_id == company.id,
+            CompanyArticleRead.article_id == article.id,
+        )
+    )
+    if read is not None:
+        return True
+    existing = db.scalars(
+        select(CompanyDevelopment).where(
+            CompanyDevelopment.tracked_company_id == company.id,
+            CompanyDevelopment.article_id == article.id,
+        )
+    ).first()
+    return existing is not None
+
+
+def mark_read(db: Session, company: TrackedCompany, article: Article) -> None:
+    """Remember that the model has answered for this pair.
+
+    Written whether or not anything came of it: "nothing here" is an
+    answer, and the whole point of the table is not to buy it twice.
+    """
+    from sqlalchemy.dialects.postgresql import insert
+
+    db.execute(
+        insert(CompanyArticleRead)
+        .values(
+            tracked_company_id=company.id,
+            article_id=article.id,
+            read_at=dt.datetime.now(dt.UTC),
+        )
+        .on_conflict_do_nothing(index_elements=["tracked_company_id", "article_id"])
+    )
 
 
 def watched_companies(db: Session, user_id: int | None = None) -> list[TrackedCompany]:
@@ -299,18 +347,23 @@ def run_extraction(db: Session, limit: int = 25) -> int:
                 continue
             seen.add(key)
 
-            # Already read: the unique constraint would reject it anyway, and
-            # this saves the call.
-            existing = db.scalars(
-                select(CompanyDevelopment).where(
-                    CompanyDevelopment.tracked_company_id == company.id,
-                    CompanyDevelopment.article_id == article.id,
-                )
-            ).first()
-            if existing is not None:
+            # Already read, with or without a development to show for it.
+            # An article that named the company and said nothing used to look
+            # unread on every pass, and went back to the model every fifteen
+            # minutes; `mark_read` below is what stops that.
+            if already_read(db, company, article):
                 continue
 
-            written += store(db, company, article, extract(db, company, article, body))
+            developments = extract(db, company, article, body)
+            if developments is None:
+                # The model did not answer. The article is left unread so the
+                # next pass tries again; only the failed call's log rows are
+                # kept.
+                db.commit()
+                continue
+
+            written += store(db, company, article, developments)
+            mark_read(db, company, article)
             db.commit()
             if len(seen) >= limit:
                 log.info("development extraction finished", extra={"written": written})
@@ -428,10 +481,14 @@ def why_nothing_yet(db: Session, user: User, days: int) -> str:
             "we have collected about them appears here."
         )
 
-    names = {row.normalized_name for row in confirmed if row.normalized_name}
+    # Against `normalized_name`, which is what the watchlist is matched on.
+    # This compared `lower(name)` with normalised names, which differ for any
+    # name with punctuation or a suffix, so a reader with a hundred articles
+    # naming their competitor was told we had collected nothing about them.
+    names = sorted(row.normalized_name for row in confirmed if row.normalized_name)
     named = db.scalar(
         select(func.count(ArticleCompany.id)).where(
-            func.lower(ArticleCompany.name).in_(names)
+            ArticleCompany.normalized_name.in_(names)
         )
     ) or 0
 

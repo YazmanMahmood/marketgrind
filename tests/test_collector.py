@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import datetime as dt
 
-from app.models.enums import Language, SourceMethod, SourceStatus
-from app.models.source import Source
+from app.models.enums import Category, Language, SourceMethod, SourceStatus
+from app.models.source import Source, SourceFetchLog
 from app.sources.collector import (
     FAILURE_THRESHOLD,
     SLOW_RESPONSE_MS,
+    RunStats,
     _record_failure,
     _record_success,
 )
-from app.sources.schema import FetchOutcome
+from app.sources.schema import FetchOutcome, RawItem
 
 
 def make_source(**overrides) -> Source:
@@ -147,3 +148,86 @@ def test_a_source_is_due_when_its_interval_has_elapsed() -> None:
     assert is_due(stale)
     assert not is_due(fresh)
     assert is_due(make_source())  # never attempted
+
+
+# -- one bad item does not lose the others ----------------------------------
+
+
+class _Savepoint:
+    """What `Session.begin_nested()` hands back: released on a clean exit,
+    rolled back on an exception, which is then re-raised."""
+
+    def __init__(self, session: "SavepointSession") -> None:
+        self.session = session
+
+    def __enter__(self) -> "_Savepoint":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        self.session.savepoints.append("rolled back" if exc_type else "released")
+        return False
+
+
+class SavepointSession:
+    """Records savepoints, and counts the root rollbacks that must not happen.
+
+    A real session's `rollback()` here would discard the fetch-log entry and
+    every article stored for the source so far, which is exactly the bug.
+    """
+
+    def __init__(self) -> None:
+        self.added: list = []
+        self.savepoints: list[str] = []
+        self.root_rollbacks = 0
+
+    def add(self, row) -> None:
+        self.added.append(row)
+
+    def begin_nested(self) -> _Savepoint:
+        return _Savepoint(self)
+
+    def rollback(self) -> None:
+        self.root_rollbacks += 1
+
+
+class FakeHandler:
+    def __init__(self, items) -> None:
+        self.items = items
+
+    def fetch(self, definition, client):
+        return FetchOutcome(items=self.items, ok=True, status=200, elapsed_ms=120)
+
+
+def test_one_bad_item_undoes_itself_and_nothing_else(monkeypatch) -> None:
+    """Three items, the middle one malformed. The other two must survive, the
+    fetch-log entry must survive, and the root transaction must never be
+    rolled back -- that used to take the forty good articles with it and
+    then report them as stored."""
+    from app.sources import collector
+
+    items = [
+        RawItem(url=f"https://www.brecorder.com/news/{n}", title=f"Story {n}")
+        for n in range(3)
+    ]
+    monkeypatch.setitem(collector.HANDLERS, SourceMethod.RSS, FakeHandler(items))
+
+    def store_item(db, source, item, stats):
+        if item.url.endswith("/1"):
+            raise ValueError("malformed item")
+        return object()
+
+    monkeypatch.setattr(collector, "store_item", store_item)
+
+    db = SavepointSession()
+    stats = RunStats(run_id="run-1")
+    collector.collect_source(db, make_source(category=Category.OTHER), None, stats)
+
+    assert db.root_rollbacks == 0, "a root rollback discards every article stored so far"
+    assert db.savepoints == ["released", "rolled back", "released"]
+    assert stats.items_new == 2
+    assert stats.sources_ok == 1 and stats.sources_failed == 0
+
+    entry = db.added[0]
+    assert isinstance(entry, SourceFetchLog)
+    assert entry.ok is True
+    assert entry.items_found == 3 and entry.items_new == 2

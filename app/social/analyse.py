@@ -259,12 +259,18 @@ def analyse(
     company: TrackedCompany,
     posts: list[SocialPost],
     client=None,
-) -> list[Finding]:
+) -> list[Finding] | None:
     """Ask what these posts say this company did. Stores nothing.
 
     A deep task, and the only one in the social engine. See the module
     docstring for why this call is worth Gemini's latency when
     `competitor_development` is not.
+
+    Returns None when the model did not answer, and a list -- often empty
+    -- when it did. The two used to look the same, and `for_company` could
+    not tell "nothing in these posts" from "Gemini was rate-limited", so it
+    stamped the posts as analysed either way and a company's posts were
+    lost to one bad minute.
     """
     from app.analysis import llm
 
@@ -295,7 +301,7 @@ def analyse(
     db.add_all(result.log_rows())
 
     if not result.ok:
-        return []
+        return None
     return parse(result.data, posts)
 
 
@@ -347,8 +353,23 @@ def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
         )
         return report
 
-    report.posts_read = len(posts)
     findings = analyse(db, company, posts, client=client)
+    if findings is None:
+        # Nothing was read, so nothing is marked. The posts stay unanalysed
+        # and the next pass picks them up; only the log rows for the failed
+        # call are kept, so the admin cost page shows what happened.
+        db.commit()
+        report.limitation = (
+            "The model did not answer, so these posts were not read. They are "
+            "kept for the next pass."
+        )
+        log.warning(
+            "social analysis skipped: the model did not answer",
+            extra={"company": company.name, "posts": len(posts)},
+        )
+        return report
+
+    report.posts_read = len(posts)
     report.findings = len(findings)
     report.stored = store(db, company, findings)
 

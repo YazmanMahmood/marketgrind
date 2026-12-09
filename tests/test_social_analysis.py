@@ -276,3 +276,92 @@ def test_the_task_prompt_offers_exactly_the_kinds_we_can_store() -> None:
         .split("|")
     }
     assert offered == {kind.value for kind in DevelopmentKind}
+
+
+# -- a failed call is not an empty answer -------------------------------------
+
+
+class FakeResult:
+    def __init__(self, ok: bool, data: dict | None = None) -> None:
+        self.ok = ok
+        self.data = data
+
+    def log_rows(self):
+        return []
+
+
+class FakeModel:
+    def __init__(self, result: FakeResult) -> None:
+        self.result = result
+
+    def complete(self, **kwargs):
+        return self.result
+
+
+class FakeDb:
+    def __init__(self) -> None:
+        self.added: list = []
+        self.commits = 0
+
+    def add_all(self, rows) -> None:
+        self.added.extend(rows)
+
+    def commit(self) -> None:
+        self.commits += 1
+
+
+class FakeCompany:
+    id = 1
+    name = "Lucky Cement"
+
+
+def _fresh_posts() -> list[FakePost]:
+    posts = [
+        FakePost(id=21, title="Second line at Pezu", body="The new line adds capacity."),
+        FakePost(id=22, title="Build strong.", body="Available at your nearest dealer."),
+    ]
+    for post in posts:
+        post.analysed_at = None
+    return posts
+
+
+def test_a_call_the_model_did_not_answer_is_told_apart_from_an_empty_one() -> None:
+    """Both used to come back as []. Only one of them means the posts were
+    read."""
+    failed = analyse.analyse(FakeDb(), FakeCompany(), [ANNOUNCEMENT], client=FakeModel(FakeResult(ok=False)))
+    assert failed is None
+
+    quiet = analyse.analyse(
+        FakeDb(), FakeCompany(), [ANNOUNCEMENT],
+        client=FakeModel(FakeResult(ok=True, data={"findings": []})),
+    )
+    assert quiet == []
+
+
+def test_posts_the_model_never_read_are_left_for_the_next_pass(monkeypatch) -> None:
+    """One rate-limited call used to stamp every post as analysed, and a
+    company's posts were lost for good. Unread posts stay unmarked."""
+    posts = _fresh_posts()
+    monkeypatch.setattr(analyse, "unanalysed", lambda db, company, limit=analyse.MAX_POSTS: posts)
+
+    db = FakeDb()
+    report = analyse.for_company(db, FakeCompany(), client=FakeModel(FakeResult(ok=False)))
+
+    assert report.limitation, "a reader is told the model did not answer"
+    assert report.posts_read == 0
+    assert all(post.analysed_at is None for post in posts)
+    assert db.commits == 1, "the failed call's log rows are still committed"
+
+
+def test_posts_the_model_read_and_found_nothing_in_are_marked(monkeypatch) -> None:
+    """The contrast: "nothing here" is an answer, and is not bought twice."""
+    posts = _fresh_posts()
+    monkeypatch.setattr(analyse, "unanalysed", lambda db, company, limit=analyse.MAX_POSTS: posts)
+
+    report = analyse.for_company(
+        FakeDb(), FakeCompany(), client=FakeModel(FakeResult(ok=True, data={"findings": []}))
+    )
+
+    assert report.limitation == ""
+    assert report.posts_read == 2
+    assert all(post.analysed_at is not None for post in posts)

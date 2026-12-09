@@ -642,10 +642,9 @@ def cmd_notices(args: argparse.Namespace) -> int:
     from app.models.user import TrackedCompany
     from app.sources.http import PoliteClient
 
-    client = PoliteClient()
     found_total = new_total = 0
 
-    with session_scope() as db:
+    with PoliteClient() as client, session_scope() as db:
         companies = list(
             db.scalars(
                 select(TrackedCompany)
@@ -659,13 +658,18 @@ def cmd_notices(args: argparse.Namespace) -> int:
 
         for company in companies:
             reading = notices.collect(company, client=client)
+
+            if reading.limitation:
+                # Nothing was read, so nothing can be known to have gone.
+                # Storing the empty reading here marked every live notice as
+                # taken down whenever a site was briefly unreachable, and
+                # the next good read brought them all back as new.
+                print(f"  {company.name}: {reading.limitation}")
+                continue
+
             new, showing = notices.store(db, company, reading.notices)
             found_total += showing
             new_total += new
-
-            if reading.limitation:
-                print(f"  {company.name}: {reading.limitation}")
-                continue
 
             # Worth printing even when nothing was found: a company whose
             # alerts page we located is one we will keep up with, and a

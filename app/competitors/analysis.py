@@ -361,13 +361,21 @@ def analyse(
     if payload is None and write:
         prompt = f"{_reader(user)}\n\n{INSTRUCTIONS}\n\nEVIDENCE\n{_evidence_block(items)}"
         chosen = client or llm.client_for(TASK)
-        payload = llm.cached(
-            db, user.id, TASK, key,
-            lambda: chosen.complete(
+
+        def build():
+            result = chosen.complete(
                 system_prompt(), prompt, LlmPurpose.ANALYSIS,
                 json_object=True, max_tokens=MAX_TOKENS,
-            ),
-        )
+            )
+            # `cached` stores the answer and nothing else. The call itself
+            # has to reach llm_call_log from here, or the most expensive
+            # request in the product is the one the admin cost page cannot
+            # see -- and `log_rows` carries the fallback attempt too, when
+            # one provider failed and another answered.
+            db.add_all(result.log_rows())
+            return result
+
+        payload = llm.cached(db, user.id, TASK, key, build)
         if payload is None:
             out.limitation = "The model did not answer. Nothing was stored; try again in a moment."
             return out

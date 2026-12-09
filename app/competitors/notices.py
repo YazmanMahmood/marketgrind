@@ -365,7 +365,13 @@ def collect(company: TrackedCompany, client: PoliteClient | None = None) -> Read
             [], limitation="No website on file for them, so there is nothing to read."
         )
 
-    client = client or PoliteClient()
+    if client is None:
+        # A client we built is ours to close; one the caller lent us is
+        # theirs. Built here and never closed, each reading leaked a
+        # connection pool for the life of the process.
+        with PoliteClient() as owned:
+            return collect(company, owned)
+
     result = client.get(company.website)
 
     if not getattr(result, "ok", False) or not getattr(result, "text", ""):

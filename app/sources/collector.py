@@ -333,12 +333,18 @@ def collect_source(
 
         new_count = 0
         for item in outcome.items:
+            # One malformed item must not lose the other forty -- and that
+            # includes the forty stored before it. Each item gets a savepoint,
+            # so a failure undoes that item alone. This used to call
+            # `db.rollback()`, which rolls back the root transaction: every
+            # article stored for this source so far, and the fetch-log entry
+            # with them, vanished, and the loop carried on counting articles
+            # that no longer existed and setting fields on a detached row.
             try:
-                if store_item(db, source, item, stats) is not None:
-                    new_count += 1
+                with db.begin_nested():
+                    if store_item(db, source, item, stats) is not None:
+                        new_count += 1
             except Exception as exc:
-                # One malformed item must not lose the other forty.
-                db.rollback()
                 log.warning(
                     "item failed to store",
                     extra={"source": source.slug, "url": item.url[:120],

@@ -369,3 +369,101 @@ def test_a_lean_page_carrying_a_real_banner_is_read_not_dismissed() -> None:
 
     assert len(reading.notices) == 1
     assert reading.limitation == ""
+
+
+# -- the client we build is closed, and an unreadable site retires nothing ----
+
+
+class ClosingClient(FakeClient):
+    """A FakeClient that knows whether it was closed."""
+
+    def __init__(self, result: FakeResult) -> None:
+        super().__init__(result)
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_a_client_built_for_one_reading_is_closed_afterwards(monkeypatch) -> None:
+    """Built here and never closed, each reading leaked a connection pool."""
+    from app.competitors import notices
+
+    client = ClosingClient(FakeResult(page(f'<div class="alert-banner"><p>{FOG}</p></div>')))
+    monkeypatch.setattr(notices, "PoliteClient", lambda *a, **k: client)
+
+    reading = collect(Company(SITE))
+
+    assert len(reading.notices) == 1
+    assert client.closed
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+def _run_notices_command(monkeypatch, reading):
+    """Drive the CLI's notices command with one company and a canned reading.
+    Returns what `store` was handed, and what was printed."""
+    import argparse
+    import contextlib
+
+    from app import cli
+    from app import db as app_db
+    from app.competitors import notices
+    from app.sources import http
+
+    class FakeDb:
+        def scalars(self, statement):
+            return _Rows([Company(SITE)])
+
+    @contextlib.contextmanager
+    def scope():
+        yield FakeDb()
+
+    client = ClosingClient(FakeResult("", ok=False))
+    stored: list = []
+    monkeypatch.setattr(app_db, "session_scope", scope)
+    monkeypatch.setattr(http, "PoliteClient", lambda *a, **k: client)
+    monkeypatch.setattr(notices, "collect", lambda company, client=None: reading)
+    monkeypatch.setattr(
+        notices, "store", lambda db, company, found: stored.append(found) or (0, len(found))
+    )
+
+    assert cli.cmd_notices(argparse.Namespace()) == 0
+    assert client.closed, "the command's own client is closed when it is done"
+    return stored
+
+
+def test_an_unreadable_site_does_not_retire_its_live_notices(monkeypatch, capsys) -> None:
+    """`store` marks every notice it is not shown as gone. Handing it the
+    empty reading from a site that did not answer marked a courier's live
+    disruptions as over because their server was slow for a minute."""
+    from app.competitors.notices import Reading
+
+    stored = _run_notices_command(
+        monkeypatch, Reading([], limitation="Their site could not be read: timed out.")
+    )
+
+    assert stored == [], "nothing was read, so nothing can be known to have gone"
+    assert "could not be read" in capsys.readouterr().out
+
+
+def test_a_clean_reading_is_stored_even_when_it_is_empty(monkeypatch) -> None:
+    """The contrast: a page we read properly that carries no banner is how a
+    disruption is learned to be over."""
+    from app.competitors.notices import Reading
+
+    stored = _run_notices_command(monkeypatch, Reading([]))
+
+    assert stored == [[]]

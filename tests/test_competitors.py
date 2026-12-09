@@ -774,3 +774,183 @@ def test_the_prompt_caps_how_many_giants_may_come_back() -> None:
     assert "peer" in PROPOSE_TASK and "major" in PROPOSE_TASK
     assert "at most three" in PROPOSE_TASK.lower()
 
+
+
+# -- an article is read once --------------------------------------------------
+
+
+def _sql(statement) -> str:
+    from sqlalchemy.dialects import postgresql
+
+    return str(statement.compile(dialect=postgresql.dialect()))
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+    def first(self):
+        return self.rows[0] if self.rows else None
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+class ExtractionDb:
+    """Answers run_extraction's queries by the table each one reads, and
+    counts what it is asked to remember."""
+
+    def __init__(self, company, article, body, read_before=False):
+        self.company = company
+        self.article = article
+        self.body = body
+        self.read_before = read_before
+        self.reads_recorded = 0
+        self.commits = 0
+
+    def scalars(self, statement):
+        sql = _sql(statement)
+        if "FROM tracked_companies" in sql:
+            return _Rows([self.company])
+        if "FROM company_developments" in sql:
+            return _Rows([])
+        raise AssertionError(sql)
+
+    def scalar(self, statement):
+        sql = _sql(statement)
+        assert "FROM company_article_reads" in sql, sql
+        return self.article.id if self.read_before else None
+
+    def execute(self, statement):
+        sql = _sql(statement)
+        if "INSERT INTO company_article_reads" in sql:
+            self.reads_recorded += 1
+            return _Rows([])
+        if "FROM articles" in sql:
+            return _Rows([(self.article, self.company.normalized_name, self.body)])
+        raise AssertionError(sql)
+
+    def add_all(self, rows):
+        return None
+
+    def commit(self):
+        self.commits += 1
+
+
+def _watched() -> TrackedCompany:
+    return TrackedCompany(
+        id=1, user_id=7, name="Lucky Cement", normalized_name="lucky cement",
+        status=WatchStatus.CONFIRMED, enabled=True,
+    )
+
+
+def test_an_article_read_before_is_not_sent_to_the_model_again(monkeypatch) -> None:
+    """Only a development row used to count as "already read", so an article
+    that named a company and said nothing went back to the model on every
+    pass. The reads table is checked before the call is made."""
+    db = ExtractionDb(_watched(), make_article(), ARTICLE_BODY, read_before=True)
+
+    def never(*args, **kwargs):
+        raise AssertionError("the model must not be asked about this article twice")
+
+    monkeypatch.setattr(timeline, "extract", never)
+
+    assert timeline.run_extraction(db) == 0
+    assert db.reads_recorded == 0
+
+
+def test_an_article_that_said_nothing_is_still_remembered_as_read(monkeypatch) -> None:
+    db = ExtractionDb(_watched(), make_article(), ARTICLE_BODY)
+    monkeypatch.setattr(timeline, "extract", lambda *a, **k: [])
+
+    timeline.run_extraction(db)
+
+    assert db.reads_recorded == 1
+    assert db.commits == 1
+
+
+def test_a_call_the_model_did_not_answer_leaves_the_article_unread(monkeypatch) -> None:
+    """A rate-limited minute must not retire an article for good."""
+    db = ExtractionDb(_watched(), make_article(), ARTICLE_BODY)
+    monkeypatch.setattr(timeline, "extract", lambda *a, **k: None)
+
+    timeline.run_extraction(db)
+
+    assert db.reads_recorded == 0
+    assert db.commits == 1, "the failed call's log rows are still committed"
+
+
+def test_a_failed_extraction_is_told_apart_from_an_empty_one() -> None:
+    class FakeResult:
+        def __init__(self, ok, data=None):
+            self.ok = ok
+            self.data = data
+
+        def log_rows(self, article_id=None):
+            return []
+
+    class FakeClient:
+        def __init__(self, result):
+            self.result = result
+
+        def complete(self, **kwargs):
+            return self.result
+
+    class Db:
+        def add_all(self, rows):
+            return None
+
+    company = _watched()
+    article = make_article()
+
+    failed = timeline.extract(Db(), company, article, ARTICLE_BODY, client=FakeClient(FakeResult(ok=False)))
+    assert failed is None
+
+    quiet = timeline.extract(
+        Db(), company, article, ARTICLE_BODY,
+        client=FakeClient(FakeResult(ok=True, data={"developments": []})),
+    )
+    assert quiet == []
+
+
+def test_the_reads_table_is_written_with_valid_postgres() -> None:
+    db = ExtractionDb(_watched(), make_article(), ARTICLE_BODY)
+    timeline.mark_read(db, _watched(), make_article())
+    assert db.reads_recorded == 1
+
+
+# -- why nothing yet ------------------------------------------------------------
+
+
+def test_why_nothing_yet_counts_articles_by_normalised_name() -> None:
+    """It compared `lower(name)` with normalised names, which differ for any
+    name with punctuation or a suffix, so the count was always zero and a
+    reader with a hundred articles naming their competitor was told we had
+    collected nothing about them."""
+    company = TrackedCompany(
+        id=1, user_id=7, name="Lucky Cement Ltd.", normalized_name="lucky cement",
+        status=WatchStatus.CONFIRMED,
+    )
+
+    class Db:
+        def __init__(self):
+            self.statements = []
+
+        def scalars(self, statement):
+            return _Rows([company])
+
+        def scalar(self, statement):
+            self.statements.append(_sql(statement))
+            return 3
+
+    db = Db()
+    user = User(id=7, email="a@b.pk", full_name="Imran", password_hash="x")
+    message = timeline.why_nothing_yet(db, user, days=90)
+
+    sql = db.statements[0]
+    assert "article_companies.normalized_name IN" in sql
+    assert "lower(" not in sql
+    assert message.startswith("3 article(s) name them")
