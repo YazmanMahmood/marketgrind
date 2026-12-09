@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.analysis import llm
 from app.analysis.groq_client import GroqClient, GroqNotConfigured, get_client
 from app.analysis.language import detect_language, needs_translation
 from app.analysis.prefilter import prefilter
@@ -217,16 +218,17 @@ def analyse_article(
     title_for_model = article.title_translated or article.title
     body_for_model = translated_body or body
 
-    result = client.complete(
-        system=build_system_prompt(),
-        user=build_user_prompt(
-            title=title_for_model,
-            body=body_for_model,
-            source_name=source.name if source else "unknown source",
-            published=article.published_at.date().isoformat() if article.published_at else None,
-        ),
-        purpose=LlmPurpose.ANALYSIS,
+    system_prompt = build_system_prompt()
+    user_prompt = build_user_prompt(
+        title=title_for_model,
+        body=body_for_model,
+        source_name=source.name if source else "unknown source",
+        published=article.published_at.date().isoformat() if article.published_at else None,
     )
+    result = client.complete(system=system_prompt, user=user_prompt, purpose=LlmPurpose.ANALYSIS)
+    # Groq's free tier refuses two calls in three on a full pass. The same
+    # question goes to Gemini when it does; see `llm.rescue_rate_limited`.
+    result = llm.rescue_rate_limited(result, system_prompt, user_prompt, LlmPurpose.ANALYSIS)
     db.add_all(result.log_rows(article.id))
 
     if not result.ok or result.data is None:

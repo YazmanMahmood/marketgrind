@@ -141,6 +141,43 @@ def test_a_gemini_failure_falls_back_to_groq(monkeypatch) -> None:
     assert rows[0].ok is False and rows[1].ok is True
 
 
+def test_a_groq_rate_limit_is_answered_by_gemini(monkeypatch) -> None:
+    """Groq's free tier allows 8,000 tokens a minute; a pass of 170
+    articles analysed at two a minute. The same question goes to Gemini
+    when Groq answers 429, and the refused attempt rides along to the log."""
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+    rescued = _result()
+    rescued.ok = True
+    rescued.model = "gemini-test"
+    rescued.data = {"relevant": True}
+    monkeypatch.setattr(GeminiClient, "complete", lambda self, *a, **k: rescued)
+
+    refused = _result()
+    refused.rate_limited = True
+    refused.error = "rate limited"
+    out = llm.rescue_rate_limited(refused, "sys", "user", LlmPurpose.ANALYSIS)
+    assert out is rescued
+    assert out.preceded_by is refused
+    assert [row.model for row in out.log_rows()] == [refused.model, "gemini-test"]
+
+    # Any other failure is not Gemini's to fix.
+    garbled = _result()
+    garbled.invalid_json = True
+    assert llm.rescue_rate_limited(garbled, "sys", "user", LlmPurpose.ANALYSIS) is garbled
+
+    # And a good answer is left alone.
+    fine = _result()
+    fine.ok = True
+    assert llm.rescue_rate_limited(fine, "sys", "user", LlmPurpose.ANALYSIS) is fine
+
+
+def test_without_a_gemini_key_a_rate_limit_stays_a_rate_limit(monkeypatch) -> None:
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: False))
+    refused = _result()
+    refused.rate_limited = True
+    assert llm.rescue_rate_limited(refused, "sys", "user", LlmPurpose.ANALYSIS) is refused
+
+
 def test_a_direct_answer_logs_one_row() -> None:
     result = _result()
     result.ok = True

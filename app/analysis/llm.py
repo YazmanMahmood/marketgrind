@@ -178,6 +178,44 @@ def complete(
     return answer
 
 
+def rescue_rate_limited(
+    result: "LlmResult",
+    system: str,
+    user: str,
+    purpose: LlmPurpose,
+    *,
+    json_object: bool = True,
+    temperature: float = 0.1,
+    max_tokens: int = 1600,
+) -> "LlmResult":
+    """The reverse fallback: a per-article call Groq refused for rate,
+    answered by Gemini instead.
+
+    Groq's free tier allows 8,000 tokens a minute, and an article with its
+    body is about 3,000, so a collection pass of 170 articles analyses at
+    two a minute and the sector news a reader signed up for sits pending
+    for hours. Gemini's limit is not the same limit. When Groq answers 429
+    and Gemini is configured, the same question goes there; the answer
+    carries the refused attempt so both reach the call log. Any other
+    failure is left alone: a reply Groq could not parse is not something
+    a second provider fixes.
+    """
+    if result.ok or not result.rate_limited:
+        return result
+    from app.analysis.gemini_client import GeminiClient
+
+    gemini = GeminiClient()
+    if not gemini.configured:
+        return result
+    log.info("groq rate limited, asking gemini", extra={"purpose": str(purpose)})
+    answer = gemini.complete(
+        system, user, purpose,
+        json_object=json_object, temperature=temperature, max_tokens=max_tokens,
+    )
+    answer.preceded_by = result
+    return answer
+
+
 # -- not asking twice --------------------------------------------------------
 
 
