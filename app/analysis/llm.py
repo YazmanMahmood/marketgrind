@@ -176,10 +176,12 @@ def complete(
     fallback = GroqClient()
     if not fallback.configured:
         return result
-    return fallback.complete(
+    answer = fallback.complete(
         system, user, purpose,
         json_object=json_object, temperature=temperature, max_tokens=max_tokens,
     )
+    answer.preceded_by = result
+    return answer
 
 
 # -- not asking twice --------------------------------------------------------

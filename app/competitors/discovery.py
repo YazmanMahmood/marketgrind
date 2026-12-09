@@ -421,7 +421,7 @@ def classify(
                 system=system, user=prompt,
                 purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
             )
-        db.add(answer.to_log())
+        db.add_all(answer.log_rows())
         if not answer.ok:
             log.warning(
                 "competitor classification failed",
@@ -474,7 +474,7 @@ def propose(db: Session, user: User, client: GroqClient | None = None) -> list[S
                 purpose=LlmPurpose.ANALYSIS,
                 max_tokens=MAX_TOKENS,
             )
-        db.add(answer.to_log())
+        db.add_all(answer.log_rows())
         if not answer.ok:
             log.warning(
                 "competitor proposal failed",

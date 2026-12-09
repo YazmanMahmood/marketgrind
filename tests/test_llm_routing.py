@@ -131,6 +131,22 @@ def test_a_gemini_failure_falls_back_to_groq(monkeypatch) -> None:
     assert out.ok
     assert out.model == "groq-test"
 
+    # "Both calls are logged" was the promise above, and for a year the
+    # callers added `to_log()` of the answer alone -- so the admin page
+    # showed a Groq that answered and a Gemini that never failed. The
+    # answer now carries the attempt it replaced, and `log_rows` is what
+    # a caller adds.
+    assert out.preceded_by is failed
+    rows = out.log_rows()
+    assert [row.model for row in rows] == [failed.model, "groq-test"]
+    assert rows[0].ok is False and rows[1].ok is True
+
+
+def test_a_direct_answer_logs_one_row() -> None:
+    result = _result()
+    result.ok = True
+    assert len(result.log_rows()) == 1
+
 
 def test_a_groq_failure_is_not_retried_on_groq(monkeypatch) -> None:
     """There is nothing to fall back to. Retrying the same provider in the
@@ -399,3 +415,30 @@ def test_gemini_waits_on_its_gate_before_calling(monkeypatch) -> None:
         pass
 
     assert "gemini" in waited
+
+
+def test_gemini_is_told_how_hard_to_think(monkeypatch) -> None:
+    """Thought comes out of the same budget as the reply. With no setting a
+    1,200-token discovery call thought for 54 seconds and was cut off ten
+    tokens into its JSON; the probe that found it is in the module
+    docstring. Every request names a thinking level, so the budget is
+    spent on the answer."""
+    from app.analysis import gemini_client, pace
+
+    pace.reset()
+    sent: list[dict] = []
+
+    def capture(url, params=None, json=None, timeout=None):
+        sent.append(json)
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr("httpx.post", capture)
+    client = GeminiClient(api_key="k", max_retries=0)
+    try:
+        client.complete("s", "u", LlmPurpose.ANALYSIS, max_tokens=1200)
+    except RuntimeError:
+        pass
+
+    config = sent[0]["generationConfig"]
+    assert config["thinkingConfig"] == {"thinkingLevel": gemini_client.THINKING_LEVEL}
+    assert config["maxOutputTokens"] == 1200

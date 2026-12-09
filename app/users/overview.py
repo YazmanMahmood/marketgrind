@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 from app.business.industries import Dependencies, dependencies_for
 from app.countries import DEFAULT_CURRENCY
 from app.models.content import Article, ArticleCompany, ExtractedFact
-from app.models.enums import MatchReason, Topic, Urgency
+from app.models.enums import MatchReason, Topic, Urgency, WatchStatus
 from app.models.impact import ImpactEstimate
 from app.models.matching import Match
 from app.models.user import TrackedCompany, User
@@ -331,7 +331,12 @@ def competitor_moves(
     tracked = list(
         db.scalars(
             select(TrackedCompany).where(
-                TrackedCompany.user_id == user.id, TrackedCompany.enabled.is_(True)
+                TrackedCompany.user_id == user.id,
+                TrackedCompany.enabled.is_(True),
+                # "Companies you watch" listed four names the model had
+                # suggested and nobody had agreed to, beside the words
+                # "nothing is watched until you say so" one page earlier.
+                TrackedCompany.status == WatchStatus.CONFIRMED,
             )
         )
     )

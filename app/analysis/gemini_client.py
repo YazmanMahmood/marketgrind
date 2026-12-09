@@ -23,7 +23,16 @@ before it answers, and they come out of the same budget as the reply. The
 same trap on Groq's reasoning model once produced an empty response and a
 false report that the API key was broken: 32 tokens, 96 spent thinking,
 nothing left to say. `MIN_OUTPUT_TOKENS` is the floor that stops it
-happening again.
+happening again -- and it was not enough on its own. Competitor discovery
+asked for 1,200 tokens and got back a JSON object cut off mid-word after
+54 seconds: the model had thought its way through the budget and was
+stopped at `MAX_TOKENS` ten tokens into the answer. Probed on 2026-12-09:
+with no thinking setting a 300-token call finished `MAX_TOKENS` with 286
+tokens of thought and 10 of reply; with `thinkingLevel: "low"` it finished
+`STOP` in 64. `THINKING_LEVEL` is sent on every call for that reason. The
+questions this product asks are extraction and classification over
+evidence it supplies, not puzzles; a model that thinks less and answers
+within the budget is the one that gets logged as a success.
 
 The API key reaches this module from settings and is handed to the request as
 a query parameter, which is what this API expects. It is never put in a log
@@ -56,6 +65,13 @@ _BACKOFF_SECONDS = (1.0, 4.0, 10.0)
 #: can spend its whole budget reasoning and return nothing, which reads as a
 #: broken key rather than a budget that was too small.
 MIN_OUTPUT_TOKENS = 512
+
+#: How hard the model may think before answering. See the module docstring:
+#: thought comes out of `maxOutputTokens`, and at the default level it ate
+#: the whole budget on a routine extraction. "low" is what the API accepts
+#: for this model family ("minimal" also answered; a numeric budget is the
+#: 2.5-era spelling and worked too).
+THINKING_LEVEL = "low"
 
 
 class GeminiNotConfigured(RuntimeError):
@@ -139,6 +155,7 @@ class GeminiClient:
                 # wrong identically on every retry.
                 "temperature": temperature,
                 "maxOutputTokens": max(max_tokens, MIN_OUTPUT_TOKENS),
+                "thinkingConfig": {"thinkingLevel": THINKING_LEVEL},
             },
         }
         # A grounded call cannot also ask for a JSON mime type: the API

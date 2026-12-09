@@ -37,6 +37,16 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // A rewrite is a proxy, and a proxy has a patience. The default is 30
+  // seconds, which competitor discovery exceeded on 2026-12-09: Gemini took
+  // 54 seconds to fail and Groq seven more to answer, the backend stored
+  // four suggestions, and the browser had already been told the call
+  // failed. The page now also recovers from that (see onboarding), but the
+  // proxy should not be the thing that decides a model call was too slow
+  // when the backend's own timeout is 90 seconds.
+  experimental: {
+    proxyTimeout: 120_000,
+  },
   typescript: {
     // A type error is a build failure. The brief asks for strict TypeScript
     // and an escape hatch here would quietly make that untrue.

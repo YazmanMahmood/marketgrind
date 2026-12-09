@@ -220,7 +220,7 @@ def analyse_article(
         ),
         purpose=LlmPurpose.ANALYSIS,
     )
-    db.add(result.to_log(article.id))
+    db.add_all(result.log_rows(article.id))
 
     if not result.ok or result.data is None:
         article.analysis_attempts += 1

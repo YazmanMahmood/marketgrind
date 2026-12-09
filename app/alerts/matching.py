@@ -53,7 +53,7 @@ from app.models.content import (
     ArticleIndustry,
     ExtractedFact,
 )
-from app.models.enums import AnalysisStatus, MatchReason, PipelineStage, Topic
+from app.models.enums import AnalysisStatus, MatchReason, PipelineStage, Topic, WatchStatus
 from app.models.matching import Match
 from app.models.monitoring import PipelineEvent
 from app.models.user import TrackedCompany, User, UserCity, UserTopic
@@ -154,9 +154,17 @@ def load_interests(db: Session, user: User) -> UserInterests:
         if row.city
     }
 
+    # Confirmed only. A suggestion is a question the product is asking;
+    # matching on it would mean "you track Nishat Mills" reaching a reader
+    # who never said so -- which is what happened to the first account
+    # driven through onboarding on 2026-12-09, with four model-suggested
+    # names feeding its alerts. `timeline.watched_companies` has the same
+    # rule for the same reason.
     tracked = db.scalars(
         select(TrackedCompany).where(
-            TrackedCompany.user_id == user.id, TrackedCompany.enabled.is_(True)
+            TrackedCompany.user_id == user.id,
+            TrackedCompany.enabled.is_(True),
+            TrackedCompany.status == WatchStatus.CONFIRMED,
         )
     ).all()
     for company in tracked:

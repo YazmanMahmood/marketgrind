@@ -292,7 +292,7 @@ def analyse(
     # No article behind this call, which `to_log` already allows. The row is
     # written either way, so the admin cost page shows social analysis rather
     # than leaving somebody to wonder where the Gemini spend went.
-    db.add(result.to_log())
+    db.add_all(result.log_rows())
 
     if not result.ok:
         return []

@@ -215,7 +215,7 @@ def generate(db: Session, user: User, client: GroqClient | None = None) -> Brief
             purpose=LlmPurpose.ANALYSIS,
             max_tokens=MAX_TOKENS,
         )
-        db.add(result.to_log())
+        db.add_all(result.log_rows())
         if not result.ok:
             log.warning(
                 "business brief failed",
@@ -237,7 +237,7 @@ def generate(db: Session, user: User, client: GroqClient | None = None) -> Brief
             purpose=LlmPurpose.ANALYSIS,
             max_tokens=MAX_TOKENS,
         )
-        db.add(answer.to_log())
+        db.add_all(answer.log_rows())
         if not answer.ok:
             log.warning(
                 "business brief failed",

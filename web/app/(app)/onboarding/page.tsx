@@ -532,14 +532,15 @@ function Select({
  */
 function useDiscovery() {
   const [started, setStarted] = useState(false);
+  const [recovered, setRecovered] = useState<string | null>(null);
   const run = useMutation({ mutationFn: api.suggestCompetitors });
 
   return {
     started,
     pending: run.isPending,
-    done: run.isSuccess,
-    failed: run.isError,
-    message: run.data?.message ?? "",
+    done: run.isSuccess || recovered !== null,
+    failed: run.isError && recovered === null,
+    message: recovered ?? run.data?.message ?? "",
     start: async () => {
       if (started) return;
       setStarted(true);
@@ -548,7 +549,21 @@ function useDiscovery() {
       try {
         await run.mutateAsync();
       } catch {
-        /* reported through `failed` below */
+        // The call can fail in the browser and succeed on the server: a
+        // proxy gave up at thirty seconds while the backend went on to
+        // store four suggestions, and the page told a reader it had found
+        // nothing. So before saying so, ask what is actually stored. A
+        // suggestion that exists is the answer, whatever the request said.
+        try {
+          const stored = await api.competitors();
+          if (stored.suggested.length > 0) {
+            setRecovered(
+              `${stored.suggested.length} to look at. Nothing is watched until you say so.`
+            );
+          }
+        } catch {
+          /* reported through `failed` below */
+        }
       }
     },
   };

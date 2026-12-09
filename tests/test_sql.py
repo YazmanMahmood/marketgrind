@@ -177,6 +177,25 @@ def test_the_monitoring_page_queries_compile_for_postgres(db, user) -> None:
     assert any("GROUP BY matches.reason, matches.matched_value" in s for s in db.statements)
 
 
+def test_only_confirmed_companies_are_watched_anywhere(db, user) -> None:
+    """"Nothing is watched until you say so" is printed on the onboarding
+    page. On 2026-12-09 the first account driven through it had four
+    model-suggested names in its overview's "companies you watch", and the
+    matcher was feeding its alerts from them. Every query that decides what
+    a reader watches must say CONFIRMED; the timeline's always did."""
+    from app.alerts import matching
+    from app.users import overview
+
+    matching.load_interests(db, user)
+    feed.company_mentions(db, user, since=dt.datetime.now(dt.UTC))
+    overview.competitor_moves(db, user, dt.datetime.now(dt.UTC))
+
+    watchlist_reads = [s for s in db.statements if "FROM tracked_companies" in s and "tracked_companies.user_id" in s]
+    assert watchlist_reads, "the queries under test were not issued"
+    for statement in watchlist_reads:
+        assert "tracked_companies.status" in statement, statement
+
+
 # -- the estimator -----------------------------------------------------------
 
 

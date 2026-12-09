@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
 from app.models.content import Article, ArticleCompany, ExtractedFact
-from app.models.enums import Topic, Urgency
+from app.models.enums import Topic, Urgency, WatchStatus
 from app.models.matching import Match
 from app.models.user import TrackedCompany, User
 
@@ -135,10 +135,13 @@ def company_mentions(
     Scoped through Match rather than counted across all articles: a user
     should not be told about mentions in articles they were never shown.
     """
+    # Confirmed only: a suggested name is not one the reader watches.
     tracked = list(
         db.scalars(
             select(TrackedCompany).where(
-                TrackedCompany.user_id == user.id, TrackedCompany.enabled.is_(True)
+                TrackedCompany.user_id == user.id,
+                TrackedCompany.enabled.is_(True),
+                TrackedCompany.status == WatchStatus.CONFIRMED,
             )
         )
     )

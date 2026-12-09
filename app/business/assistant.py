@@ -326,7 +326,7 @@ def ask(
     except GroqNotConfigured:
         return Answer(error="The assistant is not configured on this deployment.")
 
-    db.add(result.to_log())
+    db.add_all(result.log_rows())
     db.commit()
 
     if not result.ok:

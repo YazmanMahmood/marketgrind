@@ -81,6 +81,20 @@ class LlmResult:
     #: source Gemini's Google Search tool returned. Empty for an ordinary
     #: call, and always empty from Groq, which has no such tool.
     sources: list[dict[str, str]] = field(default_factory=list)
+    #: The attempt this answer replaced, when `llm.complete` fell back from
+    #: one provider to another. Kept so the failure reaches `llm_call_log`
+    #: too: the admin page is meant to show the fallback happening, and a
+    #: log that held only the Groq answer showed a Gemini that never failed.
+    preceded_by: "LlmResult | None" = None
+
+    def log_rows(self, article_id: int | None = None) -> list[LlmCallLog]:
+        """Every call behind this answer, oldest first. What a caller adds
+        to the session, so a fallback cannot hide the failure before it."""
+        rows: list[LlmCallLog] = []
+        if self.preceded_by is not None:
+            rows.extend(self.preceded_by.log_rows(article_id))
+        rows.append(self.to_log(article_id))
+        return rows
 
     def to_log(self, article_id: int | None = None) -> LlmCallLog:
         """The database row for this call.

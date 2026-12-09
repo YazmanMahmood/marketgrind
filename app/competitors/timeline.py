@@ -191,7 +191,7 @@ def extract(
             system=system, user=prompt,
             purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
         )
-    db.add(result.to_log(article_id=article.id))
+    db.add_all(result.log_rows(article_id=article.id))
 
     if not result.ok:
         return []

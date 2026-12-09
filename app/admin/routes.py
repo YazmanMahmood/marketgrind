@@ -194,7 +194,7 @@ async def test_groq(
             "/admin/health?msg=GROQ_API_KEY+is+not+set.", status_code=303
         )
 
-    db.add(result.to_log())
+    db.add_all(result.log_rows())
     db.commit()
 
     if result.ok:
