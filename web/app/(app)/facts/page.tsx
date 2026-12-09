@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
-import { PriceHistoryChart } from "@/components/charts";
+import { PriceHistoryChart, SparkChart } from "@/components/charts";
 import {
   Button,
   Card,
@@ -145,6 +145,15 @@ function FactsPage() {
                       {item.latestValue?.toLocaleString()}{" "}
                       {unitLabel(item.unit)} · {item.count} reading{item.count === 1 ? "" : "s"}
                     </p>
+                    {/* The move, drawn: every tile carries its own line, so
+                        the page shows prices going up or down at a glance
+                        rather than one chart for whichever tile was clicked. */}
+                    {item.plottable && (
+                      <SparkChart
+                        points={item.readings.map((reading) => ({ date: reading.date, value: reading.value }))}
+                        rising={(item.change ?? 0) > 0}
+                      />
+                    )}
                   </button>
                 ))}
               </CardBody>

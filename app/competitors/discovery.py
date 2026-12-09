@@ -58,6 +58,18 @@ log = get_logger("competitors")
 #: will actually read them all before deciding.
 WANTED = 6
 
+#: How many of the suggestions should be companies the reader actually
+#: competes with. The first account driven through onboarding -- a mill
+#: with under 250 people in Faisalabad -- was handed Nishat, Gul Ahmed and
+#: Sapphire: three market leaders and one peer, however clearly the prompt
+#: asked for the opposite. The model's recall of famous names is better
+#: than its recall of local ones, so when the first answer is short of
+#: peers it is asked a second time for peers alone.
+MIN_PEERS = 3
+#: And market leaders are capped, so they cannot crowd the list whatever
+#: the model returns.
+MAX_MAJORS = 2
+
 #: Below this assessed overlap a candidate is not offered at all.
 #:
 #: Industry labels are stored per *article*, not per company, so a market wrap
@@ -118,6 +130,37 @@ Rules for this task specifically:
 
 Return JSON exactly:
 {"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "scale": "peer|major", "relationship": "competitor|customer|supplier", "reason": "...", "website": "..."}]}"""
+
+
+#: The second ask, when the first came back short of peers. Nothing about
+#: market leaders is wanted here; the reader already knows them.
+PEERS_TASK = """Your task: name companies in Pakistan of about the same size as the business below, in the same cities, that it would realistically win or lose work against.
+
+We have no collected articles for this sector, so you are being asked for recall. Treat that as a reason for caution rather than licence.
+
+Rules for this task specifically:
+- Peers only. Do NOT name market leaders, national brands or listed groups: the reader knows them and cannot act on them. Every name here carries scale "peer".
+- Read the size and the cities before answering. A business with under 50 people competes with other small operators in its own city, not with the companies whose adverts it sees.
+- Regional and city-level operators, family firms, specialists in the same lane, and the mid-sized names in the same industrial area are what is wanted. The sub-industry and the products the business describes are the best clue to who its rivals are.
+- Name only companies you are confident actually exist. If you know few by name, return few; if none, return an empty list. An empty list is correct and better than a guess.
+- Say nothing about their size, revenue, market share, pricing, customers or recent activity. "reason" is one short sentence resting only on sector and location.
+- "website" is the company's own homepage if you are confident of it, and "" if you are not. Never invent a plausible-looking domain.
+
+Return JSON exactly:
+{"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "scale": "peer", "relationship": "competitor|customer|supplier", "reason": "...", "website": "..."}]}"""
+
+#: The homepage of companies the reader named. A typed name has no
+#: website, and without one nothing downstream -- notices, the press
+#: feed, social accounts -- has anywhere to read. Asked for, then fetched
+#: before it is believed.
+WEBSITES_TASK = """Your task: give the official homepage of each Pakistani company named below, where you are confident of it.
+
+Rules:
+- Only the company's own site, and only when you are confident. A guessed or plausible-looking domain is worse than none: we fetch it, and a wrong one teaches us nothing. Leave "website" as "" when unsure.
+- Match each name exactly as given.
+
+Return JSON exactly:
+{"sites": [{"name": "...", "website": "..."}]}"""
 
 
 @dataclass
@@ -494,14 +537,83 @@ def propose(db: Session, user: User, client: GroqClient | None = None) -> list[S
             llm.prompt_key("competitor_discovery", "propose", brief),
             ask,
         )
-    if not data:
-        return []
-
     known = _known_names(db, user)
-    return [
-        item for item in parse(data)
+    found = [
+        item for item in parse(data or {})
         if normalize_company(item.name) not in known
-    ][:WANTED]
+    ]
+
+    # Short of peers: ask again for peers alone. The first answer is kept;
+    # this one fills the list from the side the reader can act on.
+    peers = [item for item in found if item.scale is CompetitorScale.PEER]
+    if len(peers) < MIN_PEERS:
+        more = _propose_peers(db, user, brief, client)
+        seen = {normalize_company(item.name) for item in found} | known
+        for item in more:
+            key = normalize_company(item.name)
+            if key and key not in seen:
+                seen.add(key)
+                found.append(item)
+
+    return rank_tiers(found)[:WANTED]
+
+
+def rank_tiers(found: list[Suggestion]) -> list[Suggestion]:
+    """Peers first, market leaders capped and last, unknowns between.
+
+    The order a reader meets them in is part of the answer: a list that
+    opens with three national brands reads as "we do not know who you
+    compete with", whatever follows.
+    """
+    peers = [item for item in found if item.scale is CompetitorScale.PEER]
+    majors = [item for item in found if item.scale is CompetitorScale.MAJOR][:MAX_MAJORS]
+    others = [
+        item for item in found
+        if item.scale not in (CompetitorScale.PEER, CompetitorScale.MAJOR)
+    ]
+    return peers + others + majors
+
+
+def _propose_peers(
+    db: Session, user: User, brief: str, client: GroqClient | None
+) -> list[Suggestion]:
+    from app.analysis import llm
+
+    prompt = f"The business:\n\n{brief}\n\nName up to {WANTED} peer companies."
+
+    def ask():
+        if client is not None:
+            answer = client.complete(
+                system=system_prompt(PEERS_TASK), user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+            )
+        else:
+            answer = llm.complete(
+                "competitor_discovery", system=system_prompt(PEERS_TASK), user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+            )
+        db.add_all(answer.log_rows())
+        if not answer.ok:
+            log.warning(
+                "peer proposal failed",
+                extra={"user_id": user.id, "detail": (answer.error or "")[:200]},
+            )
+        return answer
+
+    if client is not None:
+        result = ask()
+        data = result.data if result.ok else None
+    else:
+        data = llm.cached(
+            db, user.id, "competitor_discovery",
+            llm.prompt_key("competitor_discovery", "peers", brief),
+            ask,
+        )
+    items = parse(data or {})
+    for item in items:
+        # Whatever the model wrote in the field, this ask was for peers.
+        item.scale = CompetitorScale.PEER
+    return items
 
 
 def suggest(db: Session, user: User, client: GroqClient | None = None) -> list[Suggestion]:
@@ -532,7 +644,7 @@ def suggest(db: Session, user: User, client: GroqClient | None = None) -> list[S
     # Evidenced first, then by assessed overlap. A reader working down the
     # list meets the ones we can show a source for before the ones we cannot.
     found.sort(key=lambda item: (not item.is_evidenced, -(item.confidence or 0)))
-    return found[:WANTED]
+    return rank_tiers(found)[:WANTED]
 
 
 
@@ -610,10 +722,96 @@ def refresh(db: Session, user: User) -> int:
     finish signing up.
     """
     try:
+        find_websites(db, user)
         return store(db, user, suggest(db, user))
     except GroqNotConfigured:
         log.info("competitor discovery skipped: no API key")
         return 0
+
+
+def find_websites(db: Session, user: User, client: GroqClient | None = None) -> int:
+    """Give the companies the reader named a homepage, if one can be found
+    and fetched. Returns how many were filled in.
+
+    A typed name arrives with no website, and the competitors page then
+    says "we have no website for them" under every panel: no notices, no
+    press feed, no social accounts, because every one of those starts from
+    the company's own site. The model is asked for the homepage with the
+    same rule as discovery -- only when confident -- and the answer is
+    believed only once the page has been fetched and answers 200.
+    """
+    from app.analysis import llm
+
+    rows = list(
+        db.scalars(
+            select(TrackedCompany).where(
+                TrackedCompany.user_id == user.id,
+                TrackedCompany.status == WatchStatus.CONFIRMED,
+                TrackedCompany.website.is_(None),
+            )
+        )
+    )
+    if not rows:
+        return 0
+
+    names = sorted({row.name for row in rows})
+    prompt = "The companies:\n" + "\n".join(f"- {name}" for name in names)
+
+    def ask():
+        if client is not None:
+            answer = client.complete(
+                system=system_prompt(WEBSITES_TASK), user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=600,
+            )
+        else:
+            answer = llm.complete(
+                "competitor_discovery", system=system_prompt(WEBSITES_TASK), user=prompt,
+                purpose=LlmPurpose.ANALYSIS, max_tokens=600,
+            )
+        db.add_all(answer.log_rows())
+        return answer
+
+    if client is not None:
+        result = ask()
+        data = result.data if result.ok else None
+    else:
+        data = llm.cached(
+            db, user.id, "competitor_discovery",
+            llm.prompt_key("competitor_discovery", "websites", *names),
+            ask,
+        )
+    offered = {}
+    for raw in (data or {}).get("sites") or []:
+        if isinstance(raw, dict):
+            offered[normalize_company(str(raw.get("name") or ""))] = _plausible_site(raw.get("website"))
+
+    filled = 0
+    for row in rows:
+        site = offered.get(row.normalized_name)
+        if site and site_answers(site):
+            row.website = site
+            filled += 1
+    if filled:
+        db.commit()
+    log.info("websites found for named companies", extra={"user_id": user.id, "count": filled})
+    return filled
+
+
+def site_answers(url: str) -> bool:
+    """Whether a homepage the model named actually answers.
+
+    Fetched politely, like everything else. A 200 is the bar: the model
+    may be confident and wrong, and a domain that does not resolve must
+    not be stored as a company's own.
+    """
+    from app.sources.http import PoliteClient
+
+    try:
+        with PoliteClient() as web:
+            result = web.get(url)
+        return bool(getattr(result, "ok", False)) and getattr(result, "status", None) == 200
+    except Exception:
+        return False
 
 
 def _plausible_site(value: str | None) -> str | None:

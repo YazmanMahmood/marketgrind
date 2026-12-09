@@ -414,6 +414,63 @@ export function MonthlyImpactChart({
  * will one day invent a series, and the whole point of this screen is that
  * it never does.
  */
+/**
+ * A commodity's readings as one small line, for a tile.
+ *
+ * Inline SVG rather than a chart instance: a page of twelve tiles should
+ * not boot twelve chart engines to draw twelve polylines. The same rules
+ * as the full chart: only printed readings, nothing interpolated, drawn
+ * only from two or more dated points, and coloured by the direction of
+ * the move so a glance says up or down before a number is read.
+ */
+export function SparkChart({
+  points,
+  rising,
+  height = 36,
+}: {
+  points: Array<{ date: string; value: number }>;
+  rising: boolean;
+  height?: number;
+}) {
+  const palette = useChartPalette();
+  const dated = points.filter((point) => point.date && Number.isFinite(point.value));
+  if (dated.length < 2) return null;
+
+  const width = 120;
+  const pad = 2;
+  const values = dated.map((point) => point.value);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low || 1;
+  const step = (width - pad * 2) / (dated.length - 1);
+  const path = dated
+    .map((point, index) => {
+      const x = pad + index * step;
+      const y = height - pad - ((point.value - low) / span) * (height - pad * 2);
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+  const colour = rising ? palette.terracotta : palette.olive;
+  const last = dated[dated.length - 1];
+  const lastX = pad + (dated.length - 1) * step;
+  const lastY = height - pad - ((last.value - low) / span) * (height - pad * 2);
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      width="100%"
+      height={height}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`${dated.length} printed readings, ${rising ? "rising" : "falling or flat"}`}
+      className="mt-2 block"
+    >
+      <path d={path} fill="none" stroke={colour} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+      <circle cx={lastX} cy={lastY} r={2} fill={colour} />
+    </svg>
+  );
+}
+
 export function PriceHistoryChart({
   history,
   height = 260,
