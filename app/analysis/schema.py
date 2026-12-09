@@ -46,7 +46,27 @@ MAX_CITIES = 12
 MAX_INDUSTRIES = 8
 MAX_FACTS = 10
 
+#: Column widths for the free-text fields below. Each has a `mode="before"`
+#: validator that cuts to this, because a `max_length` on its own is a
+#: *rejection*: a model that wrote "PKR per 50kg bag, ex-factory Karachi" in
+#: the unit field, or a two-line explanation of why an article is irrelevant,
+#: raised ValidationError, and three such replies in a row left the article
+#: FAILED. The text was fine; only its length was not.
+MAX_UNIT_CHARS = 40
+MAX_CITY_CHARS = 120
+MAX_PROVINCE_CHARS = 60
+MAX_REASON_CHARS = 200
+
 _NUMBER = re.compile(r"-?\d[\d,]*\.?\d*")
+
+
+def _clipped(value: Any, limit: int) -> str | None:
+    """Free text cut to what its column holds. Anything that is not text
+    becomes null rather than an error, in keeping with the rest of the file:
+    tolerant about form, and never a reason to throw the analysis away."""
+    if not isinstance(value, str):
+        return None
+    return value.strip()[:limit] or None
 
 
 def _coerce_enum(value: Any, enum_cls: type, default: Any) -> Any:
@@ -110,7 +130,7 @@ class FactOut(BaseModel):
     commodity: str | None = Field(default=None, max_length=80)
     direction: Direction | None = None
     magnitude: Decimal | None = None
-    unit: str | None = Field(default=None, max_length=40)
+    unit: str | None = Field(default=None, max_length=MAX_UNIT_CHARS)
     previous_value: Decimal | None = None
     new_value: Decimal | None = None
     effective_date: dt.date | None = None
@@ -157,6 +177,11 @@ class FactOut(BaseModel):
         cleaned = value.strip().lower().replace(" ", "_")
         return cleaned[:80] or None
 
+    @field_validator("unit", mode="before")
+    @classmethod
+    def _unit(cls, value: Any) -> Any:
+        return _clipped(value, MAX_UNIT_CHARS)
+
     @field_validator("evidence", mode="before")
     @classmethod
     def _evidence(cls, value: Any) -> Any:
@@ -176,8 +201,20 @@ class FactOut(BaseModel):
 
 
 class CityOut(BaseModel):
-    city: str = Field(max_length=120)
-    province: str | None = Field(default=None, max_length=60)
+    city: str = Field(max_length=MAX_CITY_CHARS)
+    province: str | None = Field(default=None, max_length=MAX_PROVINCE_CHARS)
+
+    @field_validator("city", mode="before")
+    @classmethod
+    def _city(cls, value: Any) -> Any:
+        # A city is required, so a non-string is left for pydantic to refuse;
+        # `ArticleAnalysis._cities` has already dropped those entries.
+        return _clipped(value, MAX_CITY_CHARS) if isinstance(value, str) else value
+
+    @field_validator("province", mode="before")
+    @classmethod
+    def _province(cls, value: Any) -> Any:
+        return _clipped(value, MAX_PROVINCE_CHARS)
 
 
 class ArticleAnalysis(BaseModel):
@@ -186,7 +223,7 @@ class ArticleAnalysis(BaseModel):
     # -- relevance ---------------------------------------------------------
     pakistan_relevant: bool = False
     relevant: bool = False
-    irrelevant_reason: str | None = Field(default=None, max_length=200)
+    irrelevant_reason: str | None = Field(default=None, max_length=MAX_REASON_CHARS)
 
     # -- classification ----------------------------------------------------
     topic: Topic = Topic.OTHER
@@ -249,6 +286,11 @@ class ArticleAnalysis(BaseModel):
             return None
         return value.strip()[:MAX_SUMMARY_CHARS] or None
 
+    @field_validator("irrelevant_reason", mode="before")
+    @classmethod
+    def _irrelevant_reason(cls, value: Any) -> Any:
+        return _clipped(value, MAX_REASON_CHARS)
+
     @field_validator("companies", "industries", mode="before")
     @classmethod
     def _string_list(cls, value: Any) -> Any:
@@ -278,8 +320,8 @@ class ArticleAnalysis(BaseModel):
         cleaned: list[Any] = []
         for item in value:
             if isinstance(item, str) and item.strip():
-                cleaned.append({"city": item.strip()[:120], "province": None})
-            elif isinstance(item, dict) and item.get("city"):
+                cleaned.append({"city": item.strip()[:MAX_CITY_CHARS], "province": None})
+            elif isinstance(item, dict) and isinstance(item.get("city"), str) and item["city"].strip():
                 cleaned.append(item)
         return cleaned
 

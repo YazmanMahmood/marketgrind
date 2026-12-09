@@ -189,10 +189,17 @@ def analyse_article(
         if not translation.ok:
             article.translation_status = TranslationStatus.FAILED
             article.analysis_attempts += 1
+            # Left PENDING while attempts remain: a translation failure is
+            # usually a rate limit, and the next pass should try again rather
+            # than write the article off. But the attempts have to count the
+            # same way they do for analysis below. They were incremented and
+            # never acted on, so an Urdu article the model could not translate
+            # sat PENDING at three attempts for ever -- excluded from every
+            # queue by the cap, and from the admin's failed list by its status.
+            if article.analysis_attempts >= MAX_ANALYSIS_ATTEMPTS:
+                article.analysis_status = AnalysisStatus.FAILED
             stats.translation_failed += 1
             stats.errors.append((str(article.id), translation.error or "translation failed"))
-            # Left PENDING: a translation failure is usually a rate limit, and
-            # the next pass should try again rather than write the article off.
             return
 
         article.translation_status = TranslationStatus.DONE

@@ -18,6 +18,18 @@ Sending order is also deliberate: the row is written **before** the provider
 is called. If the process dies mid-send, the worst case is a message that was
 delivered but recorded as queued, which a person can see and resolve. The
 other order risks a message sent twice with no record of the first.
+
+That trade only holds for a death *between* the claim and the provider's
+answer. A failure the provider reports -- a timeout, a 5xx -- is not a
+message that might have gone out; it is one that did not, and the articles in
+it are given back in the same commit that records the failure, so the next run
+tries them again. Without that a provider that was down for ten minutes would
+have silently swallowed every article matched that morning.
+
+And a provider that *cannot* send is not asked to. Both jobs check the
+configuration before touching a single user, because the claim is written
+first: a run that discovered the missing API key on the first send would
+already have marked that user's articles as told.
 """
 
 from __future__ import annotations
@@ -25,7 +37,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -232,12 +244,26 @@ def _deliver(
         )
     )
 
-    notification.status = (
-        DeliveryStatus.SENT
-        if result.ok
-        else (DeliveryStatus.SUPPRESSED if result.suppressed else DeliveryStatus.FAILED)
-    )
-    notification.sent_at = dt.datetime.now(dt.UTC) if result.ok else None
+    if result.ok:
+        notification.status = DeliveryStatus.SENT
+        notification.sent_at = dt.datetime.now(dt.UTC)
+    elif result.suppressed:
+        # We chose not to send -- a reserved domain, an unsubscribed address.
+        # The claim stands: the articles were offered and declined, and
+        # offering them again tomorrow would be declined again.
+        notification.status = DeliveryStatus.SUPPRESSED
+    else:
+        # We tried and the provider could not deliver. The claim was written
+        # before the send so a retry could not double up; left in place now
+        # it would do the opposite, and these articles would never be sent to
+        # anyone. Give them back in the same commit that records the failure.
+        notification.status = DeliveryStatus.FAILED
+        db.execute(
+            delete(NotificationItem).where(NotificationItem.notification_id == notification.id)
+        )
+        for match, _ in claimed:
+            match.notified_at = None
+
     notification.provider_message_id = result.message_id
     notification.error = result.error
     db.commit()
@@ -352,10 +378,27 @@ def _record(result: SendResult, stats: SendStats, user: User, items: int) -> Non
 # -- the jobs ----------------------------------------------------------------
 
 
+def _require_configured(provider: EmailProvider) -> None:
+    """Refuse to start a run on a provider that cannot send.
+
+    `_HttpProvider.send` raises EmailError when the key or the sender is
+    missing -- but by then `_deliver` has already claimed the user's articles
+    and committed. On a deployment with EMAIL_PROVIDER set and EMAIL_API_KEY
+    forgotten, that burned every match on every run: notified, never sent,
+    and never retried because the claim rows said they had gone. Asking first
+    costs nothing and means a misconfigured provider stops the run before it
+    has touched anyone.
+    """
+    check = provider.verify()
+    if not check.ok:
+        raise EmailError(check.error or f"the {provider.name} provider is not configured")
+
+
 def run_digests(db: Session, provider: EmailProvider | None = None) -> SendStats:
     """Send the digest to every user whose chosen hour it is."""
     stats = SendStats()
     provider = provider or get_provider()
+    _require_configured(provider)
 
     users = users_due_for_digest(db)
     stats.considered = len(users)
@@ -390,6 +433,7 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
     """Email every high-urgency match that has not gone out yet."""
     stats = SendStats()
     provider = provider or get_provider()
+    _require_configured(provider)
     cutoff = dt.datetime.now(dt.UTC) - IMMEDIATE_MAX_AGE
 
     rows = db.execute(

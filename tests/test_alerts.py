@@ -263,14 +263,75 @@ def test_a_user_following_nothing_is_skipped() -> None:
     assert UserInterests(user_id=7, topics={"fuel"}).follows_anything
 
 
+def _watching(*keywords: str) -> UserInterests:
+    from app.business.industries import FALLBACK, Dependencies
+
+    return UserInterests(
+        user_id=7,
+        dependencies=Dependencies(industry=FALLBACK, keywords=frozenset(keywords)),
+    )
+
+
+def test_a_short_keyword_matches_a_word_not_a_fragment(source: Source) -> None:
+    """"tax" was finding every story about taxis and "gas" found Las Vegas.
+
+    A reader's own keywords are the match they trust most, which makes a
+    wrong one the most damaging. The rule is the one the commodity match
+    already used: whole words below SHORT_TERM, substring above it.
+    """
+    taxi = make_article(source, title="Taxi fares rise across Lahore")
+    assert reason_for(taxi, _watching("tax"), set(), set()) is None
+
+    vegas = make_article(source, title="Las Vegas casino group eyes Dubai")
+    assert reason_for(vegas, _watching("gas"), set(), set()) is None
+
+    tariff = make_article(source, title="Gas tariff for industry raised 15pc")
+    assert reason_for(tariff, _watching("gas"), set(), set()) == (MatchReason.KEYWORD, "gas")
+
+
+def test_a_long_keyword_keeps_the_loose_match(source: Source) -> None:
+    """"cement" has to find "cement-makers", or the rule costs more than it
+    saves."""
+    article = make_article(source, title="Cement-makers warn of further price rises")
+    assert reason_for(article, _watching("cement"), set(), set()) == (
+        MatchReason.KEYWORD, "cement"
+    )
+
+
 # -- how a match is explained ------------------------------------------------
 
 
 def test_every_reason_reads_as_a_sentence() -> None:
-    """An alert a reader cannot account for is an alert they resent."""
+    """An alert a reader cannot account for is an alert they resent.
+
+    Every MatchReason, not a sample: dependency, industry and keyword were
+    missing from the wording table for a while, and three of the six rules
+    rendered as "it matched cement" -- which names the thing and not the
+    setting, so the reader could not tell which of their choices to change.
+    """
     assert explain(make_match(MatchReason.COMPANY, "Lucky Cement")) == "you track Lucky Cement"
     assert explain(make_match(MatchReason.CITY, "Lahore")) == "it affects Lahore"
     assert explain(make_match(MatchReason.TOPIC, "fuel")) == "you follow fuel"
+    assert explain(make_match(MatchReason.DEPENDENCY, "cement")) == (
+        "it is about cement, which you buy or sell"
+    )
+    assert explain(make_match(MatchReason.INDUSTRY, "Construction and building materials")) == (
+        "it is about your sector, Construction and building materials"
+    )
+    assert explain(make_match(MatchReason.KEYWORD, "sales tax")) == (
+        "the headline mentions “sales tax”"
+    )
+    assert explain(make_match(MatchReason.SAVED_SEARCH, "cement karachi")) == (
+        "it matches your saved search “cement karachi”"
+    )
+
+    from app.alerts.render import REASON_WORDING
+
+    for reason in MatchReason:
+        assert reason.value in REASON_WORDING, f"no wording for {reason.value}"
+        sentence = explain(make_match(reason, "cement"))
+        assert sentence != "it matched cement", reason
+        assert "cement" in sentence, reason
 
 
 # -- subject lines -----------------------------------------------------------
@@ -498,6 +559,141 @@ def test_an_email_has_a_preheader_so_the_inbox_shows_something_useful(
     subject line."""
     _, html, _, _ = render_digest(user, [(make_match(), make_article(source))])
     assert "mso-hide:all" in html
+
+
+# -- claiming and giving back ------------------------------------------------
+
+
+class _ClaimingSession:
+    """Just enough Session for `_deliver`: it records what was executed.
+
+    The unique constraint that makes a duplicate alert impossible needs
+    Postgres and is not what is under test. What is under test is what the
+    code does with the claim once the provider has answered.
+    """
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+        self.commits = 0
+
+    def add(self, row) -> None:
+        from app.models.matching import Notification
+
+        if isinstance(row, Notification) and row.id is None:
+            row.id = 99
+
+    def flush(self) -> None:
+        return None
+
+    def begin_nested(self):
+        import contextlib
+
+        return contextlib.nullcontext()
+
+    def execute(self, statement, *args, **kwargs):
+        from sqlalchemy.dialects import postgresql
+
+        self.statements.append(str(statement.compile(dialect=postgresql.dialect())))
+        return None
+
+    def commit(self) -> None:
+        self.commits += 1
+
+
+class _Answering:
+    """A provider that answers from a script and never sends."""
+
+    name = "scripted"
+
+    def __init__(self, result) -> None:
+        self.result = result
+        self.sent: list = []
+
+    def send(self, message):
+        self.sent.append(message)
+        return self.result
+
+    def verify(self):
+        from app.email import SendResult
+
+        return SendResult(ok=True, provider=self.name)
+
+
+def _deliver_with(result, user: User, source: Source):
+    from app.alerts.send import _deliver
+    from app.models.enums import NotificationKind
+
+    db = _ClaimingSession()
+    match, article = make_match(), make_article(source)
+    _deliver(db, user, NotificationKind.DIGEST, "Subject", "<p>x</p>", "x",
+             [(match, article)], _Answering(result), None)
+    return db, match
+
+
+def test_a_failed_send_gives_the_articles_back(user: User, source: Source) -> None:
+    """The claim is written before the provider is called, so a retry cannot
+    send twice. Left in place after a timeout or a 5xx it did the opposite:
+    the article was marked told, the message was marked failed, and nothing
+    ever tried again. The claim rows go and the match is un-marked in the
+    same commit that records the failure."""
+    from app.email import SendResult
+    from app.models.enums import DeliveryStatus
+
+    db, match = _deliver_with(SendResult(ok=False, provider="scripted", error="HTTP 503"), user, source)
+
+    assert match.notified_at is None, "the next run must see this match again"
+    assert any("DELETE FROM notification_items" in sql for sql in db.statements), db.statements
+    assert db.commits == 2, "the release and the FAILED status land together"
+
+
+def test_a_sent_message_keeps_its_claim(user: User, source: Source) -> None:
+    from app.email import SendResult
+
+    db, match = _deliver_with(SendResult(ok=True, provider="scripted", message_id="m1"), user, source)
+
+    assert match.notified_at is not None
+    assert not any("DELETE" in sql for sql in db.statements)
+
+
+def test_a_suppressed_message_keeps_its_claim_too(user: User, source: Source) -> None:
+    """We declined to send -- a reserved domain, say -- and would decline
+    again tomorrow. Offering the same articles back is pointless."""
+    from app.email import SendResult
+
+    db, match = _deliver_with(
+        SendResult(ok=False, provider="scripted", suppressed=True, error="reserved domain"),
+        user, source,
+    )
+
+    assert match.notified_at is not None
+    assert not any("DELETE" in sql for sql in db.statements)
+
+
+class _UntouchedSession:
+    """Raises on any query. For proving a run stopped before it looked."""
+
+    def execute(self, *args, **kwargs):
+        raise AssertionError("the run touched the database")
+
+    scalars = scalar = execute
+
+    def rollback(self) -> None:
+        return None
+
+
+@pytest.mark.parametrize("job", ["run_digests", "run_immediate_alerts"])
+def test_a_misconfigured_provider_stops_the_run_before_the_first_user(job: str) -> None:
+    """`_HttpProvider.send` raises for a missing key, but only once `_deliver`
+    has claimed the user's articles and committed. On a deployment that set
+    EMAIL_PROVIDER and forgot EMAIL_API_KEY that burned every match on every
+    run: notified, never sent, never retried. The check now comes first."""
+    from app.alerts import send
+    from app.email import EmailError
+    from app.email.providers import ResendProvider
+
+    unconfigured = ResendProvider(api_key="", sender="alerts@marketgrind.pk")
+    with pytest.raises(EmailError, match="EMAIL_API_KEY"):
+        getattr(send, job)(_UntouchedSession(), provider=unconfigured)
 
 
 # -- the unsubscribe pages ---------------------------------------------------

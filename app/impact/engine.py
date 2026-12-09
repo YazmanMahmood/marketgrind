@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.countries import DEFAULT_CURRENCY
@@ -266,6 +266,13 @@ def run_estimates(db: Session, limit: int = 200) -> int:
         )
         .where(
             Match.matched_at >= cutoff,
+            # Only topics that have a formula, decided here and not after the
+            # fetch. A match on any other topic never gets a row, so it
+            # answered this query every time; once there were more than
+            # `limit` recent ones they filled every slot, and the fuel
+            # revisions behind them were never reached. The admin's
+            # correction is honoured the way `effective_topic` does it.
+            func.coalesce(Article.override_topic, Article.topic).in_(list(FORMULAS)),
             # No estimate yet, or one made by arithmetic we have since
             # changed. Without the second condition a formula fix reaches a
             # user only when they happen to open that alert -- the page
@@ -280,6 +287,8 @@ def run_estimates(db: Session, limit: int = 200) -> int:
 
     done = 0
     for match, article in rows:
+        # The query already said so; this is the same rule read from the
+        # object, so the two cannot drift without a test noticing.
         if not quantifiable(article.effective_topic):
             continue
         user = db.get(User, match.user_id)

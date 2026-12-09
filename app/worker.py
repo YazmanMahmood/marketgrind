@@ -76,6 +76,16 @@ SOCIAL_SEARCH_INTERVAL_HOURS = 24
 # rather than being calculated while somebody waits.
 ESTIMATE_INTERVAL_MINUTES = 5
 
+# How late a run may be and still run. APScheduler's default is one second:
+# a job whose moment passes while the worker is busy with another, or while
+# the container is being restarted, is not run late -- it is skipped, and
+# the next chance is one interval away. For a five-minute job that is a
+# nuisance; for the daily social search it is a day with no results and
+# nothing in the log but a line saying the run was missed. Five minutes is
+# long enough to ride out a restart and short enough that a run which
+# happens is still the run that was scheduled.
+MISFIRE_GRACE_SECONDS = 300
+
 
 def heartbeat() -> None:
     HEARTBEAT_FILE.write_text(dt.datetime.now(dt.UTC).isoformat(), encoding="utf-8")
@@ -191,12 +201,21 @@ def extract_bodies() -> None:
     _job("extract", lambda db: run_extraction(db).stored)
 
 
-def _job(job_id: str, work) -> None:
+def _job(job_id: str, work, not_configured: tuple[type[BaseException], ...] = ()) -> None:
     """Run one scheduled job, record it, and never let it escape.
 
     Every job in this file goes through here. An exception reaching APScheduler
     would leave the worker alive and apparently healthy while quietly doing
     nothing, which is the failure that takes longest to notice.
+
+    `not_configured` names the exceptions that mean "this deployment was not
+    finished" -- no API key, no sender address -- rather than "this run went
+    wrong". Those are logged as a warning and recorded nowhere: they will not
+    fix themselves by the next run, and a failed JobRun every ten minutes
+    would bury the real failures on the health page. The catch has to be in
+    here, because the `except Exception` below would otherwise take it first;
+    the send jobs used to wrap this function in their own `except EmailError`,
+    which never ran.
     """
     from app.db import session_scope
     from app.models.monitoring import JobRun
@@ -215,6 +234,8 @@ def _job(job_id: str, work) -> None:
                     items_processed=processed or 0,
                 )
             )
+    except not_configured as exc:
+        log.warning(f"{job_id} skipped", extra={"detail": str(exc)[:200]})
     except Exception as exc:
         log.error(
             f"{job_id} job failed",
@@ -286,14 +307,14 @@ def send_immediate() -> None:
     fix itself by the next run, and an error every ten minutes would bury the
     real failures.
     """
+    from app.alerts.send import run_immediate_alerts
     from app.email import EmailError
 
-    try:
-        from app.alerts.send import run_immediate_alerts
-
-        _job("send_immediate", lambda db: run_immediate_alerts(db).sent)
-    except EmailError as exc:
-        log.warning("immediate alerts skipped", extra={"detail": str(exc)[:200]})
+    _job(
+        "send_immediate",
+        lambda db: run_immediate_alerts(db).sent,
+        not_configured=(EmailError,),
+    )
 
 
 def send_digests() -> None:
@@ -303,18 +324,19 @@ def send_digests() -> None:
     hour it is -- rather than one job per hour, which would be twenty-four
     almost identical schedule entries.
     """
+    from app.alerts.send import run_digests
     from app.email import EmailError
 
-    try:
-        from app.alerts.send import run_digests
-
-        _job("send_digest", lambda db: run_digests(db).sent)
-    except EmailError as exc:
-        log.warning("digest run skipped", extra={"detail": str(exc)[:200]})
+    _job("send_digest", lambda db: run_digests(db).sent, not_configured=(EmailError,))
 
 
 def build_scheduler() -> BlockingScheduler:
-    scheduler = BlockingScheduler(timezone=settings.tz)
+    scheduler = BlockingScheduler(
+        timezone=settings.tz,
+        # The default for every job below. The digest sets its own, longer
+        # one, because an hour late is still that morning.
+        job_defaults={"misfire_grace_time": MISFIRE_GRACE_SECONDS},
+    )
     scheduler.add_job(
         heartbeat,
         trigger="interval",

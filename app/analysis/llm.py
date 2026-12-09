@@ -35,6 +35,7 @@ import json
 from typing import Any, Protocol
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.analysis.groq_client import LlmResult
@@ -222,14 +223,17 @@ def cached(
     """
     from app.models.monitoring import LlmCache
 
+    def lookup():
+        return db.scalars(
+            select(LlmCache).where(
+                LlmCache.user_id == user_id,
+                LlmCache.task == task,
+                LlmCache.prompt_key == key,
+            )
+        ).first()
+
     now = dt.datetime.now(dt.UTC)
-    row = db.scalars(
-        select(LlmCache).where(
-            LlmCache.user_id == user_id,
-            LlmCache.task == task,
-            LlmCache.prompt_key == key,
-        )
-    ).first()
+    row = lookup()
 
     if row is not None and row.expires_at > now:
         log.debug("llm cache hit", extra={"task": task, "user_id": user_id})
@@ -246,7 +250,19 @@ def cached(
     row.payload = payload
     row.model = result.model
     row.expires_at = now + ttl
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # The same question asked twice at once -- a double-click on "build
+        # my profile" -- and both missed the cache. The other request's row
+        # landed first and the unique index refused ours. Its answer is as
+        # good as the one we just paid for, and handing both callers the same
+        # one is better than a 500 on the second click.
+        db.rollback()
+        log.debug("llm cache raced, using the other answer", extra={"task": task})
+        stored = lookup()
+        if stored is not None:
+            return json.loads(stored.payload)
     return result.data
 
 

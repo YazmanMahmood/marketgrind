@@ -227,7 +227,19 @@ class GeminiClient:
                 break
 
             result.attempts.append("200")
-            _fill_from(result, response.json(), json_object)
+            # A 200 whose body is not the API's JSON -- a proxy's HTML page,
+            # a reply cut off mid-stream -- used to raise ValueError straight
+            # out of a function that promises never to raise, and the caller
+            # recorded nothing at all. It is a failed call like any other.
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            if not isinstance(payload, dict):
+                result.error = "HTTP 200 but the body was not a JSON object"
+                result.raw_response = response.text[:4000]
+                break
+            _fill_from(result, payload, json_object)
             break
 
         result.latency_ms = int((time.monotonic() - started) * 1000)

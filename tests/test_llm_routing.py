@@ -231,6 +231,31 @@ def test_prose_is_allowed_when_json_was_not_asked_for() -> None:
     assert out.ok and out.text == "Hello." and not out.invalid_json
 
 
+def test_a_200_that_is_not_json_is_a_failed_call_not_a_crash(monkeypatch) -> None:
+    """A proxy's HTML page, a reply cut off mid-stream. `response.json()`
+    raised ValueError straight out of a function that promises never to
+    raise, and the caller recorded nothing at all."""
+    import httpx
+
+    from app.analysis import pace
+
+    pace.reset()
+
+    def html_page(url, params=None, json=None, timeout=None):
+        return httpx.Response(
+            200, content=b"<html><body>Gateway</body></html>",
+            headers={"content-type": "text/html"}, request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr("httpx.post", html_page)
+    result = GeminiClient(api_key="k", max_retries=0).complete("s", "u", LlmPurpose.ANALYSIS)
+
+    assert not result.ok
+    assert "not a JSON object" in (result.error or "")
+    assert result.raw_response, "the body is kept so the cause can be seen"
+    assert result.http_status == 200
+
+
 def test_a_missing_key_is_raised_rather_than_returned() -> None:
     """A deployment problem, not a call that failed. Returning it as a result
     would put a row in the call log describing a call nobody made."""
@@ -322,6 +347,66 @@ def test_an_answer_goes_stale() -> None:
     """A judgement about a market six months out of date is worse than no
     judgement, because it does not look out of date."""
     assert dt.timedelta(days=1) <= llm.CACHE_TTL <= dt.timedelta(days=90)
+
+
+class _RacedSession:
+    """A session in which another request stored the same answer first.
+
+    The first lookup misses, the commit is refused by the unique index, and
+    the second lookup finds the other request's row.
+    """
+
+    def __init__(self, winner) -> None:
+        self.winner = winner
+        self.lookups = 0
+        self.rolled_back = False
+
+    def scalars(self, statement):
+        self.lookups += 1
+        row = None if self.lookups == 1 else self.winner
+
+        class First:
+            def first(self):
+                return row
+
+        return First()
+
+    def add(self, row) -> None:
+        return None
+
+    def commit(self) -> None:
+        from sqlalchemy.exc import IntegrityError
+
+        raise IntegrityError("INSERT INTO llm_cache", {}, Exception("duplicate key"))
+
+    def rollback(self) -> None:
+        self.rolled_back = True
+
+
+def test_two_identical_questions_at_once_share_one_answer() -> None:
+    """A double-click on "build my profile". Both requests miss the cache,
+    both ask the model, and the unique index refuses the second insert. That
+    used to be a 500 on the second click; it is now the other request's
+    answer, which is as good as the one we paid for."""
+    import json
+
+    from app.models.monitoring import LlmCache
+
+    winner = LlmCache(
+        user_id=7, task="business_profile", prompt_key="k",
+        payload=json.dumps({"from": "the other request"}), model="m",
+        expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(days=1),
+    )
+    db = _RacedSession(winner)
+
+    ours = _result()
+    ours.ok = True
+    ours.data = {"from": "this request"}
+
+    answer = llm.cached(db, 7, "business_profile", "k", lambda: ours)
+
+    assert db.rolled_back, "the failed transaction has to be rolled back first"
+    assert answer == {"from": "the other request"}
 
 
 # -- pacing ------------------------------------------------------------------

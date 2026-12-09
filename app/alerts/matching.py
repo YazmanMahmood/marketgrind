@@ -39,6 +39,7 @@ overrides the model, which is what `effective_relevant` is for.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -225,10 +226,15 @@ def reason_for(
     # A term they asked us to watch. Checked against the headline only: body
     # text wanders, and a keyword buried in paragraph nine is not what the
     # piece is about.
+    #
+    # Matched by the commodity rule, not as a bare substring: "tax" is not in
+    # "taxi" and "gas" is not in "Vegas". A reader's own keywords are the
+    # match they trust most, which makes a wrong one the most damaging.
     if dependencies is not None and dependencies.keywords:
         headline = (article.display_title or "").lower()
+        words = set(re.findall(r"[a-z0-9]+", headline))
         for keyword in sorted(dependencies.keywords):
-            if len(keyword) >= 3 and keyword in headline:
+            if len(keyword) >= 3 and dependencies.names(keyword, headline, words):
                 return MatchReason.KEYWORD, keyword
 
     topic = article.effective_topic

@@ -768,6 +768,45 @@ def test_an_outcome_becomes_a_row_without_touching_a_database() -> None:
     assert float(row.impact_low_pct) < 1
 
 
+# -- the batch pass asks only for what it can price --------------------------
+
+
+class _Compiling:
+    """A session that compiles the batch query for PostgreSQL and returns
+    nothing. The rows are not the point; the WHERE clause is."""
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    def execute(self, statement, *args, **kwargs):
+        from sqlalchemy.dialects import postgresql
+
+        self.statements.append(str(statement.compile(dialect=postgresql.dialect())))
+        return self
+
+    def all(self):
+        return []
+
+    def commit(self) -> None:
+        return None
+
+
+def test_the_batch_pass_filters_by_topic_in_the_query_not_afterwards() -> None:
+    """A match on a topic with no formula never gets an estimate row, so it
+    answered the "no estimate yet" query every time. Once more than `limit`
+    recent matches were like that they filled every slot, and the fuel
+    revisions behind them were never reached. The topic test belongs in the
+    SQL, and it has to honour the admin's correction the way
+    `effective_topic` does."""
+    from app.impact.engine import run_estimates
+
+    db = _Compiling()
+    run_estimates(db)
+
+    sql = db.statements[0]
+    assert "coalesce(articles.override_topic, articles.topic) IN" in sql, sql
+
+
 # -- how the figures are written -------------------------------------------
 
 

@@ -39,9 +39,16 @@ TONE_COLOURS: dict[str, tuple[str, str]] = {
 }
 
 #: Why each article is in the message, in the words the reader will recognise.
+#: One entry per MatchReason, and `tests/test_alerts.py` checks that it stays
+#: so: three of the six reasons were missing for a while, and half of every
+#: digest read "it matched cement" -- which told the reader nothing about
+#: which of their settings had put it there.
 REASON_WORDING = {
     "company": "you track {value}",
+    "dependency": "it is about {value}, which you buy or sell",
     "city": "it affects {value}",
+    "industry": "it is about your sector, {value}",
+    "keyword": "the headline mentions “{value}”",
     "topic": "you follow {value}",
     "saved_search": "it matches your saved search “{value}”",
 }

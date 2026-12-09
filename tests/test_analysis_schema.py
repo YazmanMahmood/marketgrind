@@ -186,6 +186,50 @@ def test_forty_company_names_do_not_all_reach_the_database() -> None:
     assert len(analysis.companies) <= 12
 
 
+def test_a_long_reply_in_a_short_text_field_is_cut_rather_than_refused() -> None:
+    """A `max_length` on its own rejects. "PKR per 50kg bag, ex-factory
+    Karachi, inclusive of sales tax" in the unit field raised
+    ValidationError, and three such replies in a row left the article
+    FAILED over a column width. The text was fine; its length was not."""
+    from app.analysis.schema import (
+        MAX_CITY_CHARS,
+        MAX_PROVINCE_CHARS,
+        MAX_REASON_CHARS,
+        MAX_UNIT_CHARS,
+    )
+
+    analysis = parse_analysis(
+        {
+            **GOOD_PAYLOAD,
+            "irrelevant_reason": "  " + "not about business " * 30,
+            "cities": [{"city": "Karachi " * 40, "province": "Sindh " * 20}],
+            "facts": [{**GOOD_PAYLOAD["facts"][0], "unit": "PKR per 50kg bag " * 5}],
+        }
+    )
+
+    assert len(analysis.irrelevant_reason) <= MAX_REASON_CHARS
+    assert analysis.irrelevant_reason.startswith("not about business")
+    assert len(analysis.cities[0].city) <= MAX_CITY_CHARS
+    assert len(analysis.cities[0].province) <= MAX_PROVINCE_CHARS
+    assert len(analysis.facts[0].unit) <= MAX_UNIT_CHARS
+    assert analysis.facts[0].unit.startswith("PKR per 50kg bag")
+
+
+def test_a_non_text_value_in_a_text_field_becomes_null() -> None:
+    analysis = parse_analysis(
+        {
+            **GOOD_PAYLOAD,
+            "irrelevant_reason": 42,
+            "cities": [{"city": "Karachi", "province": ["Sindh"]}, {"city": 7}],
+            "facts": [{**GOOD_PAYLOAD["facts"][0], "unit": {"per": "litre"}}],
+        }
+    )
+    assert analysis.irrelevant_reason is None
+    assert [c.city for c in analysis.cities] == ["Karachi"]
+    assert analysis.cities[0].province is None
+    assert analysis.facts[0].unit is None
+
+
 # -- the empty case ----------------------------------------------------------
 
 

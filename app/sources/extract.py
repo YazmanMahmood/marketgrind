@@ -35,13 +35,13 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.analysis.prefilter import prefilter
 from app.logging import get_logger
 from app.models.content import Article, ArticleContent
-from app.models.enums import ExtractionStatus, PipelineStage
+from app.models.enums import AnalysisStatus, ExtractionStatus, PipelineStage
 from app.models.monitoring import PipelineEvent
 from app.models.source import Source
 from app.sources.handlers import extract_article
@@ -65,8 +65,18 @@ PER_SOURCE_BUDGET = 8
 #: analysed on its headline.
 MAX_ATTEMPTS = 2
 
-#: How far back the pass looks. An article nobody extracted within a day is
-#: stale news; re-fetching it would spend today's budget on yesterday.
+#: How far back the pass looks for an article that has *already been
+#: analysed*. One of those is stale news by now; re-fetching it would spend
+#: today's budget on yesterday, and the only thing the body could still feed
+#: is the competitor reader.
+#:
+#: An article analysis is still waiting for is a different matter, and the
+#: window does not apply to it. `pending_articles` holds an article back until
+#: its body is settled, so one that slipped past this window unfetched -- the
+#: worker was down for a day, or extraction itself was broken -- was never
+#: analysed, never matched, and never would have been: the two queues each
+#: waited for the other for ever. The run budget and the attempt cap are what
+#: bound the work; the window is only about not re-fetching old news.
 EXTRACT_WINDOW = dt.timedelta(days=1)
 
 #: Below this many characters, what came back is a cookie banner, a paywall
@@ -116,7 +126,12 @@ def needs_body(db: Session, limit: int = DEFAULT_BUDGET * 4) -> list[Article]:
                     [ExtractionStatus.PENDING, ExtractionStatus.FAILED]
                 ),
                 Article.body_attempts < MAX_ATTEMPTS,
-                Article.fetched_at >= cutoff,
+                # Whatever its age, if analysis is waiting on it. See the
+                # note on EXTRACT_WINDOW for the deadlock this avoids.
+                or_(
+                    Article.analysis_status == AnalysisStatus.PENDING,
+                    Article.fetched_at >= cutoff,
+                ),
             )
             .order_by(Source.tier_rank, Source.credibility.desc(), Article.fetched_at)
             .limit(limit)

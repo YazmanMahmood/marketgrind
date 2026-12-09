@@ -130,6 +130,29 @@ def test_matching_copes_with_nothing() -> None:
     assert catalogue.match_fact("   ") is None
 
 
+def test_a_short_fact_name_is_not_found_inside_a_longer_dependency() -> None:
+    """The same bug by the other door. `mentions_commodity` matched a short
+    *dependency* on whole words but still let a short *fact name* match as a
+    substring of a longer dependency -- so a fact the model called "tile"
+    reached a retailer through "textiles". Short terms are whole words in
+    both directions; a long one keeps the loose match that lets "diesel" find
+    "high speed diesel"."""
+    from app.business.industries import Dependencies, industry_by_slug
+
+    dependencies = Dependencies(
+        industry=industry_by_slug("retail"),
+        commodities=frozenset({"textiles", "gasoline", "high speed diesel", "furnace oil"}),
+        labels=frozenset(),
+    )
+
+    assert dependencies.mentions_commodity("tile") is None
+    assert dependencies.mentions_commodity("gas") is None
+    assert dependencies.mentions_commodity("diesel") == "high speed diesel"
+    # A whole word is still a mention: a story about oil does concern
+    # somebody who burns furnace oil.
+    assert dependencies.mentions_commodity("oil") == "furnace oil"
+
+
 # -- the price series --------------------------------------------------------
 
 

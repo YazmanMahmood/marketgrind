@@ -434,13 +434,34 @@ class Dependencies:
     #: that is what lets "diesel" find "high speed diesel".
     SHORT_TERM = 5
 
+    @classmethod
+    def names(cls, term: str, text: str, words: set[str] | None = None) -> bool:
+        """Whether `text` names `term`, by the rule SHORT_TERM describes.
+
+        The one place the rule is written down. It is also what the keyword
+        match in `app/alerts/matching.py` uses, because a reader who asked
+        us to watch "tax" was being shown every story about taxis, and "gas"
+        found Las Vegas -- the same bug the commodity match had already been
+        cured of, by this test.
+
+        `words` is the pre-split word set of `text`, for a caller that checks
+        many terms against the same text.
+        """
+        if len(term) < cls.SHORT_TERM:
+            if words is None:
+                words = set(re.findall(r"[a-z0-9]+", text))
+            return term in words
+        return term in text
+
     def mentions_commodity(self, name: str | None) -> str | None:
         """The dependency this commodity matches, or None.
 
         Substring either way round for anything long enough to be unambiguous,
         because the model writes "high speed diesel" where a user writes
-        "diesel", and "palm oil" where a profile says "cooking oil". Short
-        terms are matched as whole words instead -- see SHORT_TERM.
+        "diesel". Short terms are matched as whole words instead, in both
+        directions -- see SHORT_TERM. The guard used to cover only the
+        dependency side, so a fact the model labelled "tile" reached a
+        retailer through "textiles": the needle was short and nobody checked.
         """
         if not name:
             return None
@@ -450,11 +471,7 @@ class Dependencies:
 
         words = set(re.findall(r"[a-z0-9]+", needle))
         for known in self.commodities:
-            if len(known) < self.SHORT_TERM:
-                if known in words:
-                    return known
-                continue
-            if known in needle or needle in known:
+            if self.names(known, needle, words) or self.names(needle, known):
                 return known
         return None
 

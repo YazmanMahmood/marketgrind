@@ -313,6 +313,42 @@ def test_an_empty_queue_does_not_open_a_connection(monkeypatch) -> None:
     assert client.requested == []
 
 
+# -- the queue ---------------------------------------------------------------
+
+
+class _CompilingDb(StubDb):
+    """Compiles the queue query against PostgreSQL instead of running it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.statements: list[str] = []
+
+    def scalars(self, statement):
+        from sqlalchemy.dialects import postgresql
+
+        self.statements.append(str(statement.compile(dialect=postgresql.dialect())))
+        return []
+
+
+def test_an_article_analysis_is_waiting_for_is_fetched_whatever_its_age() -> None:
+    """The deadlock. `pending_articles` holds an article back until its body
+    is settled, and this queue used to look back a day. An article that
+    slipped past that unfetched -- the worker was down, or extraction was
+    broken -- was never analysed, never matched, and never would have been:
+    each queue waited for the other for ever. The window still keeps old,
+    already-analysed news from being re-fetched; it no longer applies to an
+    article the rest of the pipeline is waiting on."""
+    from app.sources.extract import needs_body
+
+    db = _CompilingDb()
+    needs_body(db)
+
+    sql = db.statements[0]
+    assert "articles.analysis_status" in sql, sql
+    assert " OR " in sql, "the age cut must be an alternative, not a requirement"
+    assert "articles.fetched_at >=" in sql, "already-analysed articles still get the window"
+
+
 # -- analysis waits for it ---------------------------------------------------
 
 
