@@ -36,6 +36,7 @@ import type {
   CompetitiveAnalysis,
   Facts,
   Feed,
+  MarketAnalysis,
   Markets,
   Opportunities,
   ImpactLedger,
@@ -252,6 +253,12 @@ export const api = {
 
   writeCompetitiveAnalysis: (days: number) =>
     post<CompetitiveAnalysis>("/api/v1/analysis/competitive", { days }),
+
+  marketAnalysis: (filters: { days?: number } = {}) =>
+    request<MarketAnalysis>(`/api/v1/analysis/market${query(filters)}`),
+
+  writeMarketAnalysis: (days: number) =>
+    post<MarketAnalysis>("/api/v1/analysis/market", { days }),
 
   opportunities: (filters: { days?: number } = {}) =>
     request<Opportunities>(`/api/v1/opportunities${query(filters)}`),

@@ -86,6 +86,7 @@ DEEP_TASKS = frozenset(
         "assistant_answer",
         "social_intelligence",
         "competitive_analysis",
+        "market_analysis",
         "startup_evaluation",
     }
 )

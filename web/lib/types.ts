@@ -341,6 +341,42 @@ export interface CompetitiveAnalysis {
   limitation: string;
 }
 
+export interface MarketEvidence {
+  index: number;
+  articleId: number;
+  title: string;
+  sourceName: string | null;
+  publishedAt: string | null;
+  topic: string | null;
+  urgency: string | null;
+  summary: string | null;
+  why: string;
+  figures: string[];
+  /** "0.5% – 1.2% of monthly cost" when the estimator priced it. */
+  band: string | null;
+}
+
+export interface Cited {
+  title: string;
+  text: string;
+  /** Evidence numbers. Never empty: an uncited claim was demoted to a gap. */
+  refs: number[];
+}
+
+export interface MarketAnalysis {
+  windowDays: number;
+  windowChoices: number[];
+  items: MarketEvidence[];
+  themes: Cited[];
+  effects: Cited[];
+  watch: Cited[];
+  overall: string;
+  gaps: string[];
+  written: boolean;
+  modelAvailable: boolean;
+  limitation: string;
+}
+
 export interface Disruption {
   companyId: number;
   companyName: string;

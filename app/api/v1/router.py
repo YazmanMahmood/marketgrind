@@ -458,6 +458,38 @@ def write_competitive_analysis(
     return serialise.competitive_analysis(data, analysis.WINDOW_CHOICES)
 
 
+@router.get("/analysis/market", response_model=schemas.MarketAnalysisOut)
+def market_analysis(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="How far back to read."),
+):
+    """What reached this reader in the window, numbered, and the brief if
+    one has been written. A GET calls no model."""
+    from app.users import market_analysis as module
+
+    data = module.analyse(db, user, days=module.window_for(days), write=False)
+    return serialise.market_analysis(data, module.WINDOW_CHOICES)
+
+
+@router.post(
+    "/analysis/market",
+    response_model=schemas.MarketAnalysisOut,
+    dependencies=[Depends(require_csrf)],
+)
+def write_market_analysis(
+    body: schemas.CompetitiveAnalysisIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Write the market brief. A POST because it spends money; cached a
+    fortnight per reader, window and set of articles."""
+    from app.users import market_analysis as module
+
+    data = module.analyse(db, user, days=module.window_for(body.days), write=True)
+    return serialise.market_analysis(data, module.WINDOW_CHOICES)
+
+
 @router.get("/opportunities", response_model=schemas.OpportunitiesOut)
 def opportunities(
     user: User = Depends(require_api_user),

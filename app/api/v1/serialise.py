@@ -97,6 +97,32 @@ def fact_row(row, article: Article) -> schemas.FactRowOut:
     )
 
 
+def market_analysis(data, choices) -> schemas.MarketAnalysisOut:
+    def cited(rows):
+        return [schemas.CitedOut(title=c.title, text=c.text, refs=c.refs) for c in rows]
+
+    return schemas.MarketAnalysisOut(
+        window_days=data.window_days,
+        window_choices=list(choices),
+        items=[
+            schemas.MarketEvidenceOut(
+                index=i.index, article_id=i.article_id, title=i.title,
+                source_name=i.source_name, published_at=i.published_at, topic=i.topic,
+                urgency=i.urgency, summary=i.summary, why=i.why, figures=i.figures, band=i.band,
+            )
+            for i in data.items
+        ],
+        themes=cited(data.themes),
+        effects=cited(data.effects),
+        watch=cited(data.watch),
+        overall=data.overall,
+        gaps=data.gaps,
+        written=data.written,
+        model_available=data.model_available,
+        limitation=data.limitation,
+    )
+
+
 def competitive_analysis(data, choices) -> schemas.CompetitiveAnalysisOut:
     return schemas.CompetitiveAnalysisOut(
         window_days=data.window_days,

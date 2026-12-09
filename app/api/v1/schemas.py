@@ -346,6 +346,46 @@ class CompetitiveAnalysisIn(Camel):
     days: int | None = None
 
 
+class MarketEvidenceOut(Camel):
+    index: int
+    article_id: int
+    title: str
+    source_name: str | None = None
+    published_at: dt.datetime | None = None
+    topic: str | None = None
+    urgency: str | None = None
+    summary: str | None = None
+    why: str = ""
+    figures: list[str] = Field(default_factory=list)
+    band: str | None = None
+
+
+class CitedOut(Camel):
+    title: str = ""
+    text: str
+    #: Evidence numbers. Never empty: an uncited claim was demoted to a gap.
+    refs: list[int]
+
+
+class MarketAnalysisOut(Camel):
+    """A reader's window as a whole, and a brief that cites it by number.
+
+    No forecast, score or index field exists, and a test keeps it so.
+    """
+
+    window_days: int
+    window_choices: list[int] = Field(default_factory=list)
+    items: list[MarketEvidenceOut] = Field(default_factory=list)
+    themes: list[CitedOut] = Field(default_factory=list)
+    effects: list[CitedOut] = Field(default_factory=list)
+    watch: list[CitedOut] = Field(default_factory=list)
+    overall: str = ""
+    gaps: list[str] = Field(default_factory=list)
+    written: bool = False
+    model_available: bool = False
+    limitation: str = ""
+
+
 class DisruptionOut(Camel):
     """A watched company's own notice that its service is interrupted."""
 
