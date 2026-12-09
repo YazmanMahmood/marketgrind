@@ -3,7 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button, Card, CardBody } from "@/components/ui/primitives";
 import { ApiError, api } from "@/lib/api";
@@ -24,8 +24,25 @@ import { ApiError, api } from "@/lib/api";
  */
 const MIN_PASSWORD_LENGTH = 12;
 
+/**
+ * The hint under the password box counts up as the reader types, so the one
+ * rule is met visibly rather than discovered on submit. A phrase of a few
+ * words is the easiest way to get there, and the hint says so.
+ */
+function passwordHint(password: string): string {
+  const remaining = MIN_PASSWORD_LENGTH - password.length;
+  if (password.length === 0) {
+    return `At least ${MIN_PASSWORD_LENGTH} characters. A few ordinary words work well — no symbols or numbers required.`;
+  }
+  if (remaining > 0) {
+    return `${remaining} more character${remaining === 1 ? "" : "s"} to go.`;
+  }
+  return "Long enough.";
+}
+
 export default function RegisterPage() {
   const [values, setValues] = useState({ email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
 
   const set = (key: keyof typeof values) => (value: string) =>
     setValues((previous) => ({ ...previous, [key]: value }));
@@ -77,14 +94,24 @@ export default function RegisterPage() {
           />
           <Field
             label="Password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
-            hint={`At least ${MIN_PASSWORD_LENGTH} characters. Length is what matters — no symbol required.`}
+            hint={passwordHint(values.password)}
             value={values.password}
             onChange={set("password")}
             error={fields?.password}
+            trailing={
+              <button
+                type="button"
+                onClick={() => setShowPassword((on) => !on)}
+                aria-pressed={showPassword}
+                className="text-2xs text-ink-subtle hover:text-ink"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            }
           />
           {message && (
             <p
@@ -124,6 +151,7 @@ function Field({
   error,
   value,
   onChange,
+  trailing,
   ...props
 }: {
   label: string;
@@ -131,12 +159,24 @@ function Field({
   error?: string;
   value: string;
   onChange: (value: string) => void;
+  /** A small control on the label's right, such as show/hide. */
+  trailing?: React.ReactNode;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  // An explicit id rather than wrapping the input in the label: a button
+  // inside a label becomes the label's control (it is the first labelable
+  // descendant), and then "the Password field" means the Show button.
+  const id = useId();
   return (
-    <label className="block">
-      <span className="text-xs font-medium text-ink-muted">{label}</span>
+    <div>
+      <div className="flex items-baseline justify-between">
+        <label htmlFor={id} className="text-xs font-medium text-ink-muted">
+          {label}
+        </label>
+        {trailing}
+      </div>
       <input
         {...props}
+        id={id}
         value={value}
         aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
@@ -150,6 +190,6 @@ function Field({
       ) : (
         hint && <span className="mt-1 block text-2xs text-ink-subtle">{hint}</span>
       )}
-    </label>
+    </div>
   );
 }

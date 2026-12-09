@@ -498,9 +498,12 @@ def match_for_user(
             created += 1
 
     db.commit()
+    # Not "created": that is a LogRecord attribute (the timestamp), and
+    # logging raises KeyError rather than overwrite it. This log line turned
+    # every settings save into a 500 until the key was renamed.
     log.info(
         "backfilled one reader",
-        extra={"user_id": user.id, "considered": len(articles), "created": created},
+        extra={"user_id": user.id, "considered": len(articles), "stored": created},
     )
     return created
 

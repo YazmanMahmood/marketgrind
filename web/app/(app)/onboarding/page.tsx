@@ -222,6 +222,7 @@ export default function OnboardingPage() {
           schema={modelSchema}
           defaults={values}
           onBack={() => setStep(1)}
+          onSkip={() => setStep(3)}
           onNext={(data) => {
             setValues((previous) => ({ ...previous, ...data }));
             setStep(3);
@@ -286,6 +287,16 @@ export default function OnboardingPage() {
           schema={prioritiesSchema}
           defaults={values}
           onBack={() => setStep(2)}
+          onSkip={async () => {
+            // Skipping still saves: the profile so far is what fills the
+            // feed, and "skip" must never mean "lose what you typed".
+            try {
+              await save.mutateAsync(values);
+            } catch {
+              /* step 1 already saved the part that matters */
+            }
+            setStep(4);
+          }}
           onNext={async (data) => {
             const merged = { ...values, ...data };
             setValues(merged);
@@ -352,6 +363,7 @@ function StepForm({
   defaults,
   onBack,
   onNext,
+  onSkip,
   busy,
   children,
 }: {
@@ -361,6 +373,8 @@ function StepForm({
   defaults: Partial<OnboardingValues>;
   onBack: (() => void) | null;
   onNext: (data: FieldValues) => void | Promise<void>;
+  /** A step with nothing required says so with a button, not just a hint. */
+  onSkip?: () => void;
   busy?: boolean;
   children: (
     field: (name: string) => { name: string; error?: string; register: ReturnType<typeof useForm>["register"] },
@@ -393,10 +407,17 @@ function StepForm({
             ) : (
               <span />
             )}
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? "Saving…" : "Continue"}
-              {!busy && <ChevronRight className="h-3.5 w-3.5" />}
-            </Button>
+            <div className="flex items-center gap-2">
+              {onSkip && (
+                <Button type="button" variant="ghost" onClick={onSkip} disabled={busy}>
+                  Skip for now
+                </Button>
+              )}
+              <Button type="submit" variant="primary" disabled={busy}>
+                {busy ? "Saving…" : "Continue"}
+                {!busy && <ChevronRight className="h-3.5 w-3.5" />}
+              </Button>
+            </div>
           </div>
         </form>
       </CardBody>

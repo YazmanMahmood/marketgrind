@@ -66,10 +66,16 @@ export const MONITORING_PRIORITIES = [
   { value: "interest_rate_sbp", label: "Interest rates and financing" },
 ] as const;
 
-/** Step 1 — who they are. The backend validates these again. */
+/**
+ * Step 1 — who they are. The backend validates these again.
+ *
+ * No email. Registration already has it and the step does not render a
+ * field for it -- and a required field with nowhere to type it is a form
+ * whose Continue button does nothing, with no message, which is what this
+ * schema did to every new account for a day.
+ */
 export const accountSchema = z.object({
-  fullName: z.string().min(2, "We need a name to address you by."),
-  email: z.string().email("That does not look like an email address."),
+  fullName: z.string().trim().min(2, "We need a name to address you by."),
   phone: z.string().optional(),
 });
 

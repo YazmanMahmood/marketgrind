@@ -244,7 +244,7 @@ def register(db: Session, company: TrackedCompany, found: Newsroom) -> Source | 
     db.commit()
     log.info(
         "newsroom registered",
-        extra={"company": company.name, "slug": slug, "created": created},
+        extra={"company": company.name, "slug": slug, "stored": created},
     )
     return row
 
