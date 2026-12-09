@@ -16,7 +16,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 from sqlalchemy import Select, and_, func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.config import get_settings
 from app.models.content import Article, ArticleCompany, ExtractedFact
@@ -196,9 +196,29 @@ def browse(
     search: str | None = None,
     offset: int = 0,
     limit: int = PAGE_SIZE,
+    since: dt.datetime | None = None,
+    with_facts: bool = False,
 ) -> tuple[list[FeedItem], int]:
-    """The alerts page. Returns the page and the total."""
+    """The alerts page. Returns the page and the total.
+
+    `since` is part of the query, not something a caller applies to the
+    page afterwards. Two callers did exactly that and both were wrong in
+    the same way: the total they showed was all-time while the list was
+    the newest N cut down, so a 30-day window could say "57 tenders" over
+    four items, and the market brief's window selector changed nothing
+    once a reader had more than thirty matches.
+
+    `with_facts` loads each article's figures in one extra query rather
+    than one per article; the brief reads them for every item.
+    """
     conditions = []
+
+    if since is not None:
+        # An undated article is kept rather than dropped: the date is the
+        # publisher's and may be missing, and the match is still real.
+        conditions.append(
+            (Article.published_at >= since) | Article.published_at.is_(None)
+        )
 
     if topic:
         try:
@@ -239,9 +259,11 @@ def browse(
         or 0
     )
 
+    query = _base(user.id).where(*conditions)
+    if with_facts:
+        query = query.options(selectinload(Article.facts))
     rows = db.execute(
-        _base(user.id)
-        .where(*conditions)
+        query
         .order_by(Article.published_at.desc().nullslast(), Match.matched_at.desc())
         .limit(limit)
         .offset(offset)

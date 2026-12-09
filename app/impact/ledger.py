@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.impact.profile import can_price
 from app.countries import DEFAULT_CURRENCY
 from app.models.content import Article
 from app.models.impact import ImpactEstimate
@@ -219,7 +220,7 @@ def build(db: Session, user: User, window: dt.timedelta = WINDOW) -> Ledger:
             )
 
     ledger.months = _months(ledger.costs, since)
-    ledger.can_price = bool(profile and profile.monthly_revenue)
+    ledger.can_price = can_price(profile)
     return ledger
 
 

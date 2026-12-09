@@ -268,7 +268,11 @@ def overview(user: User = Depends(require_api_user), db: Session = Depends(get_d
 # -- startup evaluation ------------------------------------------------------
 
 
-@router.post("/evaluate", response_model=schemas.EvaluationOut)
+@router.post(
+    "/evaluate",
+    response_model=schemas.EvaluationOut,
+    dependencies=[Depends(require_csrf)],
+)
 def evaluate(
     payload: schemas.EvaluateIn,
     user: User = Depends(require_api_user),
@@ -1103,11 +1107,11 @@ def competitor_social(
 
     counts = dict(
         db.execute(
-            select(SocialPost.profile_id, func.count(SocialPost.id)).group_by(
-                SocialPost.profile_id
-            )
+            select(SocialPost.profile_id, func.count(SocialPost.id))
+            .where(SocialPost.profile_id.in_([profile.id for profile in profiles]))
+            .group_by(SocialPost.profile_id)
         ).all()
-    )
+    ) if profiles else {}
 
     posts = social_collect.recent(db, company)
     findings = social_analyse.recent(db, company)
@@ -1231,6 +1235,71 @@ def suggest_competitors(
 # -- onboarding --------------------------------------------------------------
 
 
+def _watch_named(db: Session, user: User, competitors: str | None, suppliers: str | None) -> int:
+    """Watch the companies a reader typed. Returns how many rows changed.
+
+    A typed name is confirmed, not suggested -- nobody needs to be asked
+    to agree with himself. When the name already exists as a *suggestion*
+    it is confirmed in place rather than skipped: discovery starts the
+    moment the industry is known and finishes before the form does, so
+    the first account driven through onboarding typed "Gul Ahmed Textile
+    Mills" and found it sitting unconfirmed under the model's suggestion
+    of the same name, while the supplier it typed had vanished the same
+    way. A reader's own answer outranks the model's question about it.
+    A row the reader already confirmed is left alone.
+    """
+    import datetime as dt
+
+    from app.models.enums import CompanyRelationship, WatchStatus
+    from app.models.user import TrackedCompany
+    from app.sources.normalize import normalize_company
+
+    existing = {
+        row.normalized_name: row
+        for row in db.scalars(
+            select(TrackedCompany).where(TrackedCompany.user_id == user.id)
+        )
+    }
+    named = (
+        [(name, CompanyRelationship.COMPETITOR) for name in (competitors or "").split(",")]
+        + [(name, CompanyRelationship.SUPPLIER) for name in (suppliers or "").split(",")]
+    )
+    changed = 0
+    for raw, relationship in named:
+        name = raw.strip()
+        key = normalize_company(name)
+        if not key:
+            continue
+        row = existing.get(key)
+        if row is None:
+            row = TrackedCompany(
+                user_id=user.id, name=name[:200], normalized_name=key[:200],
+                status=WatchStatus.CONFIRMED, relationship_type=relationship,
+            )
+            db.add(row)
+            existing[key] = row
+            changed += 1
+        elif row.status is not WatchStatus.CONFIRMED:
+            row.status = WatchStatus.CONFIRMED
+            row.relationship_type = relationship
+            row.decided_at = dt.datetime.now(dt.UTC)
+            row.enabled = True
+            changed += 1
+    return changed
+
+
+def _merge_terms(*texts: str | None, limit: int = 2000) -> str:
+    """Comma lists merged into one, each term once whatever its case."""
+    seen: dict[str, str] = {}
+    for text in texts:
+        for part in (text or "").replace("\n", ",").split(","):
+            term = part.strip()
+            if term and term.lower() not in seen:
+                seen[term.lower()] = term
+    return ", ".join(seen.values())[:limit]
+
+
+
 @router.post(
     "/onboarding", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
 )
@@ -1298,8 +1367,10 @@ def save_onboarding(
     # Suppliers used to be merged in here too and are not any more: a
     # supplier is a company, and a company name in the commodity matcher
     # could never match a price. They become watched companies below.
-    bought = ", ".join(part for part in (body.commodities, body.supply_dependencies) if part)
-    profile.main_materials = bought[:2000] or None
+    # Deduplicated, case-insensitively, keeping the first spelling: the
+    # picker's "gas" and the free-text "Gas" are one thing, and the first
+    # account driven through this form stored "gas, Electricity, gas".
+    profile.main_materials = _merge_terms(body.commodities, body.supply_dependencies) or None
     profile.monitoring_keywords = body.keywords or None
 
     operations = {
@@ -1378,34 +1449,7 @@ def save_onboarding(
     # slip and a competitor winning the same one is a threat. The interface
     # cannot say which unless the row does.
     if body.known_competitors or body.suppliers:
-        from app.models.enums import CompanyRelationship, WatchStatus
-        from app.models.user import TrackedCompany
-        from app.sources.normalize import normalize_company
-
-        known = {
-            row.normalized_name
-            for row in db.scalars(
-                select(TrackedCompany).where(TrackedCompany.user_id == user.id)
-            )
-        }
-        named = (
-            [(name, CompanyRelationship.COMPETITOR)
-             for name in (body.known_competitors or "").split(",")]
-            + [(name, CompanyRelationship.SUPPLIER)
-               for name in (body.suppliers or "").split(",")]
-        )
-        for raw, relationship in named:
-            name = raw.strip()
-            key = normalize_company(name)
-            if not key or key in known:
-                continue
-            known.add(key)
-            db.add(
-                TrackedCompany(
-                    user_id=user.id, name=name[:200], normalized_name=key[:200],
-                    status=WatchStatus.CONFIRMED, relationship_type=relationship,
-                )
-            )
+        _watch_named(db, user, body.known_competitors, body.suppliers)
 
     db.commit()
 

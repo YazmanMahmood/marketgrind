@@ -57,12 +57,12 @@ def window_for(days: int | None) -> int:
 def build(db: Session, user: User, days: int = DEFAULT_WINDOW, limit: int = 20) -> Opportunities:
     ledger = impact_ledger.build(db, user, window=dt.timedelta(days=days))
 
-    tenders, total = feed_module.browse(db, user, topic="tenders", limit=limit)
+    # The window goes into the query, so the total and the list describe
+    # the same set; filtering the page afterwards left the total all-time.
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
-    tenders = [
-        item for item in tenders
-        if item.article.published_at is None or item.article.published_at >= since
-    ]
+    tenders, total = feed_module.browse(
+        db, user, topic="tenders", limit=limit, since=since
+    )
 
     disruptions: list[Disruption] = []
     companies = db.scalars(

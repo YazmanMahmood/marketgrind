@@ -671,23 +671,14 @@ def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
     here, because this function is deliberately given assembled data and no
     session.
     """
-    pct_low = pct_high = 0.0
-    for item in data.risks:
-        estimate = item.estimate
-        if estimate and estimate.impact_low_pct is not None:
-            low, high = float(estimate.impact_low_pct), float(estimate.impact_high_pct)
-            if low + high > 0:
-                pct_low += min(abs(low), abs(high))
-                pct_high += max(abs(low), abs(high))
-
     return schemas.OverviewOut(
         stats=schemas.OverviewStatsOut(
             total_items=data.total_items,
             urgent_count=data.urgent_count,
             specific_count=data.specific_count,
             priced_count=data.priced_count,
-            exposure_pct_low=pct_low,
-            exposure_pct_high=pct_high,
+            exposure_pct_low=data.exposure_pct_low,
+            exposure_pct_high=data.exposure_pct_high,
             exposure_amount_low=data.exposure_low,
             exposure_amount_high=data.exposure_high,
             currency=currency,

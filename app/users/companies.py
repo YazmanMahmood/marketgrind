@@ -76,12 +76,9 @@ def directory(
         )
     }
 
-    needle = (q or "").strip().lower()
     entries: dict[str, Entry] = {}
     for named, article in rows:
         key = named.normalized_name
-        if needle and needle not in named.name.lower():
-            continue
         entry = entries.get(key)
         if entry is None:
             entry = entries[key] = Entry(key=key, name=named.name)
@@ -104,7 +101,16 @@ def directory(
     for entry in entries.values():
         entry.name = entry.spellings.most_common(1)[0][0]
 
-    return sorted(entries.values(), key=lambda item: (-item.mentions, item.name.lower()))
+    # The search runs after grouping, over every spelling, so a company's
+    # counts and latest article do not change with the term typed. Applied
+    # per row it did: "?q=limited" made "Lucky Cement" two mentions out of
+    # five, because only the "Limited" spellings got through.
+    needle = (q or "").strip().lower()
+    found = [
+        entry for entry in entries.values()
+        if not needle or any(needle in spelling.lower() for spelling in entry.spellings)
+    ]
+    return sorted(found, key=lambda item: (-item.mentions, item.name.lower()))
 
 
 def watch(

@@ -141,12 +141,15 @@ def _bands(db: Session, user: User, article_ids: list[int]) -> dict[int, str]:
 
 def gather(db: Session, user: User, days: int = DEFAULT_WINDOW) -> list[Item]:
     """The reader's matched reporting in the window, numbered."""
+    # The window is in the query. Filtering the newest thirty afterwards
+    # meant every window returned the same thirty items for any reader
+    # with that many in a month -- and four identical briefs were cached
+    # and paid for, one per window. `with_facts` is one query for every
+    # item's figures rather than one per item.
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
-    feed_items, _ = feed_module.browse(db, user, limit=MAX_ITEMS)
-    feed_items = [
-        entry for entry in feed_items
-        if entry.article.published_at is None or entry.article.published_at >= since
-    ]
+    feed_items, _ = feed_module.browse(
+        db, user, limit=MAX_ITEMS, since=since, with_facts=True
+    )
     bands = _bands(db, user, [entry.article.id for entry in feed_items])
 
     items: list[Item] = []

@@ -36,6 +36,13 @@ from app.db import get_db
 from app.logging import get_logger
 from app.models.enums import BusinessSize, RevenueRange, Topic
 from app.models.user import BusinessProfile, User, UserCity, UserTopic
+
+#: The topics a reader may follow. OTHER is the analysis step's "none of
+#: the above", not a subject: offering it as a tick box meant a reader
+#: who ticked everything received every article the model could not
+#: place, as "you follow other". One account had fourteen topics and five
+#: such matches in a week.
+FOLLOWABLE_TOPICS = tuple(topic for topic in Topic if topic is not Topic.OTHER)
 from app.web import sessions
 from app.web.deps import session_id_of
 from app.web.security import MIN_PASSWORD_LENGTH, hash_password, verify_password
@@ -104,7 +111,7 @@ def read_settings(
             suppressed_reason=user.email_suppressed_reason,
         ),
         interests=schemas.InterestsOut(
-            topics=[_choice(topic.value) for topic in Topic],
+            topics=[_choice(topic.value) for topic in FOLLOWABLE_TOPICS],
             chosen_topics=chosen_topics,
             common_cities=list(COMMON_CITIES),
             chosen_cities=chosen_cities,
@@ -441,12 +448,14 @@ def _replace_topics(db: Session, user: User, chosen: list[str]) -> None:
     wanted = set()
     for value in chosen:
         try:
-            wanted.add(Topic(value))
+            topic = Topic(value)
         except ValueError:
             # A topic we do not have is dropped rather than refused. The list
             # came from us, so a value missing from it means a stale page --
             # not something worth failing somebody's save over.
             continue
+        if topic in FOLLOWABLE_TOPICS:
+            wanted.add(topic)
 
     keep = {topic.value for topic in wanted}
     for topic in wanted:

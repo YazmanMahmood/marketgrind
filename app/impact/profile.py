@@ -126,6 +126,18 @@ class Exposure:
         return max(self.usd_exposure, from_materials)
 
 
+def can_price(profile: BusinessProfile | None) -> bool:
+    """Whether a money figure can be put on a change for this business.
+
+    One answer, used by every page that says so. The overview used to ask
+    for a cost mix and the ledger for an exact monthly revenue, while the
+    estimator itself prices whenever `revenue_of` finds a figure or a
+    band -- so a reader with a band but no exact figure was told "cannot
+    price" on one page beside figures on the next.
+    """
+    return profile is not None and revenue_of(profile)[0] is not None
+
+
 def revenue_of(profile: BusinessProfile) -> tuple[float | None, bool, str]:
     """Monthly revenue in the business's own currency: the value, whether it
     is exact, and why.

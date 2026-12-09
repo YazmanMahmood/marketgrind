@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.business.industries import Dependencies, dependencies_for
 from app.countries import DEFAULT_CURRENCY
 from app.models.content import Article, ArticleCompany, ExtractedFact
+from app.impact.profile import can_price
 from app.models.enums import MatchReason, Topic, Urgency, WatchStatus
 from app.models.impact import ImpactEstimate
 from app.models.matching import Match
@@ -189,6 +190,8 @@ class Overview:
     priced_count: int = 0
     exposure_low: float = 0.0
     exposure_high: float = 0.0
+    exposure_pct_low: float = 0.0
+    exposure_pct_high: float = 0.0
     #: What the two exposure figures are denominated in. They are a sum over
     #: this user's estimates, so the currency belongs to the total rather than
     #: to whatever renders it -- a template reaching back to the profile for
@@ -443,6 +446,16 @@ def build(db: Session, user: User) -> Overview:
         if low + high > 0:
             overview.exposure_low += min(abs(low), abs(high))
             overview.exposure_high += max(abs(low), abs(high))
+        # The percentage over the same distinct set, in the same pass. It
+        # used to be summed in the serialiser over the six ranked cards,
+        # so one OGRA revision reported by two outlets counted twice in
+        # the percentage and once in the amount, and a priced change
+        # ranked seventh was in one and not the other.
+        pct_low = float(estimate.impact_low_pct or 0)
+        pct_high = float(estimate.impact_high_pct or 0)
+        if pct_low + pct_high > 0:
+            overview.exposure_pct_low += min(abs(pct_low), abs(pct_high))
+            overview.exposure_pct_high += max(abs(pct_low), abs(pct_high))
 
     ranked = sorted(items, key=lambda item: -item.score)
     overview.risks = [item for item in ranked if not item.is_opportunity][:6]
@@ -455,7 +468,7 @@ def build(db: Session, user: User) -> Overview:
     shown = {item.article.id for item in overview.risks + overview.opportunities}
     overview.recent = [item for item in items if item.article.id not in shown][:8]
 
-    overview.can_price = bool(user.profile and user.profile.cost_mix_total)
+    overview.can_price = can_price(user.profile)
     overview.indicators = indicators_for(db, dependencies)
     overview.competitor_moves = competitor_moves(db, user, since)
     overview.tracked_companies = len(overview.competitor_moves)
