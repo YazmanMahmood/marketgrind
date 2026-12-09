@@ -118,6 +118,52 @@ def _coerce_number(value: Any) -> Decimal | None:
         return None
 
 
+#: One name per thing, whatever the model called it. The model writes
+#: "high-speed diesel" in one article and "diesel" in the next, "PKR/USD"
+#: and "US dollar" for the same rate; every page that draws a series keys
+#: on the stored string, so each spelling became its own line with one
+#: reading on it and the "What moved" view had nothing to compare. The
+#: impact formulas had their own alias list for the same reason; this is
+#: applied once, at extraction, so nothing downstream needs one.
+COMMODITY_ALIASES: dict[str, str] = {
+    "high_speed_diesel": "diesel", "high-speed_diesel": "diesel", "hsd": "diesel",
+    "diesel_hsd": "diesel", "light_diesel": "diesel", "ldo": "diesel",
+    "motor_spirit": "petrol", "ms": "petrol", "premier_motor_gasoline": "petrol",
+    "gasoline": "petrol", "petrol_ms": "petrol",
+    "pkr/usd": "usd_pkr", "pkr_usd": "usd_pkr", "usd/pkr": "usd_pkr", "usd-pkr": "usd_pkr",
+    "pkr-usd": "usd_pkr", "dollar": "usd_pkr", "us_dollar": "usd_pkr", "usd": "usd_pkr",
+    "rupee": "usd_pkr", "rupee_dollar": "usd_pkr", "exchange_rate": "usd_pkr",
+    "interbank_dollar": "usd_pkr", "interbank_rate": "usd_pkr", "open_market_dollar": "usd_pkr",
+    "electricity_tariff": "electricity", "power_tariff": "electricity", "power": "electricity",
+    "base_tariff": "electricity", "electricity_price": "electricity",
+    "gas_tariff": "gas", "natural_gas": "gas", "sui_gas": "gas", "gas_price": "gas",
+    "cement_bag": "cement", "cement_price": "cement",
+    "cotton_yarn": "yarn", "lint_cotton": "cotton", "cotton_lint": "cotton", "raw_cotton": "cotton",
+    "cotton_price": "cotton", "phutti": "seed_cotton",
+    "wheat_flour": "flour", "atta": "flour", "fine_flour": "flour",
+    "sugar_price": "sugar", "refined_sugar": "sugar",
+    "policy_rate_sbp": "policy_rate", "interest_rate": "policy_rate", "sbp_policy_rate": "policy_rate",
+    "gold_per_tola": "gold", "gold_price": "gold",
+}
+
+
+def canonical_commodity(value: Any) -> str | None:
+    """The one stored name for a commodity the model named.
+
+    Lower-cased, spaces to underscores, a bracketed qualifier dropped
+    ("petrol (motor spirit)" is petrol), then the alias table. Anything
+    unknown is kept as written rather than refused: a new thing with a
+    price is still a fact, it just has not earned an alias yet.
+    """
+    if not isinstance(value, str):
+        return None
+    cleaned = re.sub(r"\s*\([^)]*\)", "", value.strip().lower())
+    cleaned = re.sub(r"[\s]+", "_", cleaned).strip("_")
+    if not cleaned:
+        return None
+    return COMMODITY_ALIASES.get(cleaned, cleaned)[:80]
+
+
 class FactOut(BaseModel):
     """One number the model read out of the article.
 
@@ -172,10 +218,7 @@ class FactOut(BaseModel):
     @field_validator("commodity", mode="before")
     @classmethod
     def _commodity(cls, value: Any) -> Any:
-        if not isinstance(value, str):
-            return None
-        cleaned = value.strip().lower().replace(" ", "_")
-        return cleaned[:80] or None
+        return canonical_commodity(value)
 
     @field_validator("unit", mode="before")
     @classmethod

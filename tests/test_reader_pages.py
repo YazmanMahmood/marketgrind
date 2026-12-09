@@ -195,13 +195,53 @@ def test_company_counts_are_grouped_before_the_search_is_applied(user: User) -> 
         def scalars(self, _stmt):
             return iter(())
 
-    found = companies.directory(Db(), user, q="limited")
+    found = companies.directory(Db(), user, q="limited", scope="all")
     assert len(found) == 1
     assert found[0].mentions == 3, "every spelling counts, whichever one was searched"
     assert found[0].name == "Lucky Cement", "the commonest spelling, not the matched one"
     assert found[0].latest_article_id == 1
 
-    assert companies.directory(Db(), user, q="nothing") == []
+    assert companies.directory(Db(), user, q="nothing", scope="all") == []
+
+
+def test_the_directory_shows_only_companies_from_reporting_that_concerns_the_reader(
+    monkeypatch: pytest.MonkeyPatch, user: User
+) -> None:
+    """A weaving mill opened the page to Meezan Bank and four refineries,
+    named in a PSX round-up. By default a company is listed only when the
+    article that named it matched the reader or is about their sector."""
+    from app.users import companies
+
+    seen: list[str] = []
+
+    class Db:
+        def execute(self, stmt):
+            seen.append(str(stmt.compile(dialect=postgresql.dialect())))
+            return SimpleNamespace(all=lambda: [])
+
+        def scalars(self, _stmt):
+            return iter(())
+
+    monkeypatch.setattr(companies, "relevant_article_ids", lambda db, who, since: {7, 9})
+    assert companies.directory(Db(), user) == []
+    assert "articles.id IN" in seen[-1], "the default scope narrows the query to those articles"
+
+    monkeypatch.setattr(companies, "relevant_article_ids", lambda db, who, since: set())
+    seen.clear()
+    assert companies.directory(Db(), user) == []
+    assert seen == [], "nothing relevant means no query and no list, not everyone"
+
+
+def test_the_relevance_query_compiles_for_postgres(monkeypatch: pytest.MonkeyPatch, user: User) -> None:
+    from app.alerts import matching
+    from app.users import companies
+
+    labels = SimpleNamespace(dependencies=SimpleNamespace(labels=frozenset({"textile", "garments"})))
+    monkeypatch.setattr(matching, "load_interests", lambda db, who: labels)
+    db = _Recording()
+    companies.relevant_article_ids(db, user, NOW - dt.timedelta(days=90))
+    assert any("matches.user_id" in s for s in db.statements)
+    assert any("article_industries.industry IN" in s for s in db.statements)
 
 
 # -- onboarding stores each thing once ----------------------------------------
@@ -297,9 +337,9 @@ def test_other_is_neither_offered_nor_accepted_as_a_topic() -> None:
 
 
 def test_every_non_public_write_route_requires_the_csrf_token() -> None:
-    """The module docstring promises it; `/evaluate` quietly did not have
-    it, and the auth tests could not notice because a stranger is refused
-    before the token is looked at. Checked on the router itself."""
+    """The module docstring promises it; one write route once quietly did
+    not have it, and the auth tests could not notice because a stranger is
+    refused before the token is looked at. Checked on the router itself."""
     from app.api.v1.deps import require_csrf
     from app.api.v1.router import router
     from tests.test_api import PUBLIC_WRITE_ROUTES

@@ -57,11 +57,15 @@ function CompaniesPage() {
 
   const q = params.get("q") || undefined;
   const days = Number(params.get("days") ?? "90") || 90;
+  // "mine" unless asked otherwise: a weaving mill opened this page to four
+  // refineries and a bank, named in a PSX round-up that had nothing to do
+  // with cloth. Everyone the press named is still one click away.
+  const scope = params.get("scope") === "all" ? "all" : "mine";
   const [draft, setDraft] = useState(q ?? "");
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["companies", q, days],
-    queryFn: () => api.companies({ q, days }),
+    queryKey: ["companies", q, days, scope],
+    queryFn: () => api.companies({ q, days, scope }),
   });
 
   const watch = useMutation({
@@ -96,7 +100,9 @@ function CompaniesPage() {
         title="Companies"
         lede={
           <>
-            Every company named in the reporting we collected, most mentioned first.
+            {scope === "all"
+              ? "Every company named in the reporting we collected, most mentioned first."
+              : "Companies named in reporting that concerns your business, most mentioned first."}
             {data.items.length > 0 && (
               <>
                 {" "}
@@ -149,6 +155,16 @@ function CompaniesPage() {
               </button>
             )}
           </form>
+          <Segmented
+            label="Which companies"
+            size="xs"
+            options={[
+              { value: "mine", label: "Relevant to you" },
+              { value: "all", label: "Everyone in the news" },
+            ]}
+            value={scope}
+            onChange={(value) => update({ scope: value === "all" ? "all" : undefined })}
+          />
           <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
             Your watchlist →
           </Link>
@@ -157,11 +173,13 @@ function CompaniesPage() {
 
       {data.items.length === 0 ? (
         <Empty
-          title={q ? "No company by that name." : "No companies named yet."}
+          title={q ? "No company by that name." : scope === "all" ? "No companies named yet." : "Nothing relevant named yet."}
           hint={
             q
               ? "Only names the reporting actually used are here. Try a shorter form."
-              : "A company appears here once an article we collected names it. A longer period may hold some."
+              : scope === "all"
+                ? "A company appears here once an article we collected names it. A longer period may hold some."
+                : "A company appears here once an article that reached you, or one about your sector, names it. Everyone in the news is one click away."
           }
         />
       ) : (

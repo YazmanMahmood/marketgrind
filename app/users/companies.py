@@ -53,16 +53,62 @@ def window_for(days: int | None) -> int:
     return days if days in WINDOW_CHOICES else DEFAULT_WINDOW
 
 
+SCOPES = ("mine", "all")
+
+
+def relevant_article_ids(db: Session, user: User, since: dt.datetime) -> set[int]:
+    """Articles that concern this reader: the ones that matched them, and
+    the ones the analysis labelled with their own sector.
+
+    The directory used to list every company in every article we hold, so
+    a weaving mill in Faisalabad opened it to Meezan Bank, four refineries
+    and the Oil Companies Advisory Council -- the names from a PSX
+    round-up and a petrol-pricing row, none of them anything to do with
+    cloth. A company is relevant when the article that named it is.
+    """
+    from app.alerts.matching import load_interests
+    from app.models.content import ArticleIndustry
+    from app.models.matching import Match
+
+    matched = set(
+        db.scalars(
+            select(Match.article_id).where(Match.user_id == user.id, Match.matched_at >= since)
+        )
+    )
+    deps = load_interests(db, user).dependencies
+    labels = sorted(deps.labels) if deps is not None else []
+    sector = set(
+        db.scalars(
+            select(ArticleIndustry.article_id)
+            .join(Article, Article.id == ArticleIndustry.article_id)
+            .where(ArticleIndustry.industry.in_(labels), Article.published_at >= since)
+        )
+    ) if labels else set()
+    return matched | sector
+
+
 def directory(
-    db: Session, user: User, days: int = DEFAULT_WINDOW, q: str | None = None
+    db: Session, user: User, days: int = DEFAULT_WINDOW, q: str | None = None,
+    scope: str = "mine",
 ) -> list[Entry]:
-    """Companies named in the window, most mentioned first."""
+    """Companies named in the window, most mentioned first.
+
+    `scope` is "mine" -- named in reporting that concerns this reader --
+    or "all", everyone the press named. The default is the reader's,
+    because the other answer is not about them.
+    """
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
+    conditions = [Article.published_at >= since]
+    if scope != "all":
+        wanted = relevant_article_ids(db, user, since)
+        if not wanted:
+            return []
+        conditions.append(Article.id.in_(sorted(wanted)))
     rows = db.execute(
         select(ArticleCompany, Article)
         .join(Article, Article.id == ArticleCompany.article_id)
         .options(joinedload(Article.source))
-        .where(Article.published_at >= since)
+        .where(*conditions)
         .order_by(Article.published_at.desc().nullslast())
     ).all()
 

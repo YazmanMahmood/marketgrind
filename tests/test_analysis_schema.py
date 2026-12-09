@@ -186,6 +186,24 @@ def test_forty_company_names_do_not_all_reach_the_database() -> None:
     assert len(analysis.companies) <= 12
 
 
+def test_one_name_per_commodity_whatever_the_model_called_it() -> None:
+    """The model wrote "high-speed diesel" in one article and "diesel" in
+    the next, and every page that draws a series keyed on the string, so
+    each spelling became a line with one reading and nothing to compare."""
+    from app.analysis.schema import canonical_commodity
+
+    assert canonical_commodity("High-Speed Diesel") == "diesel"
+    assert canonical_commodity("HSD") == "diesel"
+    assert canonical_commodity("Petrol (motor spirit)") == "petrol"
+    assert canonical_commodity("PKR/USD") == "usd_pkr"
+    assert canonical_commodity("US dollar") == "usd_pkr"
+    assert canonical_commodity("cotton yarn") == "yarn"
+    assert canonical_commodity("lint cotton") == "cotton"
+    assert canonical_commodity("steel rebar") == "steel_rebar", "unknown names are kept"
+    assert canonical_commodity("  ") is None
+    assert canonical_commodity(None) is None
+
+
 def test_a_long_reply_in_a_short_text_field_is_cut_rather_than_refused() -> None:
     """A `max_length` on its own rejects. "PKR per 50kg bag, ex-factory
     Karachi, inclusive of sales tax" in the unit field raised

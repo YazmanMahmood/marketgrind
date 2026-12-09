@@ -512,17 +512,16 @@ sources:
   tier: '2'
   category: economy
   language: en
-  method: html
-  feed_url: null
+  method: rss
+  feed_url: https://www.dawn.com/feeds/business
   page_url: https://dawn.com/
-  enabled: false
+  enabled: true
   credibility: 90
   fetch_interval_minutes: 30
   timeout_seconds: 30
   max_retries: 2
   polite_delay_seconds: 3
-  notes: 'No usable feed found. Tried: / -> HTTP 403; /robots.txt -> HTTP 200; / -> HTTP 403; /feeds/business
-    -> HTTP 403; /feeds/home -> HTTP 403; /feed/ -> HTTP 403'
+  notes: 'Business section feed. The homepage answers 403 to a bot, the feed answers 200; verified 2026-12-09.'
 - slug: mettisglobal-news
   name: Mettis Global
   domain: mettisglobal.news
@@ -546,17 +545,16 @@ sources:
   tier: '2'
   category: economy
   language: en
-  method: html
-  feed_url: null
+  method: rss
+  feed_url: https://www.nation.com.pk/rss/business
   page_url: https://nation.com.pk/
-  enabled: false
+  enabled: true
   credibility: 75
   fetch_interval_minutes: 30
   timeout_seconds: 30
   max_retries: 2
   polite_delay_seconds: 3
-  notes: 'No usable feed found. Tried: / -> HTTP 200; /robots.txt -> HTTP 200; / -> HTTP 200; /rss ->
-    not a feed; /sitemap.xml -> not a feed; /feed/business -> HTTP 404'
+  notes: 'Business section feed, 100 entries; verified 2026-12-09.'
 - slug: pakistantoday-com-pk
   name: Pakistan Today
   domain: pakistantoday.com.pk
@@ -647,7 +645,7 @@ sources:
   category: economy
   language: en
   method: rss
-  feed_url: https://thenews.com.pk/rss/1/8
+  feed_url: https://www.thenews.com.pk/rss/1/1
   page_url: null
   enabled: true
   credibility: 85
@@ -655,7 +653,7 @@ sources:
   timeout_seconds: 30
   max_retries: 2
   polite_delay_seconds: 3
-  notes: Feed rss, found by probe, 30 entries.
+  notes: 'rss/1/1 is the latest-news feed, 50 entries. rss/1/8, used before, is the world section: it put Jill Biden in a Pakistani business feed. No business-only id was found among 1/1-1/12 on 2026-12-09.'
 - slug: tribune-com-pk
   name: The Express Tribune
   domain: tribune.com.pk
@@ -874,6 +872,54 @@ sources:
   polite_delay_seconds: 3
   notes: 'No usable feed found. Tried: / -> HTTP 503; /robots.txt -> HTTP 200; / -> HTTP 503; /feed/ ->
     HTTP 503; /feed -> HTTP 503; /rss -> not a feed'
+- slug: brecorder-com-business
+  name: Business Recorder (business & finance)
+  domain: brecorder.com
+  tier: '2'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.brecorder.com/feeds/business-finance
+  page_url: null
+  enabled: true
+  credibility: 90
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Second feed from the same publisher: the markets feed alone never carried a cotton or textile story in 196 collected articles. Verified 2026-12-09.'
+- slug: ptj-com-pk
+  name: Pakistan Textile Journal
+  domain: ptj.com.pk
+  tier: '4'
+  category: textile
+  language: en
+  method: rss
+  feed_url: https://ptj.com.pk/feed/
+  page_url: null
+  enabled: true
+  credibility: 70
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Trade journal for the sector that a textile reader depends on. Added 2026-12-09 because no source covered textiles at all.'
+- slug: aptma-org-pk
+  name: APTMA
+  domain: aptma.org.pk
+  tier: '4'
+  category: textile
+  language: en
+  method: rss
+  feed_url: https://aptma.org.pk/feed/
+  page_url: null
+  enabled: true
+  credibility: 75
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'All Pakistan Textile Mills Association: the industry speaking for itself on gas tariffs, cotton and export policy. Added 2026-12-09.'
 - slug: fpcci-org-pk
   name: FPCCI
   domain: fpcci.org.pk
@@ -883,13 +929,13 @@ sources:
   method: rss
   feed_url: https://fpcci.org.pk/feed/
   page_url: null
-  enabled: false
+  enabled: true
   credibility: 80
   fetch_interval_minutes: 360
   timeout_seconds: 30
   max_retries: 2
   polite_delay_seconds: 3
-  notes: Feed rss, found by declared, 10 entries.
+  notes: 'Federation press releases; feed verified 2026-12-09.'
 - slug: kcci-com-pk
   name: Karachi Chamber of Commerce
   domain: kcci.com.pk
