@@ -4,7 +4,14 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
-import { Button, Card, CardBody, CardHeader, Skeleton } from "@/components/ui/primitives";
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  PageHeader,
+  Skeleton,
+} from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
@@ -38,14 +45,10 @@ export default function AskPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">Ask about your business</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Answered from your own intelligence, cost estimates and the companies you
-          watch — not from general knowledge. If we have nothing on something, the
-          answer says so.
-        </p>
-      </header>
+      <PageHeader
+        title="Ask about your business"
+        lede="Answered from your own intelligence, cost estimates and the companies you watch — not from general knowledge. If we have nothing on something, the answer says so."
+      />
 
       <Card>
         <CardBody>

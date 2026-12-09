@@ -9,8 +9,10 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ActivityStripChart } from "@/components/charts";
 import {
   Button,
   Card,
@@ -18,10 +20,13 @@ import {
   CardHeader,
   Chip,
   Empty,
+  PageHeader,
+  Segmented,
   Skeleton,
 } from "@/components/ui/primitives";
 import { SocialPanel } from "@/components/social-panel";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { fullDate, titleCase } from "@/lib/format";
 import type { Competitor } from "@/lib/types";
 
@@ -44,6 +49,7 @@ import type { Competitor } from "@/lib/types";
  * because there is no evidence for those. A column invites a value.
  */
 export default function CompetitorsPage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [sorting, setSorting] = useState<SortingState>([
     { id: "developmentCount", desc: true },
@@ -55,6 +61,12 @@ export default function CompetitorsPage() {
   // from the one the limitation sentence is describing.
   const [days, setDays] = useState(90);
   const [order, setOrder] = useState("newest");
+
+  // Which company the timeline is narrowed to, if any. This one *is*
+  // client-side, and honestly so: it hides rows the server sent rather than
+  // asking for different ones, the chip says whose are showing, and the
+  // limitation sentence is never shown for a narrowed list.
+  const [only, setOnly] = useState<number | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["competitors", days, order],
@@ -94,26 +106,29 @@ export default function CompetitorsPage() {
   }
   if (!data) return null;
 
+  const onlyName = data.confirmed.find((row) => row.id === only)?.name ?? null;
+  const shown =
+    only === null
+      ? data.developments
+      : data.developments.filter((development) => development.companyId === only);
+
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Competitors</h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            Competitors, suppliers and customers. We record what an article said
-            they did, with the sentence it came from.
-          </p>
-        </div>
-        {data.discoveryAvailable && (
-          <Button
-            variant="secondary"
-            onClick={() => suggest.mutate()}
-            disabled={suggest.isPending}
-          >
-            {suggest.isPending ? "Looking…" : "Suggest some for me"}
-          </Button>
-        )}
-      </header>
+      <PageHeader
+        title="Competitors"
+        lede="Competitors, suppliers and customers. We record what an article said they did, with the sentence it came from."
+        action={
+          data.discoveryAvailable && (
+            <Button
+              variant="secondary"
+              onClick={() => suggest.mutate()}
+              disabled={suggest.isPending}
+            >
+              {suggest.isPending ? "Looking…" : "Suggest some for me"}
+            </Button>
+          )
+        }
+      />
 
       {/* ------------------------------------------------------ suggestions */}
       {data.suggested.length > 0 && (
@@ -220,7 +235,7 @@ export default function CompetitorsPage() {
         <Card>
           <CardHeader
             title="Side by side"
-            hint="Only what an article has actually said. Nothing inferred."
+            hint="Only what an article has actually said. Nothing inferred. Click a row to narrow the timeline below to that company."
           />
           <CardBody className="overflow-x-auto p-0">
             <table className="w-full text-sm">
@@ -246,15 +261,33 @@ export default function CompetitorsPage() {
                 ))}
               </thead>
               <tbody>
-                {table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} className="border-b border-line last:border-b-0">
-                    {row.getAllCells().map((cell) => (
-                      <td key={cell.id} className="px-4 py-2.5 align-top">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {table.getRowModel().rows.map((row) => {
+                  const selected = row.original.id === only;
+                  return (
+                    <tr
+                      key={row.id}
+                      tabIndex={0}
+                      aria-selected={selected}
+                      onClick={() => setOnly(selected ? null : row.original.id)}
+                      onKeyDown={(keyEvent) => {
+                        if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+                          keyEvent.preventDefault();
+                          setOnly(selected ? null : row.original.id);
+                        }
+                      }}
+                      className={cn(
+                        "cursor-pointer border-b border-line transition-colors last:border-b-0",
+                        selected ? "bg-olive-soft" : "hover:bg-ivory"
+                      )}
+                    >
+                      {row.getAllCells().map((cell) => (
+                        <td key={cell.id} className="px-4 py-2.5 align-top">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             <p className="px-4 py-3 text-2xs text-ink-subtle">
@@ -262,6 +295,38 @@ export default function CompetitorsPage() {
               evidence for them. We would rather leave a column out than fill it with
               a figure nobody published.
             </p>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* -------------------------------------------------------- in time */}
+      {/*
+        The same developments as the list below, laid out by when they
+        happened. Only drawn when there is something to place: a strip with
+        the company names and no marks says less than the limitation
+        sentence the list already carries.
+      */}
+      {data.developments.length > 0 && (
+        <Card>
+          <CardHeader
+            title="When they moved"
+            hint="One mark per reported development, placed on the day it happened. A hollow mark is our reading of an article rather than something it said. Click one to open the article."
+          />
+          <CardBody className="py-2">
+            <ActivityStripChart
+              companies={data.confirmed.map((row) => row.name)}
+              marks={data.developments
+                .filter((development) => development.companyName && development.occurredOn)
+                .map((development) => ({
+                  id: development.articleId,
+                  company: development.companyName!,
+                  date: development.occurredOn!,
+                  kind: development.kind,
+                  headline: development.headline,
+                  verification: development.verification,
+                }))}
+              onSelect={(articleId) => router.push(`/feed/${articleId}`)}
+            />
           </CardBody>
         </Card>
       )}
@@ -278,41 +343,64 @@ export default function CompetitorsPage() {
           title="What they have been doing"
           hint="Each line is what an article said, with the sentence it came from."
           action={
-            <div className="flex items-center gap-2">
-              <select
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Segmented
+                label="How far back"
+                size="xs"
+                options={(data.windowChoices?.length ? data.windowChoices : [90]).map(
+                  (choice) => ({
+                    value: choice,
+                    label: WINDOW_LABELS[choice] ?? `${choice} days`,
+                  })
+                )}
                 value={days}
-                onChange={(event) => setDays(Number(event.target.value))}
-                aria-label="How far back"
-                className="rounded-md border border-line bg-paper px-2 py-1 text-xs outline-none focus:border-ink-subtle"
-              >
-                {(data.windowChoices?.length ? data.windowChoices : [90]).map((choice) => (
-                  <option key={choice} value={choice}>
-                    {WINDOW_LABELS[choice] ?? `${choice} days`}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={setDays}
+              />
+              <Segmented
+                label="Order"
+                size="xs"
+                options={[
+                  { value: "newest", label: "Newest first" },
+                  { value: "oldest", label: "Oldest first" },
+                ]}
                 value={order}
-                onChange={(event) => setOrder(event.target.value)}
-                aria-label="Order"
-                className="rounded-md border border-line bg-paper px-2 py-1 text-xs outline-none focus:border-ink-subtle"
-              >
-                <option value="newest">Newest first</option>
-                <option value="oldest">Oldest first</option>
-              </select>
+                onChange={setOrder}
+              />
             </div>
           }
         />
         <CardBody className="divide-y divide-line">
+          {onlyName && (
+            <p className="flex flex-wrap items-center gap-2 pb-3 text-xs text-ink-muted">
+              <Chip tone="saving">{onlyName} only</Chip>
+              <span>
+                {shown.length} of {data.developments.length} in this period
+              </span>
+              <button
+                type="button"
+                onClick={() => setOnly(null)}
+                className="underline-offset-2 hover:text-ink hover:underline"
+              >
+                Show everyone
+              </button>
+            </p>
+          )}
           {data.developments.length === 0 ? (
             <p className="text-sm text-ink-muted">
               {data.developmentsLimitation ||
                 "Nothing reported in this period."}
             </p>
+          ) : shown.length === 0 ? (
+            <p className="pt-3 text-sm text-ink-muted">
+              Nothing reported about {onlyName} in this period.
+            </p>
           ) : (
-            data.developments.map((development) => (
-              <div key={development.id} className="py-3 first:pt-0 last:pb-0">
+            shown.map((development) => (
+              <div key={development.id} className="rise py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  {only === null && development.companyName && (
+                    <span className="text-sm font-medium">{development.companyName}</span>
+                  )}
                   <Chip>{titleCase(development.kind)}</Chip>
                   {development.verification === "assessed" && (
                     <Chip tone="caution">our reading, not a quote</Chip>

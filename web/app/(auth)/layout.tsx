@@ -1,3 +1,5 @@
+import { ThemeToggle } from "@/components/theme-toggle";
+
 /**
  * The two pages you can reach without being signed in.
  *
@@ -11,10 +13,11 @@
  */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen place-items-center bg-ivory px-4 py-10">
+    <div className="relative grid min-h-screen place-items-center bg-ivory px-4 py-10">
+      <ThemeToggle className="absolute top-4 right-4" />
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <p className="text-lg font-semibold tracking-tight">MarketGrind</p>
+          <p className="font-serif text-xl tracking-tight">MarketGrind</p>
           <p className="mt-1 text-xs text-ink-subtle">
             What moved in your market, and what it costs you.
           </p>

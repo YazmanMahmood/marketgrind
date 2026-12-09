@@ -13,6 +13,7 @@ import {
   CardBody,
   CardHeader,
   Chip,
+  PageHeader,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -68,16 +69,10 @@ export default function OnboardingPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">
-          Tell us about your business
-        </h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          This is what makes the intelligence yours rather than a news feed. Four
-          short steps; almost everything is optional and all of it can be changed
-          later.
-        </p>
-      </header>
+      <PageHeader
+        title="Tell us about your business"
+        lede="This is what makes the intelligence yours rather than a news feed. Four short steps; almost everything is optional and all of it can be changed later."
+      />
 
       {/* ------------------------------------------------------- progress */}
       <ol className="flex flex-wrap items-center gap-1.5 text-2xs">

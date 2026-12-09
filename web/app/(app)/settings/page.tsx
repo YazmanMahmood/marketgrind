@@ -10,6 +10,7 @@ import {
   CardBody,
   CardHeader,
   Chip,
+  PageHeader,
   Skeleton,
 } from "@/components/ui/primitives";
 import { ApiError, api } from "@/lib/api";
@@ -58,13 +59,10 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
-        <p className="mt-0.5 text-xs text-ink-subtle">
-          What we watch for you, what we know about your business, and who is
-          signed in.
-        </p>
-      </div>
+      <PageHeader
+        title="Settings"
+        lede="What we watch for you, what we know about your business, and who is signed in."
+      />
 
       <EmailCard settings={data} />
       <InterestsCard settings={data} />

@@ -3,13 +3,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { MonthlyImpactChart } from "@/components/charts";
+import { BandByTopicChart, MonthlyImpactChart, type BandRow } from "@/components/charts";
 import {
   Card,
   CardBody,
   CardHeader,
   Chip,
   Empty,
+  PageHeader,
+  Segmented,
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
@@ -74,36 +76,29 @@ export default function ImpactPage() {
 
   const format = moneyIn(data.currency);
   const nothingPriced = data.pricedCount === 0;
+  const costsByTopic = bandsByTopic(data.costs);
+  const savingsByTopic = bandsByTopic(data.savings);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">Business impact</h1>
-          <p className="mt-0.5 text-xs text-ink-subtle">
+      <PageHeader
+        title="Business impact"
+        lede={
+          <>
             {data.pricedCount} of {data.considered} change
             {data.considered === 1 ? "" : "s"} in this period could be priced
             against your business.
-          </p>
-        </div>
-        <div className="flex gap-1">
-          {RANGES.map((option) => (
-            <button
-              key={option.days}
-              type="button"
-              onClick={() => setDays(option.days)}
-              className={cn(
-                "rounded-sm border px-2 py-1 text-2xs transition-colors",
-                option.days === days
-                  ? "border-charcoal bg-charcoal text-ivory"
-                  : "border-line text-ink-muted hover:text-ink"
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
+          </>
+        }
+        action={
+          <Segmented
+            label="Period"
+            options={RANGES.map((option) => ({ value: option.days, label: option.label }))}
+            value={days}
+            onChange={setDays}
+          />
+        }
+      />
 
       {/* ---------------------------------------------------- the two totals */}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -159,6 +154,33 @@ export default function ImpactPage() {
             </Card>
           )}
 
+          {(costsByTopic.length > 1 || savingsByTopic.length > 1) && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {costsByTopic.length > 1 && (
+                <Card>
+                  <CardHeader
+                    title="Costs, by kind of change"
+                    hint="Each bar runs from the better end of the band to the worse. Nothing is drawn in between."
+                  />
+                  <CardBody className="py-2">
+                    <BandByTopicChart rows={costsByTopic} format={format} tone="cost" />
+                  </CardBody>
+                </Card>
+              )}
+              {savingsByTopic.length > 1 && (
+                <Card>
+                  <CardHeader
+                    title="Savings, by kind of change"
+                    hint="The same drawing, for what worked in your favour."
+                  />
+                  <CardBody className="py-2">
+                    <BandByTopicChart rows={savingsByTopic} format={format} tone="saving" />
+                  </CardBody>
+                </Card>
+              )}
+            </div>
+          )}
+
           {data.costs.length > 0 && (
             <ChangeList
               title="What added to your costs"
@@ -201,6 +223,34 @@ export default function ImpactPage() {
       )}
     </div>
   );
+}
+
+/**
+ * Add up each topic's bands, end to end.
+ *
+ * Low ends add to a low end and high ends to a high end; there is still no
+ * midpoint and no figure in between. Magnitudes, because the page has
+ * already split costs from savings and the chart is told which it holds.
+ * Changes with no topic are left out of the picture — they are still in
+ * the list below — because a bar labelled "untopiced" explains nothing.
+ */
+function bandsByTopic(changes: ImpactChange[]): BandRow[] {
+  const rows = new Map<string, BandRow>();
+  for (const change of changes) {
+    if (!change.topic) continue;
+    const row = rows.get(change.topic) ?? {
+      label: titleCase(change.topic),
+      low: 0,
+      high: 0,
+      count: 0,
+    };
+    const ends = [Math.abs(change.amountLow), Math.abs(change.amountHigh)];
+    row.low += Math.min(...ends);
+    row.high += Math.max(...ends);
+    row.count += 1;
+    rows.set(change.topic, row);
+  }
+  return Array.from(rows.values());
 }
 
 function TotalCard({

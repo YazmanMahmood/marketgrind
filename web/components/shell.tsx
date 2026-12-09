@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { NAV } from "@/lib/nav";
@@ -59,7 +60,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
         <button
           type="button"
           aria-label="Close navigation"
-          className="fixed inset-0 z-30 bg-charcoal/20 lg:hidden"
+          className="fixed inset-0 z-30 bg-scrim lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -202,6 +203,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
                 {me.companyName ?? me.fullName}
               </span>
             )}
+            <ThemeToggle />
             <SignOutButton />
           </div>
         </header>

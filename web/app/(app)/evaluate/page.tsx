@@ -10,6 +10,7 @@ import {
   CardHeader,
   Chip,
   Empty,
+  PageHeader,
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
@@ -51,13 +52,10 @@ export default function EvaluatePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight">Evaluate an idea</h1>
-        <p className="mt-0.5 text-xs text-ink-subtle">
-          We answer what our sources support and say plainly what they do not.
-          Nothing here is estimated.
-        </p>
-      </div>
+      <PageHeader
+        title="Evaluate an idea"
+        lede="We answer what our sources support and say plainly what they do not. Nothing here is estimated."
+      />
 
       <Card>
         <CardBody>

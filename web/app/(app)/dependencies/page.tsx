@@ -12,6 +12,8 @@ import {
   CardHeader,
   Chip,
   Empty,
+  PageHeader,
+  Segmented,
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
@@ -113,25 +115,34 @@ export default function DependenciesPage() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">What you depend on</h1>
-          <p className="mt-1 max-w-prose text-xs text-ink-subtle">
+      <PageHeader
+        title="What you depend on"
+        lede={
+          <>
             {data.industryLabel
               ? `Suggested for ${data.industryLabel.toLowerCase()}, then yours to change. `
               : ""}
             {priced} of {active.length} have price history behind them so far — the rest
             are tracked and will fill in as articles naming them come through.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <RangeSwitch ranges={data.ranges} value={range} onChange={setRange} />
-          <Button variant={editing ? "primary" : "secondary"} onClick={() => setEditing(!editing)}>
-            {editing ? "Done" : "Edit list"}
-          </Button>
-        </div>
-      </header>
+          </>
+        }
+        action={
+          <div className="flex items-center gap-2">
+            <Segmented
+              label="Period"
+              options={data.ranges.map((key) => ({
+                value: key,
+                label: RANGE_LABELS[key] ?? key,
+              }))}
+              value={range}
+              onChange={setRange}
+            />
+            <Button variant={editing ? "primary" : "secondary"} onClick={() => setEditing(!editing)}>
+              {editing ? "Done" : "Edit list"}
+            </Button>
+          </div>
+        }
+      />
 
       {editing && (
         <Card>
@@ -558,31 +569,3 @@ function Figure({
   );
 }
 
-function RangeSwitch({
-  ranges,
-  value,
-  onChange,
-}: {
-  ranges: string[];
-  value: string;
-  onChange: (next: string) => void;
-}) {
-  return (
-    <div className="inline-flex rounded-md border border-line p-0.5" role="group">
-      {ranges.map((key) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => onChange(key)}
-          aria-pressed={value === key}
-          className={cn(
-            "rounded-sm px-2 py-1 text-2xs font-medium transition-colors",
-            value === key ? "bg-olive text-paper" : "text-ink-subtle hover:text-ink"
-          )}
-        >
-          {key}
-        </button>
-      ))}
-    </div>
-  );
-}

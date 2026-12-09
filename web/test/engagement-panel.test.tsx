@@ -35,6 +35,8 @@ const BASE: CompetitorSocial = {
   ],
   posts: [],
   findings: [],
+  notices: [],
+  noticesLimitation: "",
   engagement: null,
   limitation: "",
   findingsLimitation: "",

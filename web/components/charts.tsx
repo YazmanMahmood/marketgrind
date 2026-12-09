@@ -2,9 +2,12 @@
 
 import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
+import { useSyncExternalStore } from "react";
 
-import { fullDate, percent, shortDate } from "@/lib/format";
-import type { DependencyHistory, Indicator } from "@/lib/types";
+import { fullDate, percent, shortDate, titleCase } from "@/lib/format";
+import { getResolvedTheme, getServerTheme, subscribeTheme } from "@/lib/theme";
+import type { TopicRow } from "@/lib/topics";
+import type { DependencyHistory, Indicator, SocialPost } from "@/lib/types";
 
 /**
  * Charts.
@@ -13,9 +16,10 @@ import type { DependencyHistory, Indicator } from "@/lib/types";
  *
  *   **Nothing is drawn that was not measured.** Every point comes from
  *   `extracted_facts` — a figure printed in an article and checked against
- *   its text before it was stored. There is no interpolation, no smoothing
- *   between known values and no synthetic series. A gap in a line is a week
- *   nobody published a figure, and it should look like one.
+ *   its text before it was stored — or from a row the pipeline wrote. There
+ *   is no interpolation, no smoothing between known values and no synthetic
+ *   series. A gap in a line is a week nobody published a figure, and it
+ *   should look like one.
  *
  *   **A series with fewer than two points is not drawn.** One figure is a
  *   dot; rendering it as a flat line asserts a stability the data does not
@@ -23,40 +27,100 @@ import type { DependencyHistory, Indicator } from "@/lib/types";
  *   shows a note instead.
  *
  * The theme is set here rather than per chart so every chart in the product
- * shares one visual language: ivory ground, hairline axes, one accent that
- * means something.
+ * shares one visual language: the page's own ground, hairline axes, one
+ * accent that means something. ECharts paints with literal colours, so the
+ * palette is read out of the stylesheet's variables at render time and read
+ * again when the theme changes — the chart cannot inherit a CSS variable the
+ * way a `<div>` can.
  */
 
-const INK = "#292b29";
-const MUTED = "#5d615b";
-const SUBTLE = "#8a8d86";
-const LINE = "#e5e3dc";
-const OLIVE = "#78836a";
-const TERRACOTTA = "#b87556";
+interface Palette {
+  ink: string;
+  muted: string;
+  subtle: string;
+  line: string;
+  paper: string;
+  olive: string;
+  terracotta: string;
+  gold: string;
+}
 
-const BASE: EChartsOption = {
-  backgroundColor: "transparent",
-  textStyle: { fontFamily: "inherit", fontSize: 11, color: MUTED },
-  grid: { left: 8, right: 12, top: 16, bottom: 8, containLabel: true },
-  tooltip: {
-    trigger: "axis",
-    backgroundColor: "#ffffff",
-    borderColor: LINE,
-    borderWidth: 1,
-    padding: [6, 10],
-    textStyle: { color: INK, fontSize: 12 },
-    extraCssText: "box-shadow: 0 1px 3px rgb(41 43 41 / 0.08);",
-  },
+/** Light values, for the server and for a document with no stylesheet. */
+const LIGHT: Palette = {
+  ink: "#292b29",
+  muted: "#5d615b",
+  subtle: "#8a8d86",
+  line: "#e5e3dc",
+  paper: "#ffffff",
+  olive: "#78836a",
+  terracotta: "#b87556",
+  gold: "#c5a35b",
 };
 
-function axisStyle(showLabels: boolean) {
+const VARIABLES: Record<keyof Palette, string> = {
+  ink: "--ink",
+  muted: "--ink-muted",
+  subtle: "--ink-subtle",
+  line: "--line",
+  paper: "--paper",
+  olive: "--olive",
+  terracotta: "--terracotta",
+  gold: "--gold",
+};
+
+function readPalette(): Palette {
+  if (typeof document === "undefined") return LIGHT;
+  const style = getComputedStyle(document.documentElement);
+  const out = { ...LIGHT };
+  for (const key of Object.keys(VARIABLES) as Array<keyof Palette>) {
+    const value = style.getPropertyValue(VARIABLES[key]).trim();
+    if (value) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * The palette the page is currently painted in.
+ *
+ * Subscribed to the theme store so a chart repaints when the reader flips
+ * the switch. The variables are read on every render rather than cached:
+ * eight property reads cost nothing, and a cache keyed on anything other
+ * than the stylesheet itself would one day be stale.
+ */
+export function useChartPalette(): Palette {
+  useSyncExternalStore(subscribeTheme, getResolvedTheme, getServerTheme);
+  return readPalette();
+}
+
+function base(palette: Palette): EChartsOption {
   return {
-    axisLine: { lineStyle: { color: LINE } },
-    axisTick: { show: false },
-    axisLabel: { show: showLabels, color: SUBTLE, fontSize: 10 },
-    splitLine: { lineStyle: { color: LINE, type: "dashed" as const } },
+    backgroundColor: "transparent",
+    animationDuration: 300,
+    animationEasing: "cubicOut",
+    textStyle: { fontFamily: "inherit", fontSize: 11, color: palette.muted },
+    grid: { left: 8, right: 12, top: 16, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: palette.paper,
+      borderColor: palette.line,
+      borderWidth: 1,
+      padding: [6, 10],
+      textStyle: { color: palette.ink, fontSize: 12 },
+      extraCssText: "box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); border-radius: 5px;",
+    },
   };
 }
+
+function axisStyle(palette: Palette, showLabels: boolean) {
+  return {
+    axisLine: { lineStyle: { color: palette.line } },
+    axisTick: { show: false },
+    axisLabel: { show: showLabels, color: palette.subtle, fontSize: 10 },
+    splitLine: { lineStyle: { color: palette.line, type: "dashed" as const } },
+  };
+}
+
+const RENDER = { renderer: "svg" as const };
 
 /**
  * One indicator over time.
@@ -72,6 +136,8 @@ export function IndicatorChart({
   indicator: Indicator;
   height?: number;
 }) {
+  const palette = useChartPalette();
+
   if (!indicator.plottable) {
     return (
       <p className="py-6 text-center text-xs text-ink-subtle">
@@ -81,7 +147,8 @@ export function IndicatorChart({
   }
 
   const rising = (indicator.change ?? 0) > 0;
-  const colour = rising ? TERRACOTTA : OLIVE;
+  const colour = rising ? palette.terracotta : palette.olive;
+  const BASE = base(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -90,13 +157,13 @@ export function IndicatorChart({
       type: "category",
       data: indicator.points.map((point) => point.date),
       boundaryGap: false,
-      ...axisStyle(false),
+      ...axisStyle(palette, false),
       splitLine: { show: false },
     },
     yAxis: {
       type: "value",
       scale: true,
-      ...axisStyle(true),
+      ...axisStyle(palette, true),
     },
     tooltip: {
       ...BASE.tooltip,
@@ -122,7 +189,7 @@ export function IndicatorChart({
     ],
   };
 
-  return <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />;
+  return <ReactECharts option={option} style={{ height }} notMerge opts={RENDER} />;
 }
 
 /**
@@ -140,6 +207,7 @@ export function ComparisonChart({
   indicators: Indicator[];
   height?: number;
 }) {
+  const palette = useChartPalette();
   const plottable = indicators.filter((indicator) => indicator.plottable);
   if (plottable.length === 0) return null;
 
@@ -147,7 +215,8 @@ export function ComparisonChart({
     new Set(plottable.flatMap((indicator) => indicator.points.map((p) => p.date)))
   ).sort();
 
-  const palette = [OLIVE, TERRACOTTA, "#c5a35b", "#5d615b"];
+  const colours = [palette.olive, palette.terracotta, palette.gold, palette.muted];
+  const BASE = base(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -156,18 +225,23 @@ export function ComparisonChart({
       icon: "roundRect",
       itemWidth: 8,
       itemHeight: 8,
-      textStyle: { color: MUTED, fontSize: 11 },
+      textStyle: { color: palette.muted, fontSize: 11 },
     },
     grid: { left: 8, right: 12, top: 12, bottom: 34, containLabel: true },
-    xAxis: { type: "category", data: dates, boundaryGap: false, ...axisStyle(true) },
+    xAxis: {
+      type: "category",
+      data: dates,
+      boundaryGap: false,
+      ...axisStyle(palette, true),
+    },
     yAxis: {
       type: "value",
-      ...axisStyle(true),
-      axisLabel: { color: SUBTLE, fontSize: 10, formatter: "{value}%" },
+      ...axisStyle(palette, true),
+      axisLabel: { color: palette.subtle, fontSize: 10, formatter: "{value}%" },
     },
     tooltip: { ...BASE.tooltip, valueFormatter: (value) => `${Number(value).toFixed(1)}%` },
     series: plottable.map((indicator, index) => {
-      const base = indicator.points[0]?.value ?? 0;
+      const first = indicator.points[0]?.value ?? 0;
       const byDate = new Map(indicator.points.map((p) => [p.date, p.value]));
       return {
         name: indicator.label,
@@ -176,18 +250,18 @@ export function ComparisonChart({
         smooth: false,
         symbol: "circle",
         symbolSize: 4,
-        lineStyle: { width: 1.75, color: palette[index % palette.length] },
-        itemStyle: { color: palette[index % palette.length] },
+        lineStyle: { width: 1.75, color: colours[index % colours.length] },
+        itemStyle: { color: colours[index % colours.length] },
         data: dates.map((date) => {
           const value = byDate.get(date);
-          if (value === undefined || !base) return null;
-          return Number((((value - base) / base) * 100).toFixed(2));
+          if (value === undefined || !first) return null;
+          return Number((((value - first) / first) * 100).toFixed(2));
         }),
       };
     }),
   };
 
-  return <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />;
+  return <ReactECharts option={option} style={{ height }} notMerge opts={RENDER} />;
 }
 
 /**
@@ -203,17 +277,19 @@ export function ExposureChart({
   rows: Array<{ label: string; pct: number }>;
   height?: number;
 }) {
+  const palette = useChartPalette();
   if (rows.length === 0) return null;
   const ordered = [...rows].sort((a, b) => a.pct - b.pct);
+  const BASE = base(palette);
 
   const option: EChartsOption = {
     ...BASE,
     grid: { left: 8, right: 44, top: 8, bottom: 8, containLabel: true },
-    xAxis: { type: "value", ...axisStyle(false), splitLine: { show: false } },
+    xAxis: { type: "value", ...axisStyle(palette, false), splitLine: { show: false } },
     yAxis: {
       type: "category",
       data: ordered.map((row) => row.label),
-      ...axisStyle(true),
+      ...axisStyle(palette, true),
       splitLine: { show: false },
     },
     tooltip: {
@@ -229,22 +305,20 @@ export function ExposureChart({
         type: "bar",
         data: ordered.map((row) => Number((row.pct * 100).toFixed(3))),
         barMaxWidth: 14,
-        itemStyle: { color: TERRACOTTA, borderRadius: [0, 2, 2, 0] },
+        itemStyle: { color: palette.terracotta, borderRadius: [0, 2, 2, 0] },
         label: {
           show: true,
           position: "right",
-          // ECharts types this callback loosely; the value is the number put
-          // into `data` above, rebased to a percentage.
           formatter: (params: { value?: unknown }) =>
             percent(Number(params.value ?? 0) / 100),
-          color: MUTED,
+          color: palette.muted,
           fontSize: 10,
         },
       },
     ],
   };
 
-  return <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />;
+  return <ReactECharts option={option} style={{ height }} notMerge opts={RENDER} />;
 }
 
 /**
@@ -270,6 +344,7 @@ export function MonthlyImpactChart({
   format: (value: number) => string;
   height?: number;
 }) {
+  const palette = useChartPalette();
   if (months.length < 2) return null;
 
   const labels = months.map((row) =>
@@ -278,15 +353,16 @@ export function MonthlyImpactChart({
       timeZone: "UTC",
     })
   );
+  const BASE = base(palette);
 
   const option: EChartsOption = {
     ...BASE,
-    xAxis: { type: "category", data: labels, ...axisStyle(true) },
+    xAxis: { type: "category", data: labels, ...axisStyle(palette, true) },
     yAxis: {
       type: "value",
-      ...axisStyle(true),
+      ...axisStyle(palette, true),
       axisLabel: {
-        color: SUBTLE,
+        color: palette.subtle,
         fontSize: 10,
         formatter: (value: number) => format(value),
       },
@@ -310,7 +386,7 @@ export function MonthlyImpactChart({
         stack: "band",
         data: months.map((row) => row.low),
         barMaxWidth: 28,
-        itemStyle: { color: TERRACOTTA },
+        itemStyle: { color: palette.terracotta },
       },
       {
         // The width of the uncertainty, not a second quantity. Lighter, and
@@ -319,14 +395,12 @@ export function MonthlyImpactChart({
         stack: "band",
         data: months.map((row) => Math.max(row.high - row.low, 0)),
         barMaxWidth: 28,
-        itemStyle: { color: TERRACOTTA, opacity: 0.3 },
+        itemStyle: { color: palette.terracotta, opacity: 0.3 },
       },
     ],
   };
 
-  return (
-    <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />
-  );
+  return <ReactECharts option={option} style={{ height }} notMerge opts={RENDER} />;
 }
 
 /**
@@ -347,9 +421,11 @@ export function PriceHistoryChart({
   history: DependencyHistory;
   height?: number;
 }) {
+  const palette = useChartPalette();
   const rising = (history.change ?? 0) > 0;
-  const colour = rising ? TERRACOTTA : OLIVE;
+  const colour = rising ? palette.terracotta : palette.olive;
   const unit = history.unit ?? "";
+  const BASE = base(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -358,15 +434,21 @@ export function PriceHistoryChart({
       type: "category",
       data: history.points.map((point) => point.date),
       boundaryGap: false,
-      ...axisStyle(true),
+      ...axisStyle(palette, true),
       splitLine: { show: false },
       axisLabel: {
-        color: SUBTLE,
+        color: palette.subtle,
         fontSize: 10,
         formatter: (value: string) => shortDate(value),
       },
     },
-    yAxis: { type: "value", scale: true, ...axisStyle(true), name: unit, nameTextStyle: { color: SUBTLE, fontSize: 10, align: "left" } },
+    yAxis: {
+      type: "value",
+      scale: true,
+      ...axisStyle(palette, true),
+      name: unit,
+      nameTextStyle: { color: palette.subtle, fontSize: 10, align: "left" },
+    },
     tooltip: {
       ...BASE.tooltip,
       formatter: (params: unknown) => {
@@ -375,12 +457,12 @@ export function PriceHistoryChart({
         if (!point) return "";
         const corroborated =
           point.corroborations > 1
-            ? `<br/><span style="color:${SUBTLE}">${point.corroborations} sources agree</span>`
+            ? `<br/><span style="color:${palette.subtle}">${point.corroborations} sources agree</span>`
             : "";
         return [
           `<strong>${point.value.toLocaleString()}</strong> ${unit}`,
-          `<span style="color:${MUTED}">${fullDate(point.date)}</span>`,
-          `<span style="color:${SUBTLE}">${point.sourceName}</span>${corroborated}`,
+          `<span style="color:${palette.muted}">${fullDate(point.date)}</span>`,
+          `<span style="color:${palette.subtle}">${point.sourceName}</span>${corroborated}`,
         ].join("<br/>");
       },
     },
@@ -398,5 +480,473 @@ export function PriceHistoryChart({
     ],
   };
 
-  return <ReactECharts option={option} style={{ height }} notMerge opts={{ renderer: "svg" }} />;
+  return <ReactECharts option={option} style={{ height }} notMerge opts={RENDER} />;
+}
+
+/* ------------------------------------------------------------------------ */
+
+/**
+ * What reached the reader, by topic.
+ *
+ * Counts, deliberately: a count is a thing nobody can dispute. The urgent
+ * part of each bar is drawn solid and the rest lighter, so a topic with
+ * many quiet items and one that is all alarms read differently at a glance.
+ *
+ * Each bar is a filter. Clicking it opens the feed on that topic, which is
+ * the one thing a reader looking at this breakdown wants to do next.
+ */
+export function TopicBreakdownChart({
+  rows,
+  onSelect,
+}: {
+  rows: TopicRow[];
+  onSelect?: (topic: string) => void;
+}) {
+  const palette = useChartPalette();
+  if (rows.length === 0) return null;
+
+  const ordered = [...rows].sort((a, b) => a.count - b.count);
+  const height = Math.max(96, ordered.length * 26 + 16);
+  const BASE = base(palette);
+
+  const option: EChartsOption = {
+    ...BASE,
+    grid: { left: 4, right: 32, top: 4, bottom: 4, containLabel: true },
+    xAxis: {
+      type: "value",
+      minInterval: 1,
+      ...axisStyle(palette, false),
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "category",
+      data: ordered.map((row) => row.label),
+      ...axisStyle(palette, true),
+      axisLabel: { color: palette.muted, fontSize: 11 },
+      axisLine: { show: false },
+      splitLine: { show: false },
+    },
+    tooltip: {
+      ...BASE.tooltip,
+      formatter: (params: unknown) => {
+        const points = params as Array<{ dataIndex: number }>;
+        const row = ordered[points[0]?.dataIndex ?? 0];
+        if (!row) return "";
+        const urgent = row.urgent > 0 ? `<br/>${row.urgent} urgent` : "";
+        return `${row.label}<br/><strong>${row.count}</strong> item${
+          row.count === 1 ? "" : "s"
+        }${urgent}${onSelect ? `<br/><span style="color:${palette.subtle}">click to open in the feed</span>` : ""}`;
+      },
+    },
+    series: [
+      {
+        type: "bar",
+        stack: "topic",
+        data: ordered.map((row) => row.urgent),
+        barMaxWidth: 12,
+        cursor: onSelect ? "pointer" : "default",
+        itemStyle: { color: palette.terracotta },
+      },
+      {
+        type: "bar",
+        stack: "topic",
+        data: ordered.map((row) => row.count - row.urgent),
+        barMaxWidth: 12,
+        cursor: onSelect ? "pointer" : "default",
+        itemStyle: { color: palette.muted, opacity: 0.55, borderRadius: [0, 2, 2, 0] },
+        label: {
+          show: true,
+          position: "right",
+          color: palette.subtle,
+          fontSize: 10,
+          formatter: (params: { dataIndex?: number }) =>
+            String(ordered[params.dataIndex ?? 0]?.count ?? ""),
+        },
+      },
+    ],
+  };
+
+  return (
+    <ReactECharts
+      option={option}
+      style={{ height }}
+      notMerge
+      opts={RENDER}
+      onEvents={
+        onSelect
+          ? {
+              click: (params: { dataIndex?: number }) => {
+                const row = ordered[params.dataIndex ?? -1];
+                if (row) onSelect(row.topic);
+              },
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+
+export interface ActivityMark {
+  id: number;
+  company: string;
+  /** ISO date. Marks with no date are not drawn: there is nowhere to put them. */
+  date: string;
+  kind: string;
+  headline: string;
+  /** `assessed` is our reading rather than a quote, and is drawn hollow. */
+  verification: string;
+}
+
+/**
+ * What each watched company has been doing, laid out in time.
+ *
+ * One row per company, one mark per development, placed where it happened.
+ * This is the view the table cannot give: whether a rival's six developments
+ * were spread across a quarter or all landed last week, and whether two
+ * companies moved at the same moment.
+ *
+ * A quoted development is a filled mark; an assessed one — our reading of an
+ * article rather than something it said — is hollow, which is the same
+ * distinction the list underneath makes with a label. Nothing is drawn that
+ * has no date, because a mark placed arbitrarily is a claim about when.
+ */
+export function ActivityStripChart({
+  companies,
+  marks,
+  onSelect,
+}: {
+  companies: string[];
+  marks: ActivityMark[];
+  onSelect?: (id: number) => void;
+}) {
+  const palette = useChartPalette();
+  const dated = marks.filter((mark) => mark.date && !Number.isNaN(Date.parse(mark.date)));
+  if (companies.length === 0 || dated.length === 0) return null;
+
+  const height = Math.max(120, companies.length * 34 + 40);
+  // The row names are drawn at values the axis did not generate ticks for,
+  // and ECharts does not measure those when it sizes the grid. The margin
+  // is set from the longest name instead, capped so one long name cannot
+  // push the chart off the card.
+  const longest = Math.max(...companies.map((name) => name.length));
+  const labelWidth = Math.min(180, Math.round(longest * 6.4) + 16);
+  const BASE = base(palette);
+  const quoted = dated.filter((mark) => mark.verification !== "assessed");
+  const assessed = dated.filter((mark) => mark.verification === "assessed");
+
+  // Two developments for one company on one day would sit on the same
+  // pixel and read as one. They are spread a little within the company's
+  // row -- up and down, never sideways, so nothing moves in time. The row
+  // index is the y value, which is why the axis is numeric and labelled
+  // with names rather than a category axis.
+  const rowOf = new Map(companies.map((name, index) => [name, index]));
+  const onDay = new Map<string, number>();
+  for (const mark of dated) {
+    const key = `${mark.company}|${mark.date.slice(0, 10)}`;
+    onDay.set(key, (onDay.get(key) ?? 0) + 1);
+  }
+  const placed = new Map<string, number>();
+  const toPoint = (mark: ActivityMark) => {
+    const key = `${mark.company}|${mark.date.slice(0, 10)}`;
+    const total = onDay.get(key) ?? 1;
+    const index = placed.get(key) ?? 0;
+    placed.set(key, index + 1);
+    const offset = total === 1 ? 0 : (index - (total - 1) / 2) * 0.42;
+    return {
+      value: [Date.parse(mark.date), (rowOf.get(mark.company) ?? 0) + offset],
+      id: mark.id,
+      headline: mark.headline,
+      kind: mark.kind,
+      date: mark.date,
+    };
+  };
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const times = dated.map((mark) => Date.parse(mark.date));
+  const earliest = Math.min(...times);
+  const latest = Math.max(...times);
+  // A couple of days either side, so a mark is never on the frame, and at
+  // least a week in view so two marks a day apart are not stretched across
+  // the whole width as if they were a quarter apart.
+  const span = Math.max(latest - earliest, 7 * DAY);
+  const pad = Math.max(2 * DAY, span * 0.08);
+
+  const option: EChartsOption = {
+    ...BASE,
+    grid: { left: labelWidth, right: 16, top: 8, bottom: 24 },
+    xAxis: {
+      type: "time",
+      min: earliest - pad,
+      max: Math.max(latest, earliest + 7 * DAY) + pad,
+      minInterval: DAY,
+      ...axisStyle(palette, true),
+      splitLine: { show: true, lineStyle: { color: palette.line, type: "dashed" } },
+      axisLabel: {
+        color: palette.subtle,
+        fontSize: 10,
+        hideOverlap: true,
+        formatter: (value: number) => shortDate(new Date(value).toISOString()),
+      },
+    },
+    yAxis: {
+      type: "value",
+      // Half a unit beyond each end, so the ticks -- and the split lines
+      // that follow them -- fall between rows, and the names sit on the
+      // rows themselves.
+      min: -0.5,
+      max: companies.length - 0.5,
+      interval: 1,
+      inverse: true,
+      ...axisStyle(palette, true),
+      axisLabel: {
+        color: palette.muted,
+        fontSize: 11,
+        width: labelWidth - 12,
+        overflow: "truncate",
+        customValues: companies.map((_, index) => index),
+        formatter: (value: number) => companies[value] ?? "",
+      },
+      axisLine: { show: false },
+      splitLine: { show: true, lineStyle: { color: palette.line } },
+    },
+    tooltip: {
+      ...BASE.tooltip,
+      trigger: "item",
+      formatter: (params: unknown) => {
+        const point = params as {
+          data: { headline: string; kind: string; date: string };
+          seriesName: string;
+        };
+        const label =
+          point.seriesName === "assessed"
+            ? `<span style="color:${palette.subtle}">our reading, not a quote</span><br/>`
+            : "";
+        return `${label}<strong>${titleCase(point.data.kind)}</strong> · ${fullDate(
+          point.data.date
+        )}<br/>${point.data.headline}${
+          onSelect ? `<br/><span style="color:${palette.subtle}">click to open the article</span>` : ""
+        }`;
+      },
+    },
+    series: [
+      {
+        name: "reported",
+        type: "scatter",
+        data: quoted.map(toPoint),
+        symbolSize: 10,
+        cursor: onSelect ? "pointer" : "default",
+        itemStyle: { color: palette.ink, opacity: 0.85 },
+        emphasis: { scale: 1.4 },
+      },
+      {
+        name: "assessed",
+        type: "scatter",
+        data: assessed.map(toPoint),
+        symbolSize: 10,
+        cursor: onSelect ? "pointer" : "default",
+        itemStyle: {
+          color: palette.paper,
+          borderColor: palette.gold,
+          borderWidth: 1.5,
+        },
+        emphasis: { scale: 1.4 },
+      },
+    ],
+  };
+
+  return (
+    <ReactECharts
+      option={option}
+      style={{ height }}
+      notMerge
+      opts={RENDER}
+      onEvents={
+        onSelect
+          ? {
+              click: (params: { data?: { id?: number } }) => {
+                if (params.data?.id !== undefined) onSelect(params.data.id);
+              },
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+
+export interface BandRow {
+  label: string;
+  /** Both ends, as positive magnitudes. The caller says which way they point. */
+  low: number;
+  high: number;
+  count: number;
+}
+
+/**
+ * Cost or saving by topic, each drawn as the band it is.
+ *
+ * A floating bar from the nearer end to the further end. The gap before it
+ * is the part of the axis the figure never reaches; the bar is the range it
+ * might. The same rule as the monthly chart — no midpoint, no single
+ * figure — applied across topics instead of across time, so a reader can
+ * see which kind of change is doing the damage.
+ */
+export function BandByTopicChart({
+  rows,
+  format,
+  tone,
+}: {
+  rows: BandRow[];
+  format: (value: number) => string;
+  tone: "cost" | "saving";
+}) {
+  const palette = useChartPalette();
+  if (rows.length === 0) return null;
+
+  const ordered = [...rows].sort((a, b) => a.high - b.high);
+  const colour = tone === "cost" ? palette.terracotta : palette.olive;
+  const height = Math.max(90, ordered.length * 30 + 16);
+  const BASE = base(palette);
+
+  const option: EChartsOption = {
+    ...BASE,
+    grid: { left: 4, right: 12, top: 4, bottom: 4, containLabel: true },
+    xAxis: {
+      type: "value",
+      ...axisStyle(palette, true),
+      axisLabel: {
+        color: palette.subtle,
+        fontSize: 10,
+        formatter: (value: number) => format(value),
+      },
+    },
+    yAxis: {
+      type: "category",
+      data: ordered.map((row) => row.label),
+      ...axisStyle(palette, true),
+      axisLabel: { color: palette.muted, fontSize: 11 },
+      axisLine: { show: false },
+      splitLine: { show: false },
+    },
+    tooltip: {
+      ...BASE.tooltip,
+      formatter: (params: unknown) => {
+        const points = params as Array<{ dataIndex: number }>;
+        const row = ordered[points[0]?.dataIndex ?? 0];
+        if (!row) return "";
+        return `${row.label}<br/><strong>${format(row.low)} – ${format(row.high)}</strong> a month<br/>${
+          row.count
+        } change${row.count === 1 ? "" : "s"}`;
+      },
+    },
+    series: [
+      {
+        // The invisible run-up to the nearer end. Not a quantity.
+        type: "bar",
+        stack: "band",
+        data: ordered.map((row) => row.low),
+        barMaxWidth: 12,
+        itemStyle: { color: "transparent" },
+        emphasis: { disabled: true },
+        silent: true,
+      },
+      {
+        type: "bar",
+        stack: "band",
+        data: ordered.map((row) => Math.max(row.high - row.low, 0)),
+        barMaxWidth: 12,
+        itemStyle: { color: colour, borderRadius: 2 },
+      },
+    ],
+  };
+
+  return <ReactECharts option={option} style={{ height }} notMerge opts={RENDER} />;
+}
+
+/* ------------------------------------------------------------------------ */
+
+/**
+ * How far each of a competitor's recent posts travelled.
+ *
+ * One bar per post that carries a view count, in the order they were
+ * published. Posts the platform gave no count for are left out rather than
+ * drawn at zero — null is not zero, and a row of zeroes would say their
+ * channel is dead when what is true is that we were not told.
+ *
+ * Needs two counted posts to draw. One bar is a number; the panel already
+ * prints that.
+ */
+export function PostReachChart({ posts }: { posts: SocialPost[] }) {
+  const palette = useChartPalette();
+  const counted = posts
+    .filter((post) => post.viewCount !== null && post.publishedAt)
+    .sort((a, b) => Date.parse(a.publishedAt!) - Date.parse(b.publishedAt!));
+  if (counted.length < 2) return null;
+
+  const BASE = base(palette);
+  const option: EChartsOption = {
+    ...BASE,
+    grid: { left: 4, right: 8, top: 8, bottom: 4, containLabel: true },
+    xAxis: {
+      type: "category",
+      data: counted.map((post) => shortDate(post.publishedAt)),
+      ...axisStyle(palette, true),
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "value",
+      ...axisStyle(palette, true),
+      axisLabel: {
+        color: palette.subtle,
+        fontSize: 10,
+        formatter: (value: number) => compact(value),
+      },
+    },
+    tooltip: {
+      ...BASE.tooltip,
+      formatter: (params: unknown) => {
+        const points = params as Array<{ dataIndex: number }>;
+        const post = counted[points[0]?.dataIndex ?? 0];
+        if (!post) return "";
+        return `<strong>${post.viewCount!.toLocaleString()}</strong> views<br/><span style="color:${
+          palette.muted
+        }">${post.title ?? post.url}</span><br/><span style="color:${palette.subtle}">${fullDate(
+          post.publishedAt
+        )}</span>`;
+      },
+    },
+    series: [
+      {
+        type: "bar",
+        data: counted.map((post) => post.viewCount),
+        barMaxWidth: 18,
+        cursor: "pointer",
+        itemStyle: { color: palette.muted, opacity: 0.7, borderRadius: [2, 2, 0, 0] },
+      },
+    ],
+  };
+
+  return (
+    <ReactECharts
+      option={option}
+      style={{ height: 140 }}
+      notMerge
+      opts={RENDER}
+      onEvents={{
+        click: (params: { dataIndex?: number }) => {
+          const post = counted[params.dataIndex ?? -1];
+          if (post) window.open(post.url, "_blank", "noopener,noreferrer");
+        },
+      }}
+    />
+  );
+}
+
+function compact(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}m`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
 }

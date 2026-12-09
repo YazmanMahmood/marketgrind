@@ -18,36 +18,151 @@
  *
  * No gradients, no glass, no glow, no coloured shadows. The only saturated
  * colour on a page should be a number that has moved.
+ *
+ * Two modes, one vocabulary. Every colour a component may name is a role
+ * ("paper", "ink-muted", "terracotta-soft") rather than a value, and the
+ * two blocks below give each role its value in light and in dark. Dark is
+ * not an inversion: the ground stays warm (a brown-black, never navy), the
+ * accents are lifted so they keep their contrast against it, and "charcoal"
+ * — the colour of the one solid button on a page — becomes the light one,
+ * so a primary button is still the highest-contrast thing in view.
+ *
+ * The attribute is set before first paint by the inline script in
+ * `app/layout.tsx` and kept current by `lib/theme.ts`. The media query is
+ * the fallback for a document where that script did not run.
  */
+
+:root {
+  --ivory: #f5f4ef;
+  --paper: #ffffff;
+  --charcoal: #292b29;
+  --line: #e5e3dc;
+  --line-strong: #cfcdc4;
+  --scrim: rgb(41 43 41 / 0.2);
+
+  --ink: #292b29;
+  --ink-muted: #5d615b;
+  --ink-subtle: #8a8d86;
+
+  --olive: #78836a;
+  --olive-soft: #eef0e9;
+  --olive-ink: #4c5443;
+
+  --terracotta: #b87556;
+  --terracotta-soft: #f7ece6;
+  --terracotta-ink: #8c5540;
+
+  --gold: #c5a35b;
+  --gold-soft: #faf3e4;
+  --gold-ink: #8a6f33;
+
+  --shadow-card: 0 1px 2px rgb(41 43 41 / 0.04);
+  --shadow-pop: 0 4px 14px rgb(41 43 41 / 0.1);
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --ivory: #1b1b19;
+  --paper: #232321;
+  --charcoal: #e9e7df;
+  --line: #34342f;
+  --line-strong: #46463f;
+  --scrim: rgb(0 0 0 / 0.5);
+
+  --ink: #e9e7df;
+  --ink-muted: #aaa99f;
+  --ink-subtle: #7c7b72;
+
+  --olive: #9aa68a;
+  --olive-soft: #272b23;
+  --olive-ink: #bdc7ac;
+
+  --terracotta: #d4957a;
+  --terracotta-soft: #372a24;
+  --terracotta-ink: #e4ae93;
+
+  --gold: #d3b56e;
+  --gold-soft: #33301f;
+  --gold-ink: #dec585;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 6px 18px rgb(0 0 0 / 0.45);
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ivory: #1b1b19;
+    --paper: #232321;
+    --charcoal: #e9e7df;
+    --line: #34342f;
+    --line-strong: #46463f;
+    --scrim: rgb(0 0 0 / 0.5);
+
+    --ink: #e9e7df;
+    --ink-muted: #aaa99f;
+    --ink-subtle: #7c7b72;
+
+    --olive: #9aa68a;
+    --olive-soft: #272b23;
+    --olive-ink: #bdc7ac;
+
+    --terracotta: #d4957a;
+    --terracotta-soft: #372a24;
+    --terracotta-ink: #e4ae93;
+
+    --gold: #d3b56e;
+    --gold-soft: #33301f;
+    --gold-ink: #dec585;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-pop: 0 6px 18px rgb(0 0 0 / 0.45);
+
+    color-scheme: dark;
+  }
+}
+
+/* `inline` so each utility carries the variable itself, and flips with the
+   attribute, rather than being compiled to whichever value was current. */
+@theme inline {
+  --color-ivory: var(--ivory);
+  --color-paper: var(--paper);
+  --color-charcoal: var(--charcoal);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-scrim: var(--scrim);
+
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+
+  --color-olive: var(--olive);
+  --color-olive-soft: var(--olive-soft);
+  --color-olive-ink: var(--olive-ink);
+
+  --color-terracotta: var(--terracotta);
+  --color-terracotta-soft: var(--terracotta-soft);
+  --color-terracotta-ink: var(--terracotta-ink);
+
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-gold-ink: var(--gold-ink);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+}
+
 @theme {
-  /* -- surfaces --------------------------------------------------------- */
-  --color-ivory: #f5f4ef;
-  --color-paper: #ffffff;
-  --color-charcoal: #292b29;
-  --color-line: #e5e3dc;
-
-  /* Text, by weight rather than by colour name, so a page asks for the role
-     it means. */
-  --color-ink: #292b29;
-  --color-ink-muted: #5d615b;
-  --color-ink-subtle: #8a8d86;
-
-  /* -- accents ---------------------------------------------------------- */
-  --color-olive: #78836a;
-  --color-olive-soft: #eef0e9;
-  --color-olive-ink: #4c5443;
-
-  --color-terracotta: #b87556;
-  --color-terracotta-soft: #f7ece6;
-  --color-terracotta-ink: #8c5540;
-
-  --color-gold: #c5a35b;
-  --color-gold-soft: #faf3e4;
-  --color-gold-ink: #8a6f33;
-
   /* -- type ------------------------------------------------------------- */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  /* Page titles only. A serif on the one line that names the page, over a
+     sans everywhere else, is what separates a reading tool from an admin
+     panel — and it is a system face, so nothing is fetched. */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino,
+    "Source Serif Pro", Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
 
@@ -59,23 +174,20 @@
   --text-lg: 1.0625rem;
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
+  --text-3xl: 2.125rem;
 
   --radius-sm: 3px;
   --radius-md: 5px;
   --radius-lg: 8px;
-
-  /* Shadows are nearly invisible by design: a hairline border does the work,
-     and a card that floats competes with the number printed on it. */
-  --shadow-card: 0 1px 2px rgb(41 43 41 / 0.04);
 }
 
 html {
-  background: var(--color-ivory);
+  background: var(--ivory);
 }
 
 body {
-  background: var(--color-ivory);
-  color: var(--color-ink);
+  background: var(--ivory);
+  color: var(--ink);
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: 1.55;
@@ -92,9 +204,39 @@ body {
 /* The focus ring is never removed. It is the only way a keyboard user knows
    where they are, and the palette has no colour bright enough to rely on. */
 :focus-visible {
-  outline: 2px solid var(--color-olive);
+  outline: 2px solid var(--olive);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
+}
+
+/* Native controls take the ground, not the browser's white. */
+select,
+input,
+textarea {
+  background-color: var(--paper);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--olive-soft);
+  color: var(--ink);
+}
+
+/* Something appearing — a panel opening, a row arriving — fades in over a
+   duration short enough to feel like the page settling, not animating. */
+@keyframes mg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: mg-rise 160ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {

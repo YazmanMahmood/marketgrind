@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { cn } from "@/lib/cn";
 
 /**
@@ -97,19 +99,28 @@ export function Chip({
   );
 }
 
+/**
+ * One figure with its label.
+ *
+ * With `href` the whole tile is a link to the page that explains the figure,
+ * and says so on hover. A number a reader cannot click through is a number
+ * they have to go looking for, and the tile already knows where.
+ */
 export function Stat({
   label,
   value,
   hint,
   tone = "neutral",
+  href,
 }: {
   label: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
   tone?: Tone;
+  href?: string;
 }) {
-  return (
-    <div className="rounded-lg border border-line bg-paper px-4 py-3 shadow-[var(--shadow-card)]">
+  const body = (
+    <>
       <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
         {label}
       </p>
@@ -117,6 +128,93 @@ export function Stat({
         {value}
       </p>
       {hint && <p className="mt-1.5 text-xs text-ink-subtle">{hint}</p>}
+    </>
+  );
+  const frame = "block rounded-lg border border-line bg-paper px-4 py-3 shadow-[var(--shadow-card)]";
+
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className={cn(frame, "transition-colors hover:border-line-strong hover:bg-paper/80")}
+      >
+        {body}
+      </Link>
+    );
+  }
+  return <div className={frame}>{body}</div>;
+}
+
+/**
+ * The line that names a page, and the sentence under it that says what it
+ * is for. One component so every page opens the same way: a serif title,
+ * a plain lede, and whatever control belongs at the top right.
+ */
+export function PageHeader({
+  title,
+  lede,
+  action,
+}: {
+  title: string;
+  lede?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h1 className="font-serif text-2xl leading-tight tracking-tight">{title}</h1>
+        {lede && <p className="mt-1 max-w-prose text-sm text-ink-muted">{lede}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </header>
+  );
+}
+
+/**
+ * A short row of mutually exclusive choices: a window, an order, a range.
+ *
+ * Buttons rather than a `<select>`, because every choice is visible and one
+ * click away, and there are never more than five. A radio group to a
+ * screen reader.
+ */
+export function Segmented<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  size = "sm",
+}: {
+  options: Array<{ value: T; label: string }>;
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+  size?: "sm" | "xs";
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex items-center rounded-md border border-line bg-paper p-0.5"
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={String(option.value)}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "rounded-sm px-2.5 font-medium whitespace-nowrap transition-colors",
+              size === "sm" ? "py-1 text-xs" : "py-0.5 text-2xs",
+              selected ? "bg-charcoal text-ivory" : "text-ink-muted hover:text-ink"
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

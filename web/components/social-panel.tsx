@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { PostReachChart } from "@/components/charts";
 import {
   Card,
   CardBody,
@@ -12,7 +13,13 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { fullDate, percent, titleCase } from "@/lib/format";
-import type { SocialEngagement, SocialFinding, SocialProfile } from "@/lib/types";
+import type {
+  CompanyNotice,
+  SocialEngagement,
+  SocialFinding,
+  SocialProfile,
+  SocialPost,
+} from "@/lib/types";
 
 /**
  * What a competitor has been announcing, and the honest reason most of their
@@ -57,9 +64,11 @@ export function SocialPanel({
     <Card>
       <CardHeader
         title={`${companyName} — what they are announcing`}
-        hint="Read from posts on accounts their own website links to. What a company says about itself, not what anyone has confirmed."
+        hint="Read from their own website and from accounts it links to. What a company says about itself, not what anyone has confirmed."
       />
       <CardBody className="space-y-4">
+        <NoticeList notices={data.notices} limitation={data.noticesLimitation} />
+
         {data.findings.length > 0 ? (
           <ul className="divide-y divide-line">
             {data.findings.map((finding) => (
@@ -97,7 +106,9 @@ export function SocialPanel({
           </div>
         )}
 
-        {data.engagement && <EngagementRow engagement={data.engagement} />}
+        {data.engagement && (
+          <EngagementRow engagement={data.engagement} posts={data.posts} />
+        )}
 
         {data.posts.length > 0 && (
           <div className="border-t border-line pt-3">
@@ -125,6 +136,69 @@ export function SocialPanel({
         )}
       </CardBody>
     </Card>
+  );
+}
+
+/**
+ * What their website is saying right now, and what it said until recently.
+ *
+ * A notice is their wording, taken from their page, with the page linked.
+ * Still-showing ones lead, marked as such; one that has come down is kept
+ * for a while and says when it went, because a competitor back on their
+ * feet is as worth knowing as one that is down. Nothing here was written by
+ * a model, so there is no "our reading" label to give.
+ *
+ * Rendered in all three states — notices, none with a reason, none because
+ * there is no site — rather than hidden when empty, for the same reason as
+ * every other panel: a blank where a section should be looks like a bug.
+ */
+function NoticeList({
+  notices,
+  limitation,
+}: {
+  notices: CompanyNotice[];
+  limitation: string;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+        On their website
+      </p>
+      {notices.length === 0 ? (
+        <p className="text-xs text-ink-muted">{limitation || "Nothing posted."}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {notices.map((notice) => (
+            <li key={notice.id} className="py-2 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center gap-2">
+                {notice.stillUp ? (
+                  <Chip tone="cost">showing now</Chip>
+                ) : (
+                  <Chip>taken down {fullDate(notice.goneAt)}</Chip>
+                )}
+                <span className="text-2xs text-ink-subtle">
+                  since {fullDate(notice.firstSeenAt)}
+                </span>
+              </div>
+              <blockquote className="mt-1 border-l-2 border-line pl-2 text-sm text-ink">
+                “{notice.text}”
+              </blockquote>
+              <p className="mt-1 text-2xs text-ink-subtle">
+                In their words, on{" "}
+                <a
+                  href={notice.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline"
+                >
+                  their own page
+                </a>
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -239,7 +313,13 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
  * the figures rather than tucked away — a reader who cannot see that a
  * number rests on three posts out of twenty will read it as all twenty.
  */
-function EngagementRow({ engagement }: { engagement: SocialEngagement }) {
+function EngagementRow({
+  engagement,
+  posts,
+}: {
+  engagement: SocialEngagement;
+  posts: SocialPost[];
+}) {
   const { views, likes, comments, direction, change } = engagement;
   const figures = [
     { label: "Views", figure: views },
@@ -313,6 +393,13 @@ function EngagementRow({ engagement }: { engagement: SocialEngagement }) {
       {engagement.limitation && (
         <p className="mt-2 text-2xs text-ink-subtle">{engagement.limitation}</p>
       )}
+
+      {/* Each counted post as a bar, in the order they went up. The chart
+          draws nothing with fewer than two counted posts, so the figures
+          above are never contradicted by a picture of one bar. */}
+      <div className="mt-3">
+        <PostReachChart posts={posts} />
+      </div>
     </div>
   );
 }

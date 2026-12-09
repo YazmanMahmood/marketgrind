@@ -162,7 +162,11 @@ def indicator(item) -> schemas.IndicatorOut:
     )
 
 
-def development(row: CompanyDevelopment, article: Article | None = None) -> schemas.DevelopmentOut:
+def development(
+    row: CompanyDevelopment,
+    article: Article | None = None,
+    company: TrackedCompany | None = None,
+) -> schemas.DevelopmentOut:
     return schemas.DevelopmentOut(
         id=row.id,
         kind=row.kind.value,
@@ -178,6 +182,21 @@ def development(row: CompanyDevelopment, article: Article | None = None) -> sche
         source_name=(
             article.source.name if article is not None and article.source else None
         ),
+        company_id=company.id if company is not None else None,
+        company_name=company.name if company is not None else None,
+    )
+
+
+def company_notice(row) -> schemas.CompanyNoticeOut:
+    """One notice from a company's own website, in its own words."""
+    return schemas.CompanyNoticeOut(
+        id=row.id,
+        url=row.url,
+        text=row.text,
+        first_seen_at=row.first_seen_at,
+        last_seen_at=row.last_seen_at,
+        gone_at=row.gone_at,
+        still_up=row.gone_at is None,
     )
 
 

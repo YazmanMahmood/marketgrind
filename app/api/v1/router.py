@@ -589,7 +589,8 @@ def competitors(
         ],
         suggested=[serialise.competitor(company) for company in discovery.pending(db, user)],
         developments=[
-            serialise.development(item, article) for item, _company, article in developments
+            serialise.development(item, article, company)
+            for item, company, article in developments
         ],
         discovery_available=bool(get_settings().groq_api_key.get_secret_value()),
         window_days=window,
@@ -657,6 +658,7 @@ def competitor_social(
     behind a command rather than a page load, which is the same rule the
     dashboard already follows for Groq.
     """
+    from app.competitors import notices as company_notices
     from app.models.social import SocialPost
     from app.social import analyse as social_analyse
     from app.social import collect as social_collect
@@ -665,6 +667,7 @@ def competitor_social(
 
     company = _own_company(db, user, company_id)
     profiles = social_discovery.for_company(db, company)
+    notices = company_notices.recent_for_company(db, company)
 
     counts = dict(
         db.execute(
@@ -687,7 +690,19 @@ def competitor_social(
         # Arithmetic over the posts just fetched, so this costs no query and
         # no model call -- which is why it can run on a page load at all.
         engagement=serialise.engagement(social_engagement.summarise(posts)),
+        notices=[serialise.company_notice(row) for row in notices],
     )
+
+    # The collector does not record a pass that found nothing, so from here
+    # "never read" and "read and quiet" are one state. Said as such rather
+    # than picking the kinder one.
+    if not notices:
+        out.notices_limitation = (
+            "We have no website for them, so there is no page to read notices from."
+            if not company.website
+            else "Nothing from their website yet: either it carried no notice "
+            "when it was last read, or it has not been read."
+        )
 
     # Three states look identical from an empty findings list, and only one
     # of them is anybody's to act on. Saying which is the same rule the

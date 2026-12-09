@@ -2,7 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
+import { TopicBreakdownChart } from "@/components/charts";
 import { DependencyPanel } from "@/components/dependency-panel";
 import { EventCard } from "@/components/event-card";
 import {
@@ -12,11 +14,13 @@ import {
   Chip,
   Empty,
   EstimateFootnote,
+  PageHeader,
   Skeleton,
   Stat,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { percent, range } from "@/lib/format";
+import { byTopic } from "@/lib/topics";
 
 /**
  * The overview.
@@ -30,8 +34,14 @@ import { percent, range } from "@/lib/format";
  * figures exist on the same payload but are not what this page leads with:
  * a share of cost is comparable between businesses and survives a reader
  * declining to say what they turn over.
+ *
+ * Every tile is a door. The figure on it is the answer to "how many"; the
+ * page it opens is the answer to "which". The topic chart is the same idea
+ * drawn: each bar is a count of things that reached this reader, and
+ * clicking it opens the feed on that topic.
  */
 export default function OverviewPage() {
+  const router = useRouter();
   const { data, isLoading, error } = useQuery({
     queryKey: ["overview"],
     queryFn: api.overview,
@@ -58,13 +68,15 @@ export default function OverviewPage() {
 
   const { stats, risks, opportunities, recent, companies } = data;
   const hasAnything = risks.length + opportunities.length + recent.length > 0;
+  const topics = byTopic([...risks, ...opportunities, ...recent]);
+  const inTheNews = companies.filter((company) => company.mentions > 0).length;
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          {stats.totalItems > 0 ? (
+      <PageHeader
+        title="Overview"
+        lede={
+          stats.totalItems > 0 ? (
             <>
               {stats.totalItems} development{stats.totalItems === 1 ? "" : "s"} in the
               last seven days
@@ -78,9 +90,9 @@ export default function OverviewPage() {
             </>
           ) : (
             <>Nothing has reached you in the last seven days.</>
-          )}
-        </p>
-      </header>
+          )
+        }
+      />
 
       {/* ------------------------------------------------------ indicators */}
       {stats.totalItems > 0 && (
@@ -91,11 +103,13 @@ export default function OverviewPage() {
               value={stats.urgentCount}
               hint="taking effect within days"
               tone={stats.urgentCount > 0 ? "cost" : "neutral"}
+              href="/feed?urgency=high"
             />
             <Stat
               label="About your business"
               value={stats.specificCount}
               hint="your trade, your inputs, a company you watch"
+              href="/feed"
             />
             <Stat
               label="Cost exposure"
@@ -112,17 +126,20 @@ export default function OverviewPage() {
                   : "nothing priced yet"
               }
               tone={stats.exposurePctHigh > 0 ? "cost" : "neutral"}
+              href="/impact"
             />
             <Stat
               label="Working in your favour"
               value={opportunities.length}
               hint="changes that save you money"
               tone={opportunities.length > 0 ? "saving" : "neutral"}
+              href="/impact"
             />
             <Stat
               label="Companies in the news"
-              value={companies.filter((company) => company.mentions > 0).length}
+              value={inTheNews}
               hint={`of ${companies.length} you watch`}
+              href="/competitors"
             />
           </div>
 
@@ -144,7 +161,7 @@ export default function OverviewPage() {
               figure on each of these instead of saying we cannot.
             </p>
             <Link
-              href="/profile"
+              href="/settings"
               className="text-sm font-medium text-olive-ink hover:underline"
             >
               Fill in your cost profile →
@@ -160,12 +177,6 @@ export default function OverviewPage() {
         a new account that sees nothing but "Nothing yet." has been told less
         than we know. This panel is the one thing on the page that is true on
         day one.
-
-        It shows everything on their list, not only what we hold a price for.
-        The earlier version rendered the priced items alone, so a construction
-        company read "you depend on cement and diesel" when what we meant was
-        "we have prices for two of the thirty-one things you depend on". Those
-        are different statements and only one of them is true.
       */}
       <DependencyPanel />
 
@@ -175,7 +186,7 @@ export default function OverviewPage() {
           hint="Nothing has matched your business in the last seven days. That is usually good news, but if it stays quiet you may be watching too little."
           action={
             <Link
-              href="/profile"
+              href="/settings"
               className="text-sm font-medium text-olive-ink hover:underline"
             >
               Review what you watch →
@@ -205,6 +216,23 @@ export default function OverviewPage() {
             </div>
 
             <div className="space-y-5">
+              {topics.length > 0 && (
+                <Card>
+                  <CardHeader
+                    title="What reached you, by topic"
+                    hint="A count of items, not an estimate. The solid part is what was marked urgent. Click a bar to open the feed on it."
+                  />
+                  <CardBody className="py-2">
+                    <TopicBreakdownChart
+                      rows={topics}
+                      onSelect={(topic) =>
+                        router.push(`/feed?topic=${encodeURIComponent(topic)}`)
+                      }
+                    />
+                  </CardBody>
+                </Card>
+              )}
+
               {opportunities.length > 0 && (
                 <Card>
                   <CardHeader title="Working in your favour" />

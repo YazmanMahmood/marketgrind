@@ -381,11 +381,32 @@ export interface SocialEngagement {
   limitation: string;
 }
 
+/**
+ * A notice a watched company has put on its own website.
+ *
+ * `text` is their wording, never ours, and `url` is the page it was taken
+ * from. `stillUp` is false once a pass has stopped finding it: a disruption
+ * that ended is a different fact from one running today.
+ */
+export interface CompanyNotice {
+  id: number;
+  url: string;
+  text: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  goneAt: string | null;
+  stillUp: boolean;
+}
+
 export interface CompetitorSocial {
   companyId: number;
   profiles: SocialProfile[];
   posts: SocialPost[];
   findings: SocialFinding[];
+  /** What their website says, still-showing first. */
+  notices: CompanyNotice[];
+  /** Why there are none: no website on file reads differently from quiet. */
+  noticesLimitation: string;
   /** Null when nothing has been collected: the panel already has a sentence
    *  for that, and a shape full of nulls would only repeat it. */
   engagement: SocialEngagement | null;
@@ -582,6 +603,13 @@ export interface Development {
   articleId: number;
   articleTitle: string | null;
   sourceName: string | null;
+  /**
+   * Which watched company this is about. Present on the shared timeline so
+   * the client can lay companies side by side; absent on the per-company
+   * route, where it would only repeat the URL.
+   */
+  companyId?: number | null;
+  companyName?: string | null;
 }
 
 export interface Competitor {

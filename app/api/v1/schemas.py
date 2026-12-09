@@ -497,6 +497,11 @@ class DevelopmentOut(Camel):
     article_id: int
     article_title: str | None = None
     source_name: str | None = None
+    #: Which watched company this is about. Set on the list that spans every
+    #: company, so a client can lay them side by side; absent on the
+    #: per-company route, where it would only repeat the URL.
+    company_id: int | None = None
+    company_name: str | None = None
 
 
 class CompetitorOut(Camel):
@@ -675,13 +680,42 @@ class SocialEngagementOut(Camel):
     limitation: str = ""
 
 
+class CompanyNoticeOut(Camel):
+    """A notice a watched company has put on its own website.
+
+    `text` is their wording, never ours: no model wrote it, and `url` is the
+    page it was taken from so a reader can check. `gone_at` is null while it
+    is still showing, and a reader should be told which -- a disruption that
+    ended last week is a different fact from one running today.
+    """
+
+    id: int
+    url: str
+    text: str
+    first_seen_at: dt.datetime
+    last_seen_at: dt.datetime
+    gone_at: dt.datetime | None = None
+    still_up: bool = True
+
+
 class CompetitorSocialOut(Camel):
-    """A competitor's accounts and what has been collected from them."""
+    """A competitor's accounts and what has been collected from them.
+
+    Website notices ride on the same payload because they answer the same
+    question the panel asks -- what is this company announcing -- and come
+    from the same authority, the company's own site. A separate round trip
+    per competitor would double the page's requests to say one more thing.
+    """
 
     company_id: int
     profiles: list[SocialProfileOut] = Field(default_factory=list)
     posts: list[SocialPostOut] = Field(default_factory=list)
     findings: list[SocialFindingOut] = Field(default_factory=list)
+    #: What their website says, still-showing first. See CompanyNoticeOut.
+    notices: list[CompanyNoticeOut] = Field(default_factory=list)
+    #: Why there are none, when there are none: no website on file is a
+    #: different state from a site we read and found quiet.
+    notices_limitation: str = ""
     #: Arithmetic over the metrics stored against the posts above. Null when
     #: nothing has been collected, because the panel already has a sentence
     #: for that and a shape full of nulls would only repeat it.

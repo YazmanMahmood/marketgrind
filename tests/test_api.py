@@ -1091,6 +1091,54 @@ def test_an_empty_findings_list_says_which_kind_of_empty_it_is() -> None:
     assert fields["findings_limitation"].default == ""
 
 
+def test_website_notices_reach_the_competitor_panel() -> None:
+    """`company_notices` was collected into a table nothing read.
+
+    The collector, the storage and the still-up/gone bookkeeping were all
+    built and verified against live courier sites, and then nobody wired
+    the table to a route -- the same trap as the engagement columns, one
+    level up. The social payload is where it belongs: same question (what
+    is this company announcing), same authority (their own site).
+    """
+    fields = schemas.CompetitorSocialOut.model_fields
+    assert "notices" in fields
+    assert fields["notices_limitation"].default == ""
+    notice = schemas.CompanyNoticeOut.model_fields
+    # Their words and the page they were taken from, or it is not a claim
+    # anyone can check.
+    assert notice["text"].is_required()
+    assert notice["url"].is_required()
+
+
+def test_a_notice_says_whether_it_is_still_showing() -> None:
+    """A disruption that ended last week and one running today are different
+    facts. `gone_at` carries the date; `still_up` is the same thing as a
+    boolean so the client need not compare timestamps to find out."""
+    import datetime as dt
+    from types import SimpleNamespace
+
+    from app.api.v1 import serialise
+
+    seen = dt.datetime(2026, 12, 1, tzinfo=dt.UTC)
+    row = SimpleNamespace(
+        id=1, url="https://example.com/alerts", text="Service suspended in Kotli.",
+        first_seen_at=seen, last_seen_at=seen, gone_at=None,
+    )
+    assert serialise.company_notice(row).still_up is True
+
+    row.gone_at = seen + dt.timedelta(days=3)
+    assert serialise.company_notice(row).still_up is False
+
+
+def test_a_development_on_the_shared_timeline_says_whose_it_is() -> None:
+    """The list that spans every watched company has to say which company
+    each line is about, or the client cannot lay them side by side. Optional
+    on the wire because the per-company route would only repeat its URL."""
+    fields = schemas.DevelopmentOut.model_fields
+    assert "company_id" in fields and "company_name" in fields
+    assert not fields["company_id"].is_required()
+
+
 def test_onboarding_is_skippable_except_for_the_industry() -> None:
     """The product's own position: a form that refuses to save until it is
     perfect is a form people abandon halfway. Industry is the exception,
