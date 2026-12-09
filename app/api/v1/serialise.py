@@ -97,6 +97,42 @@ def fact_row(row, article: Article) -> schemas.FactRowOut:
     )
 
 
+def market(row) -> schemas.MarketOut:
+    return schemas.MarketOut(
+        slug=row.slug,
+        label=row.label,
+        mine=row.mine,
+        article_count=row.article_count,
+        urgent_count=row.urgent_count,
+        topics=[
+            schemas.MarketTopicOut(topic=t.topic, count=t.count, urgent=t.urgent)
+            for t in row.topics
+        ],
+        latest=[
+            schemas.MarketHeadlineOut(
+                article_id=h.article_id,
+                title=h.title,
+                source_name=h.source_name,
+                published_at=h.published_at,
+                topic=h.topic,
+                urgency=h.urgency,
+            )
+            for h in row.latest
+        ],
+        commodities=[
+            schemas.MarketCommodityOut(
+                commodity=s.commodity,
+                count=s.count,
+                unit=s.unit,
+                latest_value=s.latest.value if s.latest else None,
+                latest_date=s.latest.date if s.latest else None,
+                change=s.change,
+            )
+            for s in row.commodities
+        ],
+    )
+
+
 def company_entry(entry) -> schemas.CompanyEntryOut:
     return schemas.CompanyEntryOut(
         key=entry.key,

@@ -423,6 +423,30 @@ def facts(
     )
 
 
+@router.get("/markets", response_model=schemas.MarketsOut)
+def markets(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="How far back to read."),
+):
+    """Each industry's window, as counts of what was published.
+
+    Every industry the product knows, the reader's own first. Counts of
+    articles on the topics an industry follows, the latest of them, and
+    the printed figures for what it buys -- never a score or an outlook.
+    """
+    from app.users import markets as markets_module
+
+    window = markets_module.window_for(days)
+    rows = markets_module.overview(db, user, days=window)
+    return schemas.MarketsOut(
+        items=[serialise.market(row) for row in rows],
+        window_days=window,
+        window_choices=list(markets_module.WINDOW_CHOICES),
+        mine=markets_module.reader_industry(user),
+    )
+
+
 @router.get("/companies", response_model=schemas.CompaniesOut)
 def companies(
     user: User = Depends(require_api_user),

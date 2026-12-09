@@ -35,6 +35,7 @@ import type {
   Companies,
   Facts,
   Feed,
+  Markets,
   ImpactLedger,
   ImpactWorking,
   MarketEvent,
@@ -243,6 +244,9 @@ export const api = {
   feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
 
   facts: (filters: FactFilters = {}) => request<Facts>(`/api/v1/facts${query(filters)}`),
+
+  markets: (filters: { days?: number } = {}) =>
+    request<Markets>(`/api/v1/markets${query(filters)}`),
 
   companies: (filters: { days?: number; q?: string } = {}) =>
     request<Companies>(`/api/v1/companies${query(filters)}`),

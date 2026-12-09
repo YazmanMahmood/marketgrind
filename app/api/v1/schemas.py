@@ -278,6 +278,56 @@ class WatchCompanyIn(Camel):
     relationship: str = "competitor"
 
 
+class MarketTopicOut(Camel):
+    topic: str
+    count: int
+    urgent: int = 0
+
+
+class MarketHeadlineOut(Camel):
+    article_id: int
+    title: str
+    source_name: str | None = None
+    published_at: dt.datetime | None = None
+    topic: str | None = None
+    urgency: str | None = None
+
+
+class MarketCommodityOut(Camel):
+    commodity: str
+    count: int
+    unit: str | None = None
+    latest_value: float | None = None
+    latest_date: dt.date | None = None
+    change: float | None = None
+
+
+class MarketOut(Camel):
+    """One industry's window: counts, the latest reporting, printed figures.
+
+    No sentiment, outlook or score field exists here, and a test keeps it
+    so: the page is a reading of what was published, not a view of the
+    market.
+    """
+
+    slug: str
+    label: str
+    mine: bool = False
+    article_count: int = 0
+    urgent_count: int = 0
+    topics: list[MarketTopicOut] = Field(default_factory=list)
+    latest: list[MarketHeadlineOut] = Field(default_factory=list)
+    commodities: list[MarketCommodityOut] = Field(default_factory=list)
+
+
+class MarketsOut(Camel):
+    items: list[MarketOut] = Field(default_factory=list)
+    window_days: int = 90
+    window_choices: list[int] = Field(default_factory=list)
+    #: The reader's own industry slug, so the page can open on it.
+    mine: str | None = None
+
+
 class ImpactOut(Camel):
     """What a development may cost, as a share of monthly cost.
 

@@ -1168,6 +1168,16 @@ def test_the_facts_window_is_clamped_to_what_is_offered() -> None:
     assert schemas.FactsOut.model_fields["window_choices"].default_factory is not None
 
 
+def test_a_market_is_counts_and_quotes_never_a_score() -> None:
+    """The page reads what was published. A sentiment, outlook or score
+    field would be a model's opinion dressed as a reading, and the shape
+    refuses to carry one."""
+    fields = schemas.MarketOut.model_fields
+    for absent in ("sentiment", "outlook", "score", "summary", "trend"):
+        assert absent not in fields, absent
+    assert "article_count" in fields and "urgent_count" in fields
+
+
 def test_the_companies_directory_infers_nothing_about_a_company() -> None:
     """A count, two dates and the latest article. No sector, size or
     relationship field exists to be filled with a guess; the relationship

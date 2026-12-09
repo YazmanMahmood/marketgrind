@@ -283,6 +283,54 @@ export interface Companies {
   q: string | null;
 }
 
+export interface MarketTopic {
+  topic: string;
+  count: number;
+  urgent: number;
+}
+
+export interface MarketHeadline {
+  articleId: number;
+  title: string;
+  sourceName: string | null;
+  publishedAt: string | null;
+  topic: string | null;
+  urgency: string | null;
+}
+
+export interface MarketCommodity {
+  commodity: string;
+  count: number;
+  unit: string | null;
+  latestValue: number | null;
+  latestDate: string | null;
+  /** First printed reading to latest; null below two readings. */
+  change: number | null;
+}
+
+/**
+ * One industry's market in the window: how much reporting reached the topics
+ * it follows, the latest of it, and the printed figures for what it buys.
+ * Counts and quotes only; nothing is scored or summarised by a model.
+ */
+export interface Market {
+  slug: string;
+  label: string;
+  mine: boolean;
+  articleCount: number;
+  urgentCount: number;
+  topics: MarketTopic[];
+  latest: MarketHeadline[];
+  commodities: MarketCommodity[];
+}
+
+export interface Markets {
+  items: Market[];
+  windowDays: number;
+  windowChoices: number[];
+  mine: string | null;
+}
+
 /** A printed figure with the article it came from. Never without one. */
 export interface FactRow extends Fact {
   articleId: number;
