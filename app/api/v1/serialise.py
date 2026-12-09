@@ -97,6 +97,21 @@ def fact_row(row, article: Article) -> schemas.FactRowOut:
     )
 
 
+def company_entry(entry) -> schemas.CompanyEntryOut:
+    return schemas.CompanyEntryOut(
+        key=entry.key,
+        name=entry.name,
+        mentions=entry.mentions,
+        first_seen=entry.first_seen,
+        last_seen=entry.last_seen,
+        latest_article_id=entry.latest_article_id,
+        latest_title=entry.latest_title,
+        latest_source=entry.latest_source,
+        tracked_id=entry.tracked_id,
+        relationship=entry.relationship,
+    )
+
+
 def fact_commodity(summary) -> schemas.FactCommodityOut:
     latest = summary.latest
     return schemas.FactCommodityOut(

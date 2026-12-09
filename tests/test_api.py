@@ -1168,6 +1168,29 @@ def test_the_facts_window_is_clamped_to_what_is_offered() -> None:
     assert schemas.FactsOut.model_fields["window_choices"].default_factory is not None
 
 
+def test_the_companies_directory_infers_nothing_about_a_company() -> None:
+    """A count, two dates and the latest article. No sector, size or
+    relationship field exists to be filled with a guess; the relationship
+    is the reader's answer when they choose to watch."""
+    fields = schemas.CompanyEntryOut.model_fields
+    for absent in ("sector", "size", "revenue", "market_share", "competitor_type"):
+        assert absent not in fields, absent
+    assert "relationship" in fields and fields["relationship"].default is None
+    assert schemas.WatchCompanyIn.model_fields["relationship"].default == "competitor"
+
+
+def test_watching_requires_a_name_that_normalises_to_something() -> None:
+    from types import SimpleNamespace
+
+    import pytest
+
+    from app.models.enums import CompanyRelationship
+    from app.users.companies import watch
+
+    with pytest.raises(ValueError):
+        watch(SimpleNamespace(), SimpleNamespace(id=1), "   ", CompanyRelationship.COMPETITOR)
+
+
 def test_a_development_on_the_shared_timeline_says_whose_it_is() -> None:
     """The list that spans every watched company has to say which company
     each line is about, or the client cannot lay them side by side. Optional

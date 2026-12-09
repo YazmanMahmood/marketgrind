@@ -52,7 +52,7 @@ export const NAV: NavGroup[] = [
       { href: "/overview", label: "Overview", icon: LayoutDashboard, ready: true },
       { href: "/feed", label: "Intelligence Feed", icon: Rss, ready: true },
       { href: "/facts", label: "Facts & Insights", icon: Sparkles, ready: true },
-      { href: "/companies", label: "Companies", icon: Building2, ready: false },
+      { href: "/companies", label: "Companies", icon: Building2, ready: true },
       { href: "/competitors", label: "Competitors", icon: Swords, ready: true },
       { href: "/dependencies", label: "What You Depend On", icon: BarChart3, ready: true },
       { href: "/markets", label: "Markets & Industries", icon: Globe2, ready: false },

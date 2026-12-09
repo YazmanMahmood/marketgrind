@@ -245,6 +245,39 @@ class FactsOut(Camel):
     commodities: list[FactCommodityOut] = Field(default_factory=list)
 
 
+class CompanyEntryOut(Camel):
+    """A company the reporting named, grouped across articles.
+
+    Nothing inferred: a count, two dates, the latest article, and whether
+    this reader already watches it. Sector, size and relationship are the
+    reader's to say.
+    """
+
+    key: str
+    name: str
+    mentions: int
+    first_seen: dt.datetime | None = None
+    last_seen: dt.datetime | None = None
+    latest_article_id: int | None = None
+    latest_title: str | None = None
+    latest_source: str | None = None
+    tracked_id: int | None = None
+    relationship: str | None = None
+
+
+class CompaniesOut(Camel):
+    items: list[CompanyEntryOut] = Field(default_factory=list)
+    window_days: int = 90
+    window_choices: list[int] = Field(default_factory=list)
+    q: str | None = None
+
+
+class WatchCompanyIn(Camel):
+    name: str = Field(min_length=1, max_length=200)
+    #: competitor | customer | supplier | other -- CompanyRelationship.
+    relationship: str = "competitor"
+
+
 class ImpactOut(Camel):
     """What a development may cost, as a share of monthly cost.
 

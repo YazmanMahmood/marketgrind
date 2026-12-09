@@ -258,6 +258,31 @@ export interface Feed {
   limit: number;
 }
 
+/**
+ * A company the reporting named, grouped across articles. Nothing inferred:
+ * a count, two dates, the latest article, and whether this reader already
+ * watches it.
+ */
+export interface CompanyEntry {
+  key: string;
+  name: string;
+  mentions: number;
+  firstSeen: string | null;
+  lastSeen: string | null;
+  latestArticleId: number | null;
+  latestTitle: string | null;
+  latestSource: string | null;
+  trackedId: number | null;
+  relationship: string | null;
+}
+
+export interface Companies {
+  items: CompanyEntry[];
+  windowDays: number;
+  windowChoices: number[];
+  q: string | null;
+}
+
 /** A printed figure with the article it came from. Never without one. */
 export interface FactRow extends Fact {
   articleId: number;

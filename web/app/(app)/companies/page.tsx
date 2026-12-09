@@ -1,0 +1,270 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Search, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Empty,
+  PageHeader,
+  Segmented,
+  Skeleton,
+} from "@/components/ui/primitives";
+import { api } from "@/lib/api";
+import { fullDate, titleCase } from "@/lib/format";
+import type { CompanyEntry } from "@/lib/types";
+
+const WINDOW_LABELS: Record<number, string> = {
+  30: "30 days",
+  90: "3 months",
+  180: "6 months",
+  365: "1 year",
+};
+
+const RELATIONSHIPS = [
+  { value: "competitor", label: "Competitor" },
+  { value: "supplier", label: "Supplier" },
+  { value: "customer", label: "Customer" },
+  { value: "other", label: "Other" },
+];
+
+/**
+ * Companies.
+ *
+ * Every company the collected reporting has named, most mentioned first,
+ * whether or not anybody watches it. The competitors page is what this
+ * reader chose; this is who the press is writing about, which is where the
+ * next thing worth watching comes from.
+ *
+ * Each row carries only what the articles support: how often the name
+ * appeared, when, and the latest piece. Sector, size and relationship are
+ * not inferred. Watching asks the reader for the relationship, because a
+ * supplier winning a contract reads differently from a rival winning one
+ * and only they know which this is.
+ */
+function CompaniesPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const queryClient = useQueryClient();
+
+  const q = params.get("q") || undefined;
+  const days = Number(params.get("days") ?? "90") || 90;
+  const [draft, setDraft] = useState(q ?? "");
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["companies", q, days],
+    queryFn: () => api.companies({ q, days }),
+  });
+
+  const watch = useMutation({
+    mutationFn: ({ name, relationship }: { name: string; relationship: string }) =>
+      api.watchCompany(name, relationship),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["companies"] });
+      queryClient.invalidateQueries({ queryKey: ["competitors"] });
+    },
+  });
+
+  function update(patch: Record<string, string | number | undefined>) {
+    const next = new URLSearchParams(params.toString());
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined || value === "") next.delete(key);
+      else next.set(key, String(value));
+    }
+    const query = next.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
+
+  if (isLoading) return <Skeleton className="h-96" />;
+  if (error || !data) {
+    return <Empty title="Could not load companies." hint={(error as Error | null)?.message} />;
+  }
+
+  const watched = data.items.filter((item) => item.trackedId !== null).length;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Companies"
+        lede={
+          <>
+            Every company named in the reporting we collected, most mentioned first.
+            {data.items.length > 0 && (
+              <>
+                {" "}
+                {data.items.length} in this period, {watched} of them on your watchlist.
+              </>
+            )}
+          </>
+        }
+        action={
+          <Segmented
+            label="Period"
+            options={(data.windowChoices.length ? data.windowChoices : [90]).map((choice) => ({
+              value: choice,
+              label: WINDOW_LABELS[choice] ?? `${choice} days`,
+            }))}
+            value={data.windowDays}
+            onChange={(value) => update({ days: value })}
+          />
+        }
+      />
+
+      <Card>
+        <CardBody className="flex flex-wrap items-center gap-2">
+          <form
+            onSubmit={(formEvent) => {
+              formEvent.preventDefault();
+              update({ q: draft.trim() || undefined });
+            }}
+            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-md border border-line px-2.5 py-1.5 focus-within:border-line-strong"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+            <input
+              value={draft}
+              onChange={(inputEvent) => setDraft(inputEvent.target.value)}
+              placeholder="Search by name"
+              aria-label="Search companies"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-ink-subtle"
+            />
+            {draft && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setDraft("");
+                  update({ q: undefined });
+                }}
+                className="text-ink-subtle hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+          <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
+            Your watchlist →
+          </Link>
+        </CardBody>
+      </Card>
+
+      {data.items.length === 0 ? (
+        <Empty
+          title={q ? "No company by that name." : "No companies named yet."}
+          hint={
+            q
+              ? "Only names the reporting actually used are here. Try a shorter form."
+              : "A company appears here once an article we collected names it. A longer period may hold some."
+          }
+        />
+      ) : (
+        <Card>
+          <CardHeader
+            title="In the news"
+            hint="Mentions are articles that named the company. Nothing about size, sector or ownership is inferred."
+          />
+          <CardBody className="p-0">
+            <ul className="divide-y divide-line">
+              {data.items.map((item) => (
+                <CompanyRow
+                  key={item.key}
+                  item={item}
+                  busy={watch.isPending && watch.variables?.name === item.name}
+                  onWatch={(relationship) => watch.mutate({ name: item.name, relationship })}
+                />
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function seenLine(item: CompanyEntry): string {
+  if (!item.lastSeen) return "";
+  if (!item.firstSeen || item.firstSeen === item.lastSeen) {
+    return `Named ${fullDate(item.lastSeen)}`;
+  }
+  return `Named between ${fullDate(item.firstSeen)} and ${fullDate(item.lastSeen)}`;
+}
+
+function CompanyRow({
+  item,
+  busy,
+  onWatch,
+}: {
+  item: CompanyEntry;
+  busy: boolean;
+  onWatch: (relationship: string) => void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">{item.name}</span>
+          <Chip>
+            {item.mentions} mention{item.mentions === 1 ? "" : "s"}
+          </Chip>
+          {item.relationship && (
+            <Chip tone="saving">watching as {titleCase(item.relationship)}</Chip>
+          )}
+        </div>
+        {item.latestTitle && item.latestArticleId && (
+          <p className="mt-1 text-xs text-ink-muted">
+            <Link href={`/feed/${item.latestArticleId}`} className="hover:underline">
+              {item.latestTitle}
+            </Link>
+            {item.latestSource && <span className="text-ink-subtle"> · {item.latestSource}</span>}
+          </p>
+        )}
+        <p className="mt-0.5 text-2xs text-ink-subtle">{seenLine(item)}</p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        {item.trackedId !== null ? (
+          <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
+            On your watchlist
+          </Link>
+        ) : choosing ? (
+          <>
+            <Segmented
+              label={`Relationship to ${item.name}`}
+              size="xs"
+              options={RELATIONSHIPS}
+              value=""
+              onChange={(relationship) => {
+                setChoosing(false);
+                onWatch(relationship);
+              }}
+            />
+            <Button variant="ghost" onClick={() => setChoosing(false)}>
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button variant="secondary" disabled={busy} onClick={() => setChoosing(true)}>
+            {busy ? "Adding…" : "Watch"}
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <CompaniesPage />
+    </Suspense>
+  );
+}

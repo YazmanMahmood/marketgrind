@@ -32,6 +32,7 @@ import type {
   DependencyHistory,
   Development,
   Evaluation,
+  Companies,
   Facts,
   Feed,
   ImpactLedger,
@@ -242,6 +243,12 @@ export const api = {
   feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
 
   facts: (filters: FactFilters = {}) => request<Facts>(`/api/v1/facts${query(filters)}`),
+
+  companies: (filters: { days?: number; q?: string } = {}) =>
+    request<Companies>(`/api/v1/companies${query(filters)}`),
+
+  watchCompany: (name: string, relationship: string) =>
+    post<Competitor>("/api/v1/companies/watch", { name, relationship }),
 
   event: (id: number) => request<MarketEvent>(`/api/v1/events/${id}`),
 

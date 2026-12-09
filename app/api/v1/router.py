@@ -423,6 +423,63 @@ def facts(
     )
 
 
+@router.get("/companies", response_model=schemas.CompaniesOut)
+def companies(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="How far back to read."),
+    q: str | None = Query(default=None, max_length=120),
+):
+    """Every company the collected reporting has named, most mentioned first.
+
+    The competitors page is what this reader chose to watch; this is who
+    the press is writing about, whether or not anyone watches them. Each
+    row says if the reader already does.
+    """
+    from app.users import companies as companies_module
+
+    window = companies_module.window_for(days)
+    return schemas.CompaniesOut(
+        items=[
+            serialise.company_entry(entry)
+            for entry in companies_module.directory(db, user, days=window, q=q)
+        ],
+        window_days=window,
+        window_choices=list(companies_module.WINDOW_CHOICES),
+        q=q or None,
+    )
+
+
+@router.post(
+    "/companies/watch",
+    response_model=schemas.CompetitorOut,
+    dependencies=[Depends(require_csrf)],
+)
+def watch_company(
+    body: schemas.WatchCompanyIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Start watching a company the directory named.
+
+    The relationship is the reader's answer, not ours: a supplier winning
+    a contract reads differently from a rival winning one, and only they
+    know which this is.
+    """
+    from app.models.enums import CompanyRelationship
+    from app.users import companies as companies_module
+
+    try:
+        relationship = CompanyRelationship(body.relationship)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Unknown relationship.") from None
+    try:
+        row = companies_module.watch(db, user, body.name, relationship)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return serialise.competitor(row)
+
+
 @router.get("/events/{article_id}", response_model=schemas.EventOut)
 def event_detail(
     article_id: int,
