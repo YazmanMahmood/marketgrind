@@ -283,6 +283,30 @@ export interface Companies {
   q: string | null;
 }
 
+export interface Disruption {
+  companyId: number;
+  companyName: string;
+  notice: CompanyNotice;
+}
+
+/**
+ * What is working in the reader's favour. Savings are the impact ledger's
+ * saving side (a band, no midpoint); tenders are matched reporting on that
+ * topic; disruptions are rivals' own still-showing notices.
+ */
+export interface Opportunities {
+  savings: ImpactChange[];
+  savingLow: number;
+  savingHigh: number;
+  currency: string;
+  canPrice: boolean;
+  tenders: MarketEvent[];
+  tendersTotal: number;
+  disruptions: Disruption[];
+  windowDays: number;
+  windowChoices: number[];
+}
+
 export interface MarketTopic {
   topic: string;
   count: number;

@@ -1168,6 +1168,16 @@ def test_the_facts_window_is_clamped_to_what_is_offered() -> None:
     assert schemas.FactsOut.model_fields["window_choices"].default_factory is not None
 
 
+def test_opportunities_are_gathered_not_invented() -> None:
+    """Three lists from three existing sources, and the saving is a band
+    with no midpoint, the same rule the impact page keeps."""
+    fields = schemas.OpportunitiesOut.model_fields
+    assert {"savings", "tenders", "disruptions"} <= set(fields)
+    assert "saving_low" in fields and "saving_high" in fields
+    assert "saving_expected" not in fields and "saving_mid" not in fields
+    assert schemas.DisruptionOut.model_fields["notice"].is_required()
+
+
 def test_a_market_is_counts_and_quotes_never_a_score() -> None:
     """The page reads what was published. A sentiment, outlook or score
     field would be a model's opinion dressed as a reading, and the shape

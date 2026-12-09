@@ -56,7 +56,7 @@ export const NAV: NavGroup[] = [
       { href: "/competitors", label: "Competitors", icon: Swords, ready: true },
       { href: "/dependencies", label: "What You Depend On", icon: BarChart3, ready: true },
       { href: "/markets", label: "Markets & Industries", icon: Globe2, ready: true },
-      { href: "/opportunities", label: "Opportunities", icon: Target, ready: false },
+      { href: "/opportunities", label: "Opportunities", icon: Target, ready: true },
     ],
   },
   {

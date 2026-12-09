@@ -97,6 +97,29 @@ def fact_row(row, article: Article) -> schemas.FactRowOut:
     )
 
 
+def opportunities(data, window: int, choices) -> schemas.OpportunitiesOut:
+    ledger = data.ledger
+    return schemas.OpportunitiesOut(
+        savings=[impact_change(change) for change in ledger.savings],
+        saving_low=_float(ledger.saving_low) or 0.0,
+        saving_high=_float(ledger.saving_high) or 0.0,
+        currency=ledger.currency,
+        can_price=ledger.can_price,
+        tenders=[event(item.article, item.match) for item in data.tenders],
+        tenders_total=data.tenders_total,
+        disruptions=[
+            schemas.DisruptionOut(
+                company_id=row.company.id,
+                company_name=row.company.name,
+                notice=company_notice(row.notice),
+            )
+            for row in data.disruptions
+        ],
+        window_days=window,
+        window_choices=list(choices),
+    )
+
+
 def market(row) -> schemas.MarketOut:
     return schemas.MarketOut(
         slug=row.slug,

@@ -423,6 +423,22 @@ def facts(
     )
 
 
+@router.get("/opportunities", response_model=schemas.OpportunitiesOut)
+def opportunities(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="How far back to read."),
+):
+    """What is working in this reader's favour: savings, tenders, and
+    rivals' own disruption notices. Reads only; nothing is estimated here
+    that was not estimated when its article was analysed."""
+    from app.users import opportunities as opportunities_module
+
+    window = opportunities_module.window_for(days)
+    data = opportunities_module.build(db, user, days=window)
+    return serialise.opportunities(data, window, opportunities_module.WINDOW_CHOICES)
+
+
 @router.get("/markets", response_model=schemas.MarketsOut)
 def markets(
     user: User = Depends(require_api_user),

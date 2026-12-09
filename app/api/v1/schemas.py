@@ -278,6 +278,34 @@ class WatchCompanyIn(Camel):
     relationship: str = "competitor"
 
 
+class DisruptionOut(Camel):
+    """A watched company's own notice that its service is interrupted."""
+
+    company_id: int
+    company_name: str
+    notice: CompanyNoticeOut
+
+
+class OpportunitiesOut(Camel):
+    """What is working in the reader's favour, from three existing sources.
+
+    Savings are the impact ledger's saving side -- a band per change, no
+    midpoint, never netted against costs. Tenders are matched reporting on
+    that topic. Disruptions are rivals' own still-showing notices.
+    """
+
+    savings: list[ImpactChangeOut] = Field(default_factory=list)
+    saving_low: float = 0.0
+    saving_high: float = 0.0
+    currency: str = "PKR"
+    can_price: bool = False
+    tenders: list[EventOut] = Field(default_factory=list)
+    tenders_total: int = 0
+    disruptions: list[DisruptionOut] = Field(default_factory=list)
+    window_days: int = 90
+    window_choices: list[int] = Field(default_factory=list)
+
+
 class MarketTopicOut(Camel):
     topic: str
     count: int
