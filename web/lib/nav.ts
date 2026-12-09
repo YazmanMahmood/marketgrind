@@ -67,7 +67,7 @@ export const NAV: NavGroup[] = [
       { href: "/impact", label: "Business Impact", icon: Gauge, ready: true },
       { href: "/evaluate", label: "Evaluate an Idea", icon: Lightbulb, ready: true },
       { href: "/ask", label: "Ask AI", icon: MessageSquare, ready: true },
-      { href: "/reports", label: "Reports", icon: FileText, ready: false },
+      { href: "/reports", label: "Reports", icon: FileText, ready: true },
     ],
   },
   {

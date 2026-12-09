@@ -239,6 +239,34 @@ textarea {
   animation: mg-rise 160ms ease-out both;
 }
 
+/* Printing a report: the navigation, the header and every control go; the
+   content keeps its borders and loses its shadows, on white, in black. */
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    --ivory: #ffffff;
+    --paper: #ffffff;
+    --ink: #000000;
+    --ink-muted: #333333;
+    --ink-subtle: #555555;
+    --line: #cccccc;
+    --shadow-card: none;
+  }
+  aside,
+  header.sticky,
+  nav,
+  button,
+  .print\:hidden {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  section {
+    break-inside: avoid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
