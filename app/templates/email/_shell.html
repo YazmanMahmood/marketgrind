@@ -21,6 +21,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="x-apple-disable-message-reformatting">
   <title>{{ subject }}</title>
+  {% if link_target %}<base target="{{ link_target }}">{% endif %}
   {#
     The one <style> block, for the handful of things inline styles cannot do.
     Everything in it is a progressive improvement: a client that strips it

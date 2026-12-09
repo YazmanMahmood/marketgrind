@@ -22,7 +22,7 @@ WHAT CHANGED
 
 Sent because {{ explain(match) }}
 
-See what this means for you: {{ base_url }}/alerts/{{ article.id }}
+See what this means for you: {{ base_url }}/feed/{{ article.id }}
 Read it at the source:       {{ article.url }}
 
 {{ '-' * 60 }}

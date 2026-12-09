@@ -438,6 +438,57 @@ class AlertsOut(Camel):
     digest_hour: int | None = None
 
 
+class NewsletterScheduleOut(Camel):
+    """When the next digest goes, in the product's timezone, or why it
+    will not."""
+
+    enabled: bool
+    hour: int
+    next_at: dt.datetime | None = None
+    suppressed: bool = False
+    suppressed_reason: str | None = None
+
+
+class NextIssueOut(Camel):
+    """The digest as it would go now: the same composition the sender uses,
+    rendered by the same templates. Counts, not estimates."""
+
+    subject: str
+    item_count: int
+    urgent_count: int
+    finding_count: int
+    html: str
+    window_days: int
+
+
+class IssueOut(Camel):
+    """One newsletter that went (or failed to): the row the sender wrote."""
+
+    id: int
+    subject: str | None = None
+    status: str
+    sent_at: dt.datetime | None = None
+    item_count: int = 0
+
+
+class NewslettersOut(Camel):
+    schedule: NewsletterScheduleOut
+    next: NextIssueOut | None = None
+    issues: list[IssueOut] = Field(default_factory=list)
+    total: int = 0
+
+
+class RebuiltIssueOut(Camel):
+    """A past issue read again. `html` is rebuilt from the record of what
+    it carried and `note` says what that leaves out; `missing` is how many
+    of its articles no longer exist."""
+
+    issue: IssueOut
+    html: str
+    note: str
+    missing: int = 0
+
+
 class MarketTopicOut(Camel):
     topic: str
     count: int

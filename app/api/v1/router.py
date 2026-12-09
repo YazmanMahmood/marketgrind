@@ -521,6 +521,73 @@ def alerts(
     )
 
 
+@router.get("/newsletters", response_model=schemas.NewslettersOut)
+def newsletters(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    limit: int = Query(30, ge=1, le=200),
+):
+    """The digest as it stands: when the next one goes, what it would carry
+    if it went now (composed by the sender's own function and rendered by
+    the email templates, so the screen and the inbox cannot disagree), and
+    the issues already sent. Reading the preview claims nothing."""
+    from app.users import newsletters as module
+
+    data = module.build(db, user, limit=limit)
+    return schemas.NewslettersOut(
+        schedule=schemas.NewsletterScheduleOut(
+            enabled=data.schedule.enabled,
+            hour=data.schedule.hour,
+            next_at=data.schedule.next_at,
+            suppressed=data.schedule.suppressed,
+            suppressed_reason=data.schedule.suppressed_reason,
+        ),
+        next=(
+            schemas.NextIssueOut(
+                subject=data.next.subject,
+                item_count=data.next.item_count,
+                urgent_count=data.next.urgent_count,
+                finding_count=data.next.finding_count,
+                html=data.next.html,
+                window_days=data.next.window_days,
+            )
+            if data.next is not None
+            else None
+        ),
+        issues=[_issue_out(issue) for issue in data.issues],
+        total=data.total,
+    )
+
+
+@router.get("/newsletters/{notification_id}", response_model=schemas.RebuiltIssueOut)
+def newsletter_issue(
+    notification_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """One past issue, rebuilt from the record of what it carried. Another
+    reader's issue is a 404, not a 403: the id is a sequential integer and
+    "exists but not yours" is itself an answer."""
+    from app.users import newsletters as module
+
+    data = module.rebuild(db, user, notification_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="No such issue.")
+    return schemas.RebuiltIssueOut(
+        issue=_issue_out(data.issue), html=data.html, note=data.note, missing=data.missing
+    )
+
+
+def _issue_out(issue) -> schemas.IssueOut:
+    return schemas.IssueOut(
+        id=issue.id,
+        subject=issue.subject,
+        status=issue.status,
+        sent_at=issue.sent_at,
+        item_count=issue.item_count,
+    )
+
+
 @router.get("/analysis/market", response_model=schemas.MarketAnalysisOut)
 def market_analysis(
     user: User = Depends(require_api_user),

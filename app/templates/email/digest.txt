@@ -31,7 +31,7 @@ NEEDS ATTENTION
 {%- endif %}
 
    Sent because {{ explain(match) }}
-   Read more: {{ base_url }}/alerts/{{ article.id }}
+   Read more: {{ base_url }}/feed/{{ article.id }}
    At the source: {{ article.url }}
 {% endfor %}
 {% endif %}
@@ -45,7 +45,7 @@ ALSO TODAY
    {{ article.effective_summary }}
 {% endif %}
    Sent because {{ explain(match) }}
-   Read more: {{ base_url }}/alerts/{{ article.id }}
+   Read more: {{ base_url }}/feed/{{ article.id }}
 {% endfor %}
 {%- endif %}
 
@@ -68,7 +68,7 @@ not what anyone has confirmed.
 {%- endif %}
 
 {{ '-' * 60 }}
-Your dashboard: {{ base_url }}/dashboard
+Your dashboard: {{ base_url }}/overview
 
 You are getting this because you asked MarketGrind to watch for things that
 affect your business.

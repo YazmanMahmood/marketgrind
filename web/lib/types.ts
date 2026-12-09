@@ -400,6 +400,50 @@ export interface Alerts {
   digestHour: number | null;
 }
 
+/** When the next digest goes, in the product's timezone, or why it will not. */
+export interface NewsletterSchedule {
+  enabled: boolean;
+  hour: number;
+  /** ISO 8601 with the product's offset; null when nothing will be sent. */
+  nextAt: string | null;
+  suppressed: boolean;
+  suppressedReason: string | null;
+}
+
+/** The digest as it would go now, rendered by the email templates. */
+export interface NextIssue {
+  subject: string;
+  itemCount: number;
+  urgentCount: number;
+  findingCount: number;
+  html: string;
+  windowDays: number;
+}
+
+/** One newsletter that went, or failed to. */
+export interface Issue {
+  id: number;
+  subject: string | null;
+  status: string;
+  sentAt: string | null;
+  itemCount: number;
+}
+
+export interface Newsletters {
+  schedule: NewsletterSchedule;
+  next: NextIssue | null;
+  issues: Issue[];
+  total: number;
+}
+
+/** A past issue read again: rebuilt from its record, and `note` says what that leaves out. */
+export interface RebuiltIssue {
+  issue: Issue;
+  html: string;
+  note: string;
+  missing: number;
+}
+
 export interface Disruption {
   companyId: number;
   companyName: string;

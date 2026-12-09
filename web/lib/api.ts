@@ -39,6 +39,7 @@ import type {
   Feed,
   MarketAnalysis,
   Markets,
+  Newsletters,
   Opportunities,
   ImpactLedger,
   ImpactWorking,
@@ -47,6 +48,7 @@ import type {
   Ok,
   IndustryOption,
   Overview,
+  RebuiltIssue,
   SessionStarted,
   Settings,
 } from "./types";
@@ -257,6 +259,11 @@ export const api = {
 
   alerts: (filters: { limit?: number } = {}) =>
     request<Alerts>(`/api/v1/alerts${query(filters)}`),
+
+  newsletters: (filters: { limit?: number } = {}) =>
+    request<Newsletters>(`/api/v1/newsletters${query(filters)}`),
+
+  newsletterIssue: (id: number) => request<RebuiltIssue>(`/api/v1/newsletters/${id}`),
 
   marketAnalysis: (filters: { days?: number } = {}) =>
     request<MarketAnalysis>(`/api/v1/analysis/market${query(filters)}`),

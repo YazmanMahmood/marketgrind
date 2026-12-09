@@ -275,6 +275,22 @@ def recent_findings(db: Session, user_id: int, hours: int = 24) -> list:
     )
 
 
+def compose_digest(
+    db: Session, user: User
+) -> tuple[list[tuple[Match, Article]], list]:
+    """What this reader's digest would carry if it went now.
+
+    The one place that decision is made. The scheduler sends exactly this,
+    and the Newsletters page shows exactly this as the next issue -- so the
+    preview cannot promise an article the send then drops, or the other way
+    round. Nothing here claims an article; that happens at send time.
+    """
+    pairs = unsent_matches(db, user.id)
+    pairs = [(m, a) for m, a in pairs if not already_sent(db, user.id, a.id)]
+    findings = recent_findings(db, user.id)
+    return pairs, findings
+
+
 def send_digest_to(
     db: Session,
     user: User,
@@ -282,9 +298,7 @@ def send_digest_to(
     stats: SendStats,
 ) -> None:
     """Build and send one user's digest. Never raises for an ordinary failure."""
-    pairs = unsent_matches(db, user.id)
-    pairs = [(m, a) for m, a in pairs if not already_sent(db, user.id, a.id)]
-    findings = recent_findings(db, user.id)
+    pairs, findings = compose_digest(db, user)
 
     if not pairs and not findings:
         stats.skipped_nothing_to_say += 1

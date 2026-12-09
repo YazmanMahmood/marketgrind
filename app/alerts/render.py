@@ -58,14 +58,27 @@ def base_url() -> str:
     return settings.app_base_url.rstrip("/") or f"http://localhost:{settings.app_port}"
 
 
-def explain(match: Match) -> str:
+def explain(match: Match | None) -> str:
+    """Why an article is in the message, in the reader's own terms.
+
+    `None` is a real case, not a guard: a past issue is rebuilt from its
+    `notification_items`, and the match row that put an article there may
+    since have been pruned. The sentence then says only what is still
+    known to be true.
+    """
+    if match is None:
+        return "it matched what you asked us to watch at the time"
     template = REASON_WORDING.get(match.reason.value, "it matched {value}")
     return template.format(value=match.matched_value)
 
 
-def _context(user: User) -> dict:
+def _context(user: User, link_target: str | None = None) -> dict:
     root = base_url()
     return {
+        # Set when the message is shown inside a frame on the site rather
+        # than in a mail client, so a link leaves the frame instead of
+        # loading the whole app inside it.
+        "link_target": link_target,
         "user": user,
         "colours": COLOURS,
         "tone_colours": TONE_COLOURS,
@@ -104,8 +117,11 @@ def digest_subject(pairs: list[tuple[Match, Article]], when: dt.datetime) -> str
 
 def render_digest(
     user: User,
-    pairs: list[tuple[Match, Article]],
+    pairs: list[tuple[Match | None, Article]],
     findings: list | None = None,
+    *,
+    when: dt.datetime | None = None,
+    link_target: str | None = None,
 ) -> tuple[str, str, str, str]:
     """Returns (subject, html, text, unsubscribe_url).
 
@@ -114,10 +130,15 @@ def render_digest(
     model from their posts, never confirmed by anyone, and the templates say
     so. They come after the news, because a newspaper's report of a price
     rise outranks a competitor's own announcement of a sale.
+
+    `when` is the moment the issue is dated: now for a message about to go,
+    the original send time when a past issue is read again on the site. The
+    greeting and the masthead date follow it, so an issue from Tuesday does
+    not say good morning on Thursday.
     """
     settings = get_settings()
-    when = dt.datetime.now(settings.tz)
-    context = _context(user)
+    when = (when or dt.datetime.now(dt.UTC)).astimezone(settings.tz)
+    context = _context(user, link_target=link_target)
     findings = list(findings or [])
 
     high = [(m, a) for m, a in pairs if a.effective_urgency and a.effective_urgency.value == "high"]
