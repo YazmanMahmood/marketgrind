@@ -78,10 +78,9 @@ def test_every_deep_task_is_one_something_actually_calls() -> None:
     """A task name routed to Gemini with no caller is a claim the product
     does not support.
 
-    §8 names seven kinds of work for Gemini. Three -- social media
-    intelligence, market research, startup evaluation -- have no code yet
-    and are documented in a comment rather than listed, so that this stays
-    true.
+    §8 names seven kinds of work for Gemini. Two -- social media
+    intelligence, market research -- have no code yet and are documented
+    in a comment rather than listed, so that this stays true.
     """
     import pathlib
 

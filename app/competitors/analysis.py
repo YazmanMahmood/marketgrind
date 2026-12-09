@@ -8,7 +8,7 @@ Gemini to write what it adds up to: a summary per company, the moves that
 matter, how much pressure each puts on the reader's business, and what
 cannot be told from what we hold.
 
-The rule that makes this honest is borrowed from the venture evaluator:
+The rule that makes this honest is the one every brief here follows:
 **a claim with no valid citation is not a claim, it is a gap.** The model
 is handed numbered evidence and must cite numbers; a move that cites
 nothing we hold is dropped into the gaps list, and a pressure rating with

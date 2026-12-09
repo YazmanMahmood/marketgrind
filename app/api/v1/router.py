@@ -265,45 +265,6 @@ def overview(user: User = Depends(require_api_user), db: Session = Depends(get_d
     return serialise.overview(overview_module.build(db, user), currency)
 
 
-# -- startup evaluation ------------------------------------------------------
-
-
-@router.post(
-    "/evaluate",
-    response_model=schemas.EvaluationOut,
-    dependencies=[Depends(require_csrf)],
-)
-def evaluate(
-    payload: schemas.EvaluateIn,
-    user: User = Depends(require_api_user),
-    db: Session = Depends(get_db),
-):
-    """Evaluate a venture against the evidence we hold.
-
-    A POST because it may call a model and spend money, which is not
-    something a page should do on a GET somebody can refresh. The result is
-    cached per user for a fortnight, so asking the same question twice is
-    free.
-
-    Industry and country default to the asking business's own. An unknown
-    industry falls back to the default rather than 422-ing: the evaluation
-    is still honest, it simply has fewer commodities to look for, and taking
-    the page down over a slug is the wrong trade.
-    """
-    from app.startup import evaluate as startup
-
-    profile = user.profile
-    industry = payload.industry or (profile.industry if profile else "") or ""
-    country = (
-        payload.country
-        or (profile.country if profile else None)
-        or countries.DEFAULT_COUNTRY
-    )
-
-    result = startup.evaluate(db, user, payload.idea, industry, country)
-    return serialise.evaluation(result)
-
-
 # -- business impact ---------------------------------------------------------
 
 
@@ -771,8 +732,10 @@ def companies(
     db: Session = Depends(get_db),
     days: int = Query(default=None, description="How far back to read."),
     q: str | None = Query(default=None, max_length=120),
+    scope: str = Query(default="mine", description="mine: in reporting that concerns you; all: everyone named."),
 ):
-    """Every company the collected reporting has named, most mentioned first.
+    """Companies named in reporting that concerns this reader, most
+    mentioned first -- or, with scope=all, everyone the press named.
 
     The competitors page is what this reader chose to watch; this is who
     the press is writing about, whether or not anyone watches them. Each
@@ -781,11 +744,13 @@ def companies(
     from app.users import companies as companies_module
 
     window = companies_module.window_for(days)
+    chosen = scope if scope in companies_module.SCOPES else "mine"
     return schemas.CompaniesOut(
         items=[
             serialise.company_entry(entry)
-            for entry in companies_module.directory(db, user, days=window, q=q)
+            for entry in companies_module.directory(db, user, days=window, q=q, scope=chosen)
         ],
+        scope=chosen,
         window_days=window,
         window_choices=list(companies_module.WINDOW_CHOICES),
         q=q or None,

@@ -49,9 +49,9 @@ log = get_logger("llm")
 #: Named by task rather than by `LlmPurpose`, because purpose is what the
 #: admin page groups cost by and several tasks share one.
 #:
-#: The brief's §8 assigns Gemini seven kinds of work. Three of them have no
-#: code yet -- social media intelligence analysis, market research, startup
-#: evaluation -- and a task name with no caller is a claim the product does
+#: The brief's §8 assigns Gemini seven kinds of work. Two of them have no
+#: code yet -- social media intelligence analysis, market research -- and
+#: a task name with no caller is a claim the product does
 #: not support, so those are named here in prose and added when they are
 #: built. What is listed below is what exists:
 #:
@@ -60,7 +60,6 @@ log = get_logger("llm")
 #:   competitor_discovery       which companies a business should watch
 #:   assistant_answer           answering a question about their own position
 #:   social_intelligence        what a competitor said about itself
-#:   startup_evaluation         whether the evidence supports a venture
 #:
 #: What deliberately stays on Groq is everything per-article: analysis,
 #: translation, entity extraction, and reading a development out of one
@@ -74,11 +73,6 @@ log = get_logger("llm")
 #: runs once per competitor rather than once per post, and the work is
 #: judgement rather than extraction: telling an announcement from an
 #: advertisement in a company's own promotional writing.
-#:
-#: `startup_evaluation` is the same shape of work and the one where getting
-#: it wrong is most expensive: it is asked nine questions, four of which the
-#: corpus cannot answer, and the failure is a fluent paragraph rather than a
-#: refusal. It runs once per idea and is cached for a fortnight.
 DEEP_TASKS = frozenset(
     {
         "business_profile",
@@ -88,7 +82,6 @@ DEEP_TASKS = frozenset(
         "social_intelligence",
         "competitive_analysis",
         "market_analysis",
-        "startup_evaluation",
     }
 )
 

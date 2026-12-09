@@ -267,6 +267,9 @@ class CompanyEntryOut(Camel):
 
 class CompaniesOut(Camel):
     items: list[CompanyEntryOut] = Field(default_factory=list)
+    #: "mine": named in reporting that matched this reader or is about
+    #: their sector. "all": everyone the press named.
+    scope: str = "mine"
     window_days: int = 90
     window_choices: list[int] = Field(default_factory=list)
     q: str | None = None
@@ -1198,78 +1201,6 @@ class AskOut(Camel):
     confident: bool = True
     sources: list[AskSourceOut] = Field(default_factory=list)
     error: str = ""
-
-
-# -- startup evaluation ------------------------------------------------------
-
-
-class EvaluateIn(Camel):
-    """One venture to evaluate.
-
-    Industry and country are optional: they default to the asking business's
-    own, which is the common case. Supplying them lets somebody evaluate a
-    venture in a trade they are not already in.
-    """
-
-    idea: str = Field(min_length=10, max_length=600)
-    industry: str | None = None
-    country: str | None = None
-
-
-class EvaluationSourceOut(Camel):
-    """One numbered piece of evidence a section cited."""
-
-    index: int
-    #: price | news | competitor. What kind of thing it is, so the client can
-    #: say "a price we read" rather than presenting all three alike.
-    kind: str
-    text: str
-    #: Present for anything read out of an article. A competitor row is this
-    #: business's own watchlist entry and has no article behind it.
-    article_id: int | None = None
-    url: str | None = None
-    title: str | None = None
-    published_at: dt.datetime | None = None
-
-
-class EvaluationSectionOut(Camel):
-    """One of the nine dimensions, answered or not.
-
-    **`answered: false` is a result, not a failure.** We hold no market
-    sizes, no demand figures and no customer counts, so several dimensions
-    are gaps almost every time. `gap` says what it would take to close one,
-    and for at least one dimension that is something the reader can do this
-    afternoon.
-
-    A section can never be `answered` with an empty `used`: the backend
-    demotes an uncited claim to a gap before it gets here, because an answer
-    with nothing behind it is exactly what a model produces when asked a
-    question its evidence cannot answer.
-    """
-
-    dimension: str
-    label: str
-    answered: bool
-    finding: str = ""
-    gap: str = ""
-    used: list[EvaluationSourceOut] = Field(default_factory=list)
-
-
-class EvaluationOut(Camel):
-    """A venture evaluated against the evidence we hold."""
-
-    idea: str = ""
-    industry_label: str = ""
-    country_name: str = ""
-    summary: str = ""
-    sections: list[EvaluationSectionOut] = Field(default_factory=list)
-    sources: list[EvaluationSourceOut] = Field(default_factory=list)
-    answered_count: int = 0
-    #: Said plainly when there was nothing to reason from at all -- a trade
-    #: with no recent articles, which is every trade before the collector has
-    #: run. Not an error, and the interface should explain it rather than
-    #: render nine blank rows.
-    limitation: str = ""
 
 
 # -- generic -----------------------------------------------------------------

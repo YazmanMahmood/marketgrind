@@ -5,13 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AskPage from "@/app/(app)/ask/page";
 import DependenciesPage from "@/app/(app)/dependencies/page";
-import EvaluatePage from "@/app/(app)/evaluate/page";
 import type { Dependencies } from "@/lib/types";
 
 /**
  * Every box says what it is for.
  *
- * Three pages open with a single box and nothing naming it: a placeholder
+ * Two pages open with a single box and nothing naming it: a placeholder
  * reads as a name until the first character is typed, and a screen reader
  * never hears it at all. "edit text" is what a reader with one was told at
  * the top of the page that asks the most of them.
@@ -23,7 +22,6 @@ import type { Dependencies } from "@/lib/types";
 const mocks = vi.hoisted(() => ({
   askSuggestions: vi.fn(),
   ask: vi.fn(),
-  evaluate: vi.fn(),
   dependencies: vi.fn(),
   addDependency: vi.fn(),
   toggleDependency: vi.fn(),
@@ -60,11 +58,6 @@ afterEach(() => {
 });
 
 describe("the single boxes are named", () => {
-  it("names the idea box on the evaluate page", () => {
-    mount(<EvaluatePage />);
-    expect(screen.getByLabelText("Your idea")).toBeInTheDocument();
-  });
-
   it("names the question box on the ask page", () => {
     mocks.askSuggestions.mockResolvedValue([]);
     mount(<AskPage />);

@@ -31,7 +31,6 @@ import type {
   Dependency,
   DependencyHistory,
   Development,
-  Evaluation,
   Alerts,
   Companies,
   CompetitiveAnalysis,
@@ -289,7 +288,7 @@ export const api = {
   markets: (filters: { days?: number } = {}) =>
     request<Markets>(`/api/v1/markets${query(filters)}`),
 
-  companies: (filters: { days?: number; q?: string } = {}) =>
+  companies: (filters: { days?: number; q?: string; scope?: string } = {}) =>
     request<Companies>(`/api/v1/companies${query(filters)}`),
 
   watchCompany: (name: string, relationship: string) =>
@@ -402,14 +401,6 @@ export const api = {
    */
   impactWorking: (articleId: number) =>
     request<ImpactWorking>(`/api/v1/impact/${articleId}/working`),
-
-  /**
-   * Evaluate a venture against the evidence we hold. A POST because it may
-   * call a model, and the result is cached per user for a fortnight — asking
-   * the same thing twice is free.
-   */
-  evaluate: (payload: { idea: string; industry?: string; country?: string }) =>
-    post<Evaluation>("/api/v1/evaluate", payload),
 
   ask: (question: string) => post<Answer>("/api/v1/ask", { question }),
 
