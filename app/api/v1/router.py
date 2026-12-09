@@ -578,6 +578,51 @@ def newsletter_issue(
     )
 
 
+@router.get("/sources", response_model=schemas.SourcesOut)
+def sources(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="Window for the counts."),
+    q: str | None = Query(default=None, max_length=80),
+):
+    """Which publications the product reads, how each is doing in one
+    word, and how much of what each published reached this reader. The
+    operator's view of the same rows is the admin monitor."""
+    from app.users import sources as module
+
+    data = module.build(db, user, days=module.window_for(days), q=q)
+    return schemas.SourcesOut(
+        items=[
+            schemas.SourceEntryOut(
+                id=entry.id,
+                name=entry.name,
+                domain=entry.domain,
+                tier=entry.tier,
+                category=entry.category,
+                language=entry.language,
+                method=entry.method,
+                state=entry.state,
+                last_new_item_at=entry.last_new_item_at,
+                published=entry.published,
+                reached=entry.reached,
+                latest_article_id=entry.latest_article_id,
+                latest_title=entry.latest_title,
+                latest_published_at=entry.latest_published_at,
+            )
+            for entry in data.items
+        ],
+        summary=schemas.SourcesSummaryOut(
+            total=data.summary.total,
+            collecting=data.summary.collecting,
+            quiet=data.summary.quiet,
+            reached_from=data.summary.reached_from,
+        ),
+        window_days=data.window_days,
+        window_choices=list(module.WINDOW_CHOICES),
+        silent_after_days=data.silent_after_days,
+    )
+
+
 def _issue_out(issue) -> schemas.IssueOut:
     return schemas.IssueOut(
         id=issue.id,

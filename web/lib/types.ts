@@ -436,6 +436,37 @@ export interface Newsletters {
   total: number;
 }
 
+/**
+ * One publication the product reads, in a reader's terms. `state` is one of
+ * reading | quiet | failing | unreachable | not_yet_read | off. `published`
+ * is everything it put out in the window; `reached` is how much of that
+ * matched this reader. No credibility figure, on purpose.
+ */
+export interface SourceEntry {
+  id: number;
+  name: string;
+  domain: string;
+  tier: string;
+  category: string;
+  language: string;
+  method: string;
+  state: string;
+  lastNewItemAt: string | null;
+  published: number;
+  reached: number;
+  latestArticleId: number | null;
+  latestTitle: string | null;
+  latestPublishedAt: string | null;
+}
+
+export interface Sources {
+  items: SourceEntry[];
+  summary: { total: number; collecting: number; quiet: number; reachedFrom: number };
+  windowDays: number;
+  windowChoices: number[];
+  silentAfterDays: number;
+}
+
 /** A past issue read again: rebuilt from its record, and `note` says what that leaves out. */
 export interface RebuiltIssue {
   issue: Issue;

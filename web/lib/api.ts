@@ -51,6 +51,7 @@ import type {
   RebuiltIssue,
   SessionStarted,
   Settings,
+  Sources,
 } from "./types";
 
 export class ApiError extends Error {
@@ -264,6 +265,9 @@ export const api = {
     request<Newsletters>(`/api/v1/newsletters${query(filters)}`),
 
   newsletterIssue: (id: number) => request<RebuiltIssue>(`/api/v1/newsletters/${id}`),
+
+  sources: (filters: { q?: string; days?: number } = {}) =>
+    request<Sources>(`/api/v1/sources${query(filters)}`),
 
   marketAnalysis: (filters: { days?: number } = {}) =>
     request<MarketAnalysis>(`/api/v1/analysis/market${query(filters)}`),

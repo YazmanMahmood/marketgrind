@@ -134,6 +134,40 @@ def test_the_unread_count_compiles(db, user) -> None:
     assert db.statements
 
 
+def test_the_sources_page_query_compiles_for_postgres(db, user) -> None:
+    """A window function over a join, then two reads of the subquery. The
+    nulls-last modifier sits inside an OVER clause here, which is a place
+    the ordering bug above could come back by a different door."""
+    from app.users import sources
+
+    sources.build(db, user, days=90, q="dawn")
+    assert any("row_number() OVER" in statement for statement in db.statements)
+    assert any("DESC NULLS LAST" in statement for statement in db.statements)
+
+
+def test_the_newsletters_page_queries_compile_for_postgres(db, user) -> None:
+    """An outer join on a two-column condition and an IN over an enum."""
+    from app.models.enums import DeliveryStatus, NotificationKind
+    from app.models.matching import Notification
+    from app.users import newsletters
+
+    newsletters.build(db, user)
+
+    # `rebuild` reads one row first and stops if there is none; the stub's
+    # scalar() answers 0, so hand it a row to make it reach the join.
+    class WithOneIssue(RecordingSession):
+        def scalar(self, statement, *args, **kwargs):
+            self._record(statement)
+            return Notification(
+                id=1, user_id=7, kind=NotificationKind.DIGEST,
+                status=DeliveryStatus.SENT, created_at=dt.datetime.now(dt.UTC),
+            )
+
+    found = WithOneIssue()
+    newsletters.rebuild(found, user, 1)
+    assert any("LEFT OUTER JOIN matches" in statement for statement in found.statements)
+
+
 # -- the estimator -----------------------------------------------------------
 
 

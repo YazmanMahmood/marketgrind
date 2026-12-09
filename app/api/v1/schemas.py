@@ -478,6 +478,43 @@ class NewslettersOut(Camel):
     total: int = 0
 
 
+class SourceEntryOut(Camel):
+    """One publication the product reads, in a reader's terms: its state in
+    one word, what it published in the window, and how much of that
+    reached this reader. No credibility figure: that number is ours, not
+    measured, and beside real counts it would read as one."""
+
+    id: int
+    name: str
+    domain: str
+    tier: str
+    category: str
+    language: str
+    method: str
+    state: str
+    last_new_item_at: dt.datetime | None = None
+    published: int = 0
+    reached: int = 0
+    latest_article_id: int | None = None
+    latest_title: str | None = None
+    latest_published_at: dt.datetime | None = None
+
+
+class SourcesSummaryOut(Camel):
+    total: int = 0
+    collecting: int = 0
+    quiet: int = 0
+    reached_from: int = 0
+
+
+class SourcesOut(Camel):
+    items: list[SourceEntryOut] = Field(default_factory=list)
+    summary: SourcesSummaryOut
+    window_days: int
+    window_choices: list[int] = Field(default_factory=list)
+    silent_after_days: int
+
+
 class RebuiltIssueOut(Camel):
     """A past issue read again. `html` is rebuilt from the record of what
     it carried and `note` says what that leaves out; `missing` is how many
