@@ -250,7 +250,7 @@ def social_profile(row, post_count: int = 0) -> schemas.SocialProfileOut:
         evidence_url=row.evidence_url,
         evidence_note=row.evidence_note,
         verified_at=row.verified_at,
-        collection_limitation=platform.collection,
+        collection_limitation=platforms.limitation_for(platform),
         setup_required=platform.setup,
         post_count=post_count,
     )

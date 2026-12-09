@@ -35,6 +35,9 @@ dependencies = [
 
     # LLM
     "groq>=0.13,<1.0",
+    # Browser collection of public LinkedIn pages (app/social/browser.py).
+    # Off by default; the fetchers extra brings the headless browser driver.
+    "scrapling[fetchers]>=0.5,<1.0",
 ]
 
 [project.optional-dependencies]

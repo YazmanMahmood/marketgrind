@@ -30,7 +30,7 @@ from app.logging import get_logger
 from app.models.enums import SocialPlatform, SocialVerification
 from app.models.social import CompanySocialProfile, SocialPost
 from app.models.user import TrackedCompany
-from app.social import platforms, youtube
+from app.social import browser, platforms, youtube
 
 log = get_logger("social")
 
@@ -62,7 +62,7 @@ def collectable_profiles(db: Session, company: TrackedCompany) -> list[CompanySo
             CompanySocialProfile.verification == SocialVerification.DECLARED,
         )
     )
-    return [row for row in rows if platforms.by_key(row.platform).available]
+    return [row for row in rows if platforms.readable(platforms.by_key(row.platform))]
 
 
 def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
@@ -89,7 +89,7 @@ def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
 
     new = 0
     for upload in uploads:
-        row = existing.get(upload.video_id)
+        row = existing.get(upload.post_id)
         if row is not None:
             row.title = upload.title or row.title
             row.body = upload.description or row.body
@@ -97,7 +97,7 @@ def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
             continue
         post = SocialPost(
             profile_id=profile.id,
-            platform_post_id=upload.video_id,
+            platform_post_id=upload.post_id,
             url=upload.url,
             title=upload.title or None,
             body=upload.description or None,
@@ -138,6 +138,17 @@ def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
     report = Report()
 
     for profile in collectable_profiles(db, company):
+        if profile.platform is SocialPlatform.LINKEDIN:
+            # Only reachable here when the operator switched browser
+            # collection on; `collectable_profiles` asked the table.
+            rendered = browser.collect(profile.url)
+            if not rendered.ok:
+                report.note(profile, rendered.limitation)
+                continue
+            report.collected += len(rendered.posts)
+            report.new += store(db, profile, rendered.posts)
+            continue
+
         if profile.platform is not SocialPlatform.YOUTUBE:
             # The table says this platform is collectable but nothing here
             # knows how yet. Worth saying out loud rather than passing over
@@ -173,8 +184,9 @@ def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
         )
     ):
         platform = platforms.by_key(profile.platform)
-        if not platform.available:
-            report.note(profile, platform.collection)
+        limitation = platforms.limitation_for(platform)
+        if limitation:
+            report.note(profile, limitation)
 
     log.info(
         "social collection finished",

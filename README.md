@@ -532,12 +532,25 @@ page is fetched that was not offered an endpoint. Today that is YouTube.
 | Instagram | Yes, via Business Discovery | Your own IG Business account and a Facebook app |
 | Facebook | Only with Page Public Content Access | An App Review that is refused more often than granted |
 | X | Pay per read | Paid from the first call |
-| LinkedIn | No | Reading another company's page is forbidden |
+| LinkedIn | Only if you switch it on | Its terms forbid it; `SOCIAL_BROWSER_COLLECTION=true` reads the public page in a headless browser anyway |
 
 The limitations travel with the account all the way to the screen. From a
 blank panel, "LinkedIn forbids this", "X would charge for this", "nobody has
 made a YouTube key yet" and "a bug" are indistinguishable -- and exactly one
 of those is something the reader can fix this afternoon.
+
+**Browser collection** (`app/social/browser.py`) is the one place this
+product presents itself as a browser rather than as itself. It drives a
+headless Chromium through [scrapling](https://github.com/D4Vinci/Scrapling)
+and reads the posts a company's public LinkedIn page shows a guest: the
+post's own id, its text, a day-level date and its reaction and comment
+counts. It is off by default and stays off until the operator sets
+`SOCIAL_BROWSER_COLLECTION=true`, because LinkedIn's terms forbid it and that
+is a decision for a person, not a default. Each platform was rendered in the
+same browser on 9 December 2026: Facebook shows a sign-in wall, Instagram
+shows counts and no posts, X shows "0 posts". No scraper changes that, and
+the platform table says so beside each one. Install the browser once with
+`.venv\Scripts\scrapling install`.
 
 A competitor's own **newsroom** is collected too, as an ordinary source at
 tier 5, credibility 65: believed about its own announcements, ranked below

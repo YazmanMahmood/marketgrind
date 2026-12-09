@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     #: single page at 50.
     youtube_max_items: int = Field(default=25, ge=1, le=50)
 
+    # -- Browser collection -------------------------------------------------
+    # Reading a competitor's public LinkedIn page in a headless browser, via
+    # scrapling. Off by default and deliberately so: it is the one path in
+    # this product that identifies as a browser rather than as itself, and
+    # LinkedIn's terms forbid it. Turning it on is the operator's decision,
+    # made here, in writing. See app/social/browser.py for what it does and
+    # does not reach.
+    social_browser_collection: bool = False
+    browser_timeout_seconds: float = Field(default=60.0, gt=0)
+
     # -- Email --------------------------------------------------------------
     # "console" writes the message to the log instead of sending it. It is the
     # default so that development can never email a real person by accident.

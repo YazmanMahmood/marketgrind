@@ -301,7 +301,7 @@ def limitation(profile: CompanySocialProfile) -> str:
     page. Saying so beside the account is the honest version of an empty
     panel, and it is what §5 asks for in place of quietly doing it anyway.
     """
-    return platforms.by_key(profile.platform).collection
+    return platforms.limitation_for(platforms.by_key(profile.platform))
 
 
 def looks_like(company: TrackedCompany, handle: str) -> bool:

@@ -85,6 +85,11 @@ class Upload:
     def url(self) -> str:
         return f"https://www.youtube.com/watch?v={self.video_id}"
 
+    @property
+    def post_id(self) -> str:
+        """What the shared store keys on, whichever platform a post is from."""
+        return self.video_id
+
 
 @dataclass
 class Collected:

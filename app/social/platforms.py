@@ -62,6 +62,13 @@ class Platform:
     #: review to pass -- but not nothing, and a reader deciding where to
     #: spend an afternoon should see it.
     setup: str = ""
+    #: Whether the platform's public page, rendered in a headless browser,
+    #: carries posts a guest can read. Established by rendering each one on
+    #: 9 December 2026 (see app/social/browser.py); true for LinkedIn alone.
+    #: Only consulted when the operator has switched browser collection on,
+    #: because what is *reachable* and what is *lawful* are different
+    #: questions and this flag answers only the first.
+    browser_readable: bool = False
 
     @property
     def available(self) -> bool:
@@ -79,6 +86,28 @@ class Platform:
         return handle
 
 
+def limitation_for(platform: Platform) -> str:
+    """Why this platform cannot be read right now, or "" if it can.
+
+    The lawful method first. Failing that, the browser path -- but only if
+    the operator has turned it on in settings, which is the one place that
+    decision is made. The sentence a reader sees therefore changes when the
+    setting does, without any other file knowing the setting exists.
+    """
+    if platform.available:
+        return ""
+    if platform.browser_readable:
+        from app.config import get_settings
+
+        if get_settings().social_browser_collection:
+            return ""
+    return platform.collection
+
+
+def readable(platform: Platform) -> bool:
+    return not limitation_for(platform)
+
+
 PLATFORMS: tuple[Platform, ...] = (
     Platform(
         key=SocialPlatform.FACEBOOK,
@@ -91,7 +120,9 @@ PLATFORMS: tuple[Platform, ...] = (
         collection=(
             "Reading another company's Page needs Meta's Page Public Content "
             "Access, which is granted only after an App Review that is "
-            "stricter than most. Until that is passed, nothing is collected."
+            "stricter than most. Until that is passed, nothing is collected. "
+            "A browser does not help: the public Page shows a sign-in wall "
+            "and no posts (checked 9 December 2026)."
         ),
         setup=(
             "Meta App Review for Page Public Content Access: free, but it "
@@ -114,7 +145,9 @@ PLATFORMS: tuple[Platform, ...] = (
         setup=(
             "Needs an Instagram Business account and a Facebook app, both "
             "free. Only reaches accounts that are themselves Business or "
-            "Creator accounts."
+            "Creator accounts. A browser does not help: the public profile "
+            "shows follower and post counts and no posts (checked 9 "
+            "December 2026)."
         ),
     ),
     Platform(
@@ -124,8 +157,12 @@ PLATFORMS: tuple[Platform, ...] = (
         path=re.compile(r"^/(?:company|showcase|school)/([A-Za-z0-9._-]{2,})/?$"),
         collection=(
             "LinkedIn's terms forbid automated collection, and its APIs are "
-            "limited to pages you administer. Nothing is collected here."
+            "limited to pages you administer. Its public company pages do "
+            "show a browser the most recent posts, and a browser-based reader "
+            "is built but switched off (SOCIAL_BROWSER_COLLECTION). Turning "
+            "it on is the operator's decision, not the product's."
         ),
+        browser_readable=True,
     ),
     Platform(
         key=SocialPlatform.X,
@@ -135,7 +172,9 @@ PLATFORMS: tuple[Platform, ...] = (
         collection=(
             "X charges per read -- pay-as-you-go since February 2026, with "
             "no free tier. Nothing is collected until somebody decides a "
-            "competitor's post is worth the fraction of a cent it costs."
+            "competitor's post is worth the fraction of a cent it costs. A "
+            "browser does not help: the public profile shows the header and "
+            "\"0 posts\" without signing in (checked 9 December 2026)."
         ),
     ),
     Platform(
@@ -173,13 +212,14 @@ def for_url(url: str) -> Platform | None:
 
 
 def collectable() -> tuple[Platform, ...]:
-    """The platforms a lawful collection method exists for.
+    """The platforms something can be read from, as configured right now.
 
-    One, today. The interface uses this to explain why a page we have
-    verified still has nothing behind it, which is a better answer than an
-    empty panel and an unexplained silence.
+    YouTube always; LinkedIn when the operator has switched the browser
+    path on. The interface uses this to explain why a page we have verified
+    still has nothing behind it, which is a better answer than an empty
+    panel and an unexplained silence.
     """
-    return tuple(platform for platform in PLATFORMS if not platform.collection)
+    return tuple(platform for platform in PLATFORMS if readable(platform))
 
 
 def parse(url: str) -> tuple[Platform, str] | None:
