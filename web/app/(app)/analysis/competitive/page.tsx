@@ -1,0 +1,450 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Empty,
+  PageHeader,
+  Segmented,
+  Skeleton,
+} from "@/components/ui/primitives";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { fullDate, titleCase } from "@/lib/format";
+import type { CompanyBrief, CompetitorRow, EvidenceItem } from "@/lib/types";
+
+const WINDOW_LABELS: Record<number, string> = {
+  30: "30 days",
+  90: "3 months",
+  180: "6 months",
+  365: "1 year",
+};
+
+/**
+ * Competitive Analysis.
+ *
+ * Three layers, each resting on the one below. The matrix: every watched
+ * company with what we can count beside it -- mentions, reported
+ * developments, their own announcements, website notices -- and the kinds
+ * those fell into. The evidence: every one of those items, numbered. The
+ * brief: what a model made of the numbered evidence, in which every move
+ * cites numbers and an uncited move was demoted to a gap before it got
+ * here. Click a number and the item it rests on is highlighted below.
+ *
+ * The brief is written on request and cached, because writing it spends
+ * money; the matrix and the evidence are free and always shown.
+ */
+function CompetitiveAnalysisPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const queryClient = useQueryClient();
+  const days = Number(params.get("days") ?? "90") || 90;
+  const [focus, setFocus] = useState<number | null>(null);
+  const [company, setCompany] = useState<number | null>(null);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["competitive-analysis", days],
+    queryFn: () => api.competitiveAnalysis({ days }),
+  });
+
+  const write = useMutation({
+    mutationFn: () => api.writeCompetitiveAnalysis(days),
+    onSuccess: (fresh) => queryClient.setQueryData(["competitive-analysis", days], fresh),
+  });
+
+  if (isLoading) return <Skeleton className="h-96" />;
+  if (error || !data) {
+    return <Empty title="Could not load the analysis." hint={(error as Error | null)?.message} />;
+  }
+
+  const kinds = Array.from(new Set(data.rows.flatMap((row) => Object.keys(row.kinds)))).sort();
+  const shownItems =
+    company === null ? data.items : data.items.filter((i) => i.companyId === company);
+  const companyName = data.rows.find((r) => r.companyId === company)?.name ?? "";
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Competitive Analysis"
+        lede="Your watchlist as a whole: what we can count about each company, every piece of evidence numbered, and a brief that cites those numbers and nothing else."
+        action={
+          <Segmented
+            label="Period"
+            options={(data.windowChoices.length ? data.windowChoices : [90]).map((choice) => ({
+              value: choice,
+              label: WINDOW_LABELS[choice] ?? `${choice} days`,
+            }))}
+            value={data.windowDays}
+            onChange={(value) => {
+              const next = new URLSearchParams(params.toString());
+              next.set("days", String(value));
+              router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+            }}
+          />
+        }
+      />
+
+      {data.rows.length === 0 ? (
+        <Empty
+          title="Not watching anyone yet."
+          hint={data.limitation}
+          action={
+            <Link
+              href="/competitors"
+              className="text-sm font-medium text-olive-ink hover:underline"
+            >
+              Choose competitors →
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          {/* ------------------------------------------------------ matrix */}
+          <Card>
+            <CardHeader
+              title="Side by side"
+              hint="What we hold on each company in the period. Click a row to narrow the evidence below to it."
+            />
+            <CardBody className="overflow-x-auto p-0">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-left text-2xs font-medium tracking-[0.07em] text-ink-subtle uppercase">
+                    <th className="px-4 py-2">Company</th>
+                    <th className="px-3 py-2">Mentions</th>
+                    <th className="px-3 py-2">Reported</th>
+                    <th className="px-3 py-2">Announced</th>
+                    <th className="px-3 py-2">Notices</th>
+                    {kinds.map((kind) => (
+                      <th key={kind} className="px-3 py-2">
+                        {titleCase(kind)}
+                      </th>
+                    ))}
+                    <th className="px-3 py-2">Latest</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.map((row) => (
+                    <MatrixRow
+                      key={row.companyId}
+                      row={row}
+                      kinds={kinds}
+                      selected={company === row.companyId}
+                      onClick={() =>
+                        setCompany(company === row.companyId ? null : row.companyId)
+                      }
+                    />
+                  ))}
+                </tbody>
+              </table>
+              <p className="px-4 py-3 text-2xs text-ink-subtle">
+                Counts only. There is no revenue, share or ranking column, because nothing we
+                hold supports one.
+              </p>
+            </CardBody>
+          </Card>
+
+          {/* ------------------------------------------------------- brief */}
+          <Card>
+            <CardHeader
+              title="The brief"
+              hint={
+                data.written
+                  ? "Every move cites evidence by number. Anything the model wrote without a source we hold was moved to the gaps."
+                  : "Written on request from the numbered evidence below, and kept for a fortnight."
+              }
+              action={
+                !data.written &&
+                data.items.length > 0 && (
+                  <Button
+                    variant="primary"
+                    onClick={() => write.mutate()}
+                    disabled={write.isPending || !data.modelAvailable}
+                    title={data.modelAvailable ? undefined : "Needs a Gemini key"}
+                  >
+                    {write.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {write.isPending ? "Writing…" : "Write the brief"}
+                  </Button>
+                )
+              }
+            />
+            <CardBody className="space-y-4">
+              {data.limitation && !data.written && (
+                <p className="text-sm text-ink-muted">{data.limitation}</p>
+              )}
+              {!data.modelAvailable && !data.written && data.items.length > 0 && (
+                <p className="text-xs text-ink-subtle">
+                  The brief needs Gemini, which is not configured on this deployment. The
+                  matrix and the evidence do not.
+                </p>
+              )}
+              {write.isError && (
+                <p role="alert" className="text-sm text-terracotta-ink">
+                  {(write.error as Error).message}
+                </p>
+              )}
+
+              {data.written && (
+                <>
+                  {data.overall && <p className="text-sm">{data.overall}</p>}
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {data.briefs.map((brief) => (
+                      <BriefCard key={brief.name} brief={brief} onCite={setFocus} />
+                    ))}
+                  </div>
+                  {data.gaps.length > 0 && (
+                    <div className="border-t border-line pt-3">
+                      <p className="mb-1 text-2xs tracking-wide text-ink-subtle uppercase">
+                        What this evidence cannot tell you
+                      </p>
+                      <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-muted">
+                        {data.gaps.map((gap, index) => (
+                          <li key={index}>{gap}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <p className="text-2xs text-ink-subtle">
+                    Written by a model from the evidence below and nothing else. It is a
+                    reading, not a finding; the numbers are how you check it.
+                  </p>
+                </>
+              )}
+            </CardBody>
+          </Card>
+
+          {/* ---------------------------------------------------- evidence */}
+          <Card>
+            <CardHeader
+              title={`The evidence${company !== null ? `: ${companyName}` : ""}`}
+              hint="Every item the brief may cite, numbered. Reported means an article said it; announced means the company did, on its own channel."
+              action={
+                company !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setCompany(null)}
+                    className="text-xs text-ink-subtle hover:text-ink"
+                  >
+                    Show everyone
+                  </button>
+                )
+              }
+            />
+            <CardBody className="p-0">
+              {shownItems.length === 0 ? (
+                <p className="px-4 py-6 text-center text-sm text-ink-muted">
+                  {data.items.length === 0
+                    ? "Nothing recorded in this period."
+                    : "Nothing recorded for this company in this period."}
+                </p>
+              ) : (
+                <ol className="divide-y divide-line">
+                  {shownItems.map((item) => (
+                    <EvidenceLine
+                      key={item.index}
+                      item={item}
+                      focused={focus === item.index}
+                      dimmed={focus !== null && focus !== item.index}
+                    />
+                  ))}
+                </ol>
+              )}
+            </CardBody>
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MatrixRow({
+  row,
+  kinds,
+  selected,
+  onClick,
+}: {
+  row: CompetitorRow;
+  kinds: string[];
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <tr
+      tabIndex={0}
+      aria-selected={selected}
+      onClick={onClick}
+      onKeyDown={(keyEvent) => {
+        if (keyEvent.key === "Enter" || keyEvent.key === " ") {
+          keyEvent.preventDefault();
+          onClick();
+        }
+      }}
+      className={cn(
+        "cursor-pointer border-b border-line transition-colors last:border-b-0",
+        selected ? "bg-olive-soft" : "hover:bg-ivory"
+      )}
+    >
+      <td className="px-4 py-2.5">
+        <span className="font-medium">{row.name}</span>
+        <span className="ml-2 text-2xs text-ink-subtle">
+          {titleCase(row.relationship)}
+          {row.scale === "major" ? " · market leader" : row.scale === "peer" ? " · your size" : ""}
+        </span>
+      </td>
+      <Count value={row.mentions} />
+      <Count value={row.developments} />
+      <Count value={row.findings} />
+      <Count value={row.notices} />
+      {kinds.map((kind) => (
+        <Count key={kind} value={row.kinds[kind] ?? 0} shade />
+      ))}
+      <td className="px-3 py-2.5 text-xs text-ink-subtle">
+        {row.latest ? fullDate(row.latest) : "—"}
+      </td>
+    </tr>
+  );
+}
+
+function Count({ value, shade }: { value: number; shade?: boolean }) {
+  return (
+    <td className="px-3 py-2.5">
+      <span
+        className={cn(
+          "tabular inline-block min-w-[1.5rem] rounded-sm px-1.5 py-0.5 text-center text-xs",
+          value === 0
+            ? "text-ink-subtle"
+            : shade
+              ? value >= 3
+                ? "bg-terracotta-soft text-terracotta-ink"
+                : "bg-olive-soft text-olive-ink"
+              : "text-ink"
+        )}
+      >
+        {value}
+      </span>
+    </td>
+  );
+}
+
+function BriefCard({
+  brief,
+  onCite,
+}: {
+  brief: CompanyBrief;
+  onCite: (index: number) => void;
+}) {
+  return (
+    <div className="rounded-md border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">{brief.name}</span>
+        {brief.pressure && (
+          <Chip
+            tone={
+              brief.pressure === "high"
+                ? "cost"
+                : brief.pressure === "medium"
+                  ? "caution"
+                  : "neutral"
+            }
+          >
+            {brief.pressure} pressure
+          </Chip>
+        )}
+      </div>
+      {brief.summary && <p className="mt-1 text-sm text-ink-muted">{brief.summary}</p>}
+      {brief.moves.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {brief.moves.map((move, index) => (
+            <li key={index} className="text-sm">
+              {move.text}{" "}
+              {move.refs.map((ref) => (
+                <button
+                  key={ref}
+                  type="button"
+                  onClick={() => onCite(ref)}
+                  className="tabular ml-0.5 rounded-sm border border-line px-1 text-2xs text-ink-subtle hover:border-olive hover:text-ink"
+                  title="Show the evidence"
+                >
+                  {ref}
+                </button>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {brief.why && <p className="mt-2 text-xs text-ink-subtle">{brief.why}</p>}
+    </div>
+  );
+}
+
+function EvidenceLine({
+  item,
+  focused,
+  dimmed,
+}: {
+  item: EvidenceItem;
+  focused: boolean;
+  dimmed: boolean;
+}) {
+  const external = item.url.startsWith("http");
+  return (
+    <li
+      id={`evidence-${item.index}`}
+      className={cn(
+        "px-4 py-3 transition-colors",
+        focused ? "bg-olive-soft" : dimmed ? "opacity-60" : ""
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="tabular rounded-sm border border-line px-1 text-2xs text-ink-subtle">
+          {item.index}
+        </span>
+        <span className="text-sm font-medium">{item.company}</span>
+        <Chip>{titleCase(item.kind)}</Chip>
+        <Chip tone={item.source === "article" ? "neutral" : "caution"}>
+          {item.source === "article"
+            ? "reported"
+            : item.source === "post"
+              ? "they announced"
+              : "on their website"}
+        </Chip>
+        {item.verification === "assessed" && <Chip tone="caution">our reading</Chip>}
+        <span className="ml-auto text-2xs text-ink-subtle">{fullDate(item.occurredOn)}</span>
+      </div>
+      <p className="mt-1 text-sm">{item.headline}</p>
+      {item.evidence && item.evidence !== item.headline && (
+        <blockquote className="mt-1 border-l-2 border-line pl-3 text-xs text-ink-muted italic">
+          “{item.evidence}”
+        </blockquote>
+      )}
+      <p className="mt-1 text-2xs text-ink-subtle">
+        {external ? (
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+            Open the source
+          </a>
+        ) : (
+          <Link href={item.url} className="hover:underline">
+            Open the article
+          </Link>
+        )}
+      </p>
+    </li>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96" />}>
+      <CompetitiveAnalysisPage />
+    </Suspense>
+  );
+}

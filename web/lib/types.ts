@@ -283,6 +283,64 @@ export interface Companies {
   q: string | null;
 }
 
+export interface EvidenceItem {
+  index: number;
+  companyId: number;
+  company: string;
+  source: "article" | "post" | "notice" | string;
+  kind: string;
+  headline: string;
+  evidence: string | null;
+  occurredOn: string | null;
+  url: string;
+  verification: string;
+}
+
+export interface CompetitorRow {
+  companyId: number;
+  name: string;
+  relationship: string;
+  scale: string;
+  mentions: number;
+  developments: number;
+  findings: number;
+  notices: number;
+  kinds: Record<string, number>;
+  latest: string | null;
+}
+
+export interface Move {
+  text: string;
+  /** Evidence numbers. Never empty: an uncited move was demoted to a gap. */
+  refs: number[];
+}
+
+export interface CompanyBrief {
+  companyId: number | null;
+  name: string;
+  summary: string;
+  moves: Move[];
+  pressure: "low" | "medium" | "high" | string | null;
+  why: string;
+}
+
+/**
+ * The watchlist as a whole. The matrix and evidence are always served; the
+ * brief only once written, and every move in it cites evidence by number.
+ */
+export interface CompetitiveAnalysis {
+  windowDays: number;
+  windowChoices: number[];
+  rows: CompetitorRow[];
+  items: EvidenceItem[];
+  briefs: CompanyBrief[];
+  overall: string;
+  gaps: string[];
+  written: boolean;
+  modelAvailable: boolean;
+  limitation: string;
+}
+
 export interface Disruption {
   companyId: number;
   companyName: string;

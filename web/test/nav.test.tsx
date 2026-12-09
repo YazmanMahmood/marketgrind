@@ -91,12 +91,18 @@ describe("the ready flag answers to the filesystem", () => {
 
     // From the working directory rather than `import.meta.url`: under the
     // test transform that is not a file URL, and resolving it throws.
+    // One level of nesting too: /analysis/competitive is a directory
+    // inside a directory, and a route that exists must count as existing.
     const built = new Set<string>();
     for (const group of ["app/(app)", "app/(auth)"]) {
       const dir = resolve(process.cwd(), group);
       if (!existsSync(dir)) continue;
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory()) built.add(`/${entry.name}`);
+        if (!entry.isDirectory()) continue;
+        built.add(`/${entry.name}`);
+        for (const child of readdirSync(resolve(dir, entry.name), { withFileTypes: true })) {
+          if (child.isDirectory()) built.add(`/${entry.name}/${child.name}`);
+        }
       }
     }
     expect(built.size, "found no route directories -- is the path right?").toBeGreaterThan(5);

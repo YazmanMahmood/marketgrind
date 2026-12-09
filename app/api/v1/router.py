@@ -423,6 +423,41 @@ def facts(
     )
 
 
+@router.get("/analysis/competitive", response_model=schemas.CompetitiveAnalysisOut)
+def competitive_analysis(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    days: int = Query(default=None, description="How far back to read."),
+):
+    """The watchlist as a whole, and the brief if one has been written.
+
+    A GET calls no model: it serves the matrix and the numbered evidence,
+    and the brief only from the cache. Writing one is the POST below.
+    """
+    from app.competitors import analysis
+
+    data = analysis.analyse(db, user, days=analysis.window_for(days), write=False)
+    return serialise.competitive_analysis(data, analysis.WINDOW_CHOICES)
+
+
+@router.post(
+    "/analysis/competitive",
+    response_model=schemas.CompetitiveAnalysisOut,
+    dependencies=[Depends(require_csrf)],
+)
+def write_competitive_analysis(
+    body: schemas.CompetitiveAnalysisIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Write the brief. A POST because it spends money; cached a fortnight
+    per reader, window and set of evidence, so asking twice is free."""
+    from app.competitors import analysis
+
+    data = analysis.analyse(db, user, days=analysis.window_for(body.days), write=True)
+    return serialise.competitive_analysis(data, analysis.WINDOW_CHOICES)
+
+
 @router.get("/opportunities", response_model=schemas.OpportunitiesOut)
 def opportunities(
     user: User = Depends(require_api_user),

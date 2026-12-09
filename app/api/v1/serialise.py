@@ -97,6 +97,42 @@ def fact_row(row, article: Article) -> schemas.FactRowOut:
     )
 
 
+def competitive_analysis(data, choices) -> schemas.CompetitiveAnalysisOut:
+    return schemas.CompetitiveAnalysisOut(
+        window_days=data.window_days,
+        window_choices=list(choices),
+        rows=[
+            schemas.CompetitorRowOut(
+                company_id=r.company_id, name=r.name, relationship=r.relationship,
+                scale=r.scale, mentions=r.mentions, developments=r.developments,
+                findings=r.findings, notices=r.notices, kinds=dict(r.kinds), latest=r.latest,
+            )
+            for r in data.rows
+        ],
+        items=[
+            schemas.EvidenceItemOut(
+                index=i.index, company_id=i.company_id, company=i.company, source=i.source,
+                kind=i.kind, headline=i.headline, evidence=i.evidence,
+                occurred_on=i.occurred_on, url=i.url, verification=i.verification,
+            )
+            for i in data.items
+        ],
+        briefs=[
+            schemas.CompanyBriefOut(
+                company_id=b.company_id, name=b.name, summary=b.summary,
+                moves=[schemas.MoveOut(text=m.text, refs=m.refs) for m in b.moves],
+                pressure=b.pressure, why=b.why,
+            )
+            for b in data.briefs
+        ],
+        overall=data.overall,
+        gaps=data.gaps,
+        written=data.written,
+        model_available=data.model_available,
+        limitation=data.limitation,
+    )
+
+
 def opportunities(data, window: int, choices) -> schemas.OpportunitiesOut:
     ledger = data.ledger
     return schemas.OpportunitiesOut(

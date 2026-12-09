@@ -62,7 +62,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Analysis",
     items: [
-      { href: "/analysis/competitive", label: "Competitive Analysis", icon: Swords, ready: false },
+      { href: "/analysis/competitive", label: "Competitive Analysis", icon: Swords, ready: true },
       { href: "/analysis/market", label: "Market Analysis", icon: TrendingUp, ready: false },
       { href: "/impact", label: "Business Impact", icon: Gauge, ready: true },
       { href: "/evaluate", label: "Evaluate an Idea", icon: Lightbulb, ready: true },

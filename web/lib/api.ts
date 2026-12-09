@@ -33,6 +33,7 @@ import type {
   Development,
   Evaluation,
   Companies,
+  CompetitiveAnalysis,
   Facts,
   Feed,
   Markets,
@@ -245,6 +246,12 @@ export const api = {
   feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
 
   facts: (filters: FactFilters = {}) => request<Facts>(`/api/v1/facts${query(filters)}`),
+
+  competitiveAnalysis: (filters: { days?: number } = {}) =>
+    request<CompetitiveAnalysis>(`/api/v1/analysis/competitive${query(filters)}`),
+
+  writeCompetitiveAnalysis: (days: number) =>
+    post<CompetitiveAnalysis>("/api/v1/analysis/competitive", { days }),
 
   opportunities: (filters: { days?: number } = {}) =>
     request<Opportunities>(`/api/v1/opportunities${query(filters)}`),

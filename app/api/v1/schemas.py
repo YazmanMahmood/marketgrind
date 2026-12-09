@@ -278,6 +278,74 @@ class WatchCompanyIn(Camel):
     relationship: str = "competitor"
 
 
+class EvidenceItemOut(Camel):
+    """One numbered piece of evidence the brief may cite."""
+
+    index: int
+    company_id: int
+    company: str
+    source: str
+    kind: str
+    headline: str
+    evidence: str | None = None
+    occurred_on: dt.date | None = None
+    url: str
+    verification: str
+
+
+class CompetitorRowOut(Camel):
+    company_id: int
+    name: str
+    relationship: str
+    scale: str
+    mentions: int = 0
+    developments: int = 0
+    findings: int = 0
+    notices: int = 0
+    kinds: dict[str, int] = Field(default_factory=dict)
+    latest: dt.date | None = None
+
+
+class MoveOut(Camel):
+    text: str
+    #: Evidence numbers. Never empty: an uncited move was demoted to a gap.
+    refs: list[int]
+
+
+class CompanyBriefOut(Camel):
+    company_id: int | None = None
+    name: str
+    summary: str
+    moves: list[MoveOut] = Field(default_factory=list)
+    #: low | medium | high, only with at least one cited move behind it.
+    pressure: str | None = None
+    why: str = ""
+
+
+class CompetitiveAnalysisOut(Camel):
+    """The watchlist as a whole: matrix, evidence, and a cited brief.
+
+    `written` is false until a reader asks for the brief; the matrix and
+    the evidence are always served. There is no score, ranking or market
+    share here, and a test keeps it so.
+    """
+
+    window_days: int
+    window_choices: list[int] = Field(default_factory=list)
+    rows: list[CompetitorRowOut] = Field(default_factory=list)
+    items: list[EvidenceItemOut] = Field(default_factory=list)
+    briefs: list[CompanyBriefOut] = Field(default_factory=list)
+    overall: str = ""
+    gaps: list[str] = Field(default_factory=list)
+    written: bool = False
+    model_available: bool = False
+    limitation: str = ""
+
+
+class CompetitiveAnalysisIn(Camel):
+    days: int | None = None
+
+
 class DisruptionOut(Camel):
     """A watched company's own notice that its service is interrupted."""
 
