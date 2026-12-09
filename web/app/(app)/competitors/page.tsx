@@ -73,8 +73,18 @@ export default function CompetitorsPage() {
     queryFn: () => api.competitors(days, order),
   });
 
+  // Confirming or dismissing a company changes who is watched, and four
+  // other pages repeat that: the overview's competitor tiles, the feed
+  // (the matcher's first rule is "a company you track"), the companies
+  // list, and the competitive analysis, all cached for a minute with no
+  // refetch on focus. A reader who confirmed a competitor and then opened
+  // the overview to see it would otherwise find it missing.
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["competitors"] });
+    Promise.all(
+      [["competitors"], ["overview"], ["feed"], ["companies"], ["competitive-analysis"]].map(
+        (queryKey) => queryClient.invalidateQueries({ queryKey })
+      )
+    );
 
   const decide = useMutation({
     mutationFn: ({ id, confirm }: { id: number; confirm: boolean }) =>
@@ -149,6 +159,13 @@ export default function CompetitorsPage() {
                     {company.competitorType !== "unknown" && (
                       <Chip>{titleCase(company.competitorType)}</Chip>
                     )}
+                    {/*
+                      The legend below explains "Your size" and "Market
+                      leader"; the cards did not show either, so a reader
+                      read a key to marks that were nowhere on the page.
+                    */}
+                    {company.scale === "peer" && <Chip>Your size</Chip>}
+                    {company.scale === "major" && <Chip tone="caution">Market leader</Chip>}
                     {/*
                       The distinction the whole feature rests on. A cited name
                       can be checked by opening the article; an unverified one

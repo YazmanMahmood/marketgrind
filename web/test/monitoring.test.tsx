@@ -77,7 +77,7 @@ describe("the monitoring page", () => {
     const headings = await screen.findAllByRole("heading", { level: 2 });
     expect(headings.map((h) => h.textContent)).toEqual([
       "1. A company you track",
-      "2. Something you buy",
+      "2. Something you buy or sell",
       "3. A city you operate in",
       "4. Your own sector",
       "5. A term you asked us to watch",
@@ -90,7 +90,7 @@ describe("the monitoring page", () => {
     mocks.monitoring.mockResolvedValue(DATA);
     mount();
 
-    const card = (await screen.findByText("2. Something you buy")).closest("li") as HTMLElement;
+    const card = (await screen.findByText("2. Something you buy or sell")).closest("li") as HTMLElement;
     expect(within(card).getByText("diesel")).toBeInTheDocument();
     expect(within(card).getByText("cement")).toBeInTheDocument();
     expect(within(card).getByText(/come from your industry/)).toBeInTheDocument();

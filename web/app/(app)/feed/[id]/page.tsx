@@ -38,9 +38,18 @@ export default function EventPage() {
     enabled: Number.isFinite(id),
   });
 
+  // Saving is a fact about the event, and the feed and the overview both
+  // repeat it. Both are cached for a minute and neither refetches on focus,
+  // so a save that only refreshed this page would leave "Back to the feed"
+  // landing on a card still offering to save what was just saved.
   const save = useMutation({
     mutationFn: () => api.toggleSave(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["event", id] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["event", id] }),
+        queryClient.invalidateQueries({ queryKey: ["feed"] }),
+        queryClient.invalidateQueries({ queryKey: ["overview"] }),
+      ]),
   });
 
   if (isLoading) return <Skeleton className="h-96" />;
@@ -168,7 +177,7 @@ export default function EventPage() {
                 </p>
                 {impact.unestimableReason?.includes("settings") && (
                   <Link
-                    href="/profile"
+                    href="/settings"
                     className="mt-3 inline-block text-sm font-medium text-olive-ink hover:underline"
                   >
                     Fill that in now →

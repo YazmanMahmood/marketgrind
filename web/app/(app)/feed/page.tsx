@@ -180,7 +180,16 @@ function Feed() {
           }
           action={
             active ? (
-              <Button variant="secondary" onClick={() => router.replace(pathname)}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  // The search box keeps its own draft, so clearing the URL
+                  // without it would leave the query that found nothing
+                  // sitting in the box above an unfiltered list.
+                  setDraft("");
+                  router.replace(pathname);
+                }}
+              >
                 Clear filters
               </Button>
             ) : undefined

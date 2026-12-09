@@ -80,6 +80,11 @@ export const accountSchema = z.object({
 });
 
 /** Step 2 — what the business is. */
+/** An optional choice: a blank select is "not answered", not a wrong answer. */
+function unanswered<T extends z.ZodTypeAny>(choice: T) {
+  return z.preprocess((value) => (value === "" ? undefined : value), choice.optional());
+}
+
 export const identitySchema = z.object({
   companyName: z.string().min(2, "What is the business called?"),
   website: z
@@ -89,13 +94,17 @@ export const identitySchema = z.object({
       (value) => !value || /^https?:\/\/.+\..+/.test(value) || /^[\w-]+\.\w{2,}/.test(value),
       "That does not look like a web address."
     ),
-  country: z.string().length(2).optional(),
+  // A blank <select> submits "", not undefined, and "" fails both an enum
+  // and a two-letter length. The step says the industry is the one answer
+  // we need, and until this was caught Continue silently refused until all
+  // three of these were chosen as well.
+  country: unanswered(z.string().length(2)),
   industry: z.string().min(1, "Pick the closest one. You can change it later."),
   subIndustry: z.string().optional(),
-  businessType: z.enum(["startup", "small_business", "medium_business", "other"]).optional(),
+  businessType: unanswered(z.enum(["startup", "small_business", "medium_business", "other"])),
   primaryCity: z.string().optional(),
   operatingRegions: z.string().optional(),
-  size: z.enum(["micro", "small", "medium", "large"]).optional(),
+  size: unanswered(z.enum(["micro", "small", "medium", "large"])),
 });
 
 /** Step 3 — how it makes money and what it depends on. */
@@ -103,7 +112,7 @@ export const modelSchema = z.object({
   description: z.string().optional(),
   products: z.string().optional(),
   targetCustomers: z.string().optional(),
-  salesModel: z.enum(["b2b", "b2c", "b2g", "mixed"]).optional(),
+  salesModel: unanswered(z.enum(["b2b", "b2c", "b2g", "mixed"])),
   targetMarkets: z.string().optional(),
   knownCompetitors: z.string().optional(),
   suppliers: z.string().optional(),

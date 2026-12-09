@@ -131,22 +131,44 @@ export function isSaving(low: number | null, high: number | null): boolean {
   return low + high < 0;
 }
 
+/**
+ * A date with no time in it, as the backend writes one: "2026-12-09".
+ *
+ * `new Date()` reads that form as midnight UTC, and `toLocaleDateString`
+ * then writes it in the viewer's zone -- so anybody west of Greenwich is
+ * shown the day before. A fact's effective date and a development's day
+ * are calendar dates, not instants, and the only honest way to format one
+ * is in the zone it was written in. A datetime carries its own offset and
+ * is left alone: an article published at 23:30 UTC did come out on the
+ * next day in Karachi.
+ */
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function dateOptions(
+  value: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormatOptions {
+  return DATE_ONLY.test(value) ? { ...options, timeZone: "UTC" } : options;
+}
+
 export function shortDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return date.toLocaleDateString(
+    "en-GB",
+    dateOptions(value, { day: "numeric", month: "short" })
+  );
 }
 
 export function fullDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return date.toLocaleDateString(
+    "en-GB",
+    dateOptions(value, { day: "numeric", month: "short", year: "numeric" })
+  );
 }
 
 /** "4 hours ago". Business readers check this product in the morning. */

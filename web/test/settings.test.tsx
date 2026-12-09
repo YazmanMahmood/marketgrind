@@ -104,11 +104,12 @@ function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <SettingsPage />
     </QueryClientProvider>
   );
+  return client;
 }
 
 /**
@@ -138,7 +139,7 @@ describe("saving one form", () => {
     const saved = backend();
     renderPage();
 
-    const business = await screen.findByDisplayValue("A Mill");
+    const business = await screen.findByLabelText("Company");
 
     // Type into one card and leave it unsaved, as somebody filling the page
     // in from top to bottom would.
@@ -161,7 +162,7 @@ describe("saving one form", () => {
     const saved = backend();
     renderPage();
 
-    await screen.findByDisplayValue("A Mill");
+    await screen.findByLabelText("Company");
     await user.click(within(await card("Email")).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(saved).toHaveLength(1));
@@ -196,7 +197,7 @@ describe("saving one form", () => {
 
     renderPage();
     const costs = await card("Your costs");
-    const energy = await within(costs).findByDisplayValue("15");
+    const energy = await within(costs).findByLabelText("Energy (%)");
 
     await user.clear(energy);
     await user.type(energy, "500");
@@ -206,6 +207,59 @@ describe("saving one form", () => {
     await waitFor(() =>
       expect(within(costs).getByDisplayValue("100")).toBeInTheDocument()
     );
+  });
+});
+
+describe("what a save leaves stale", () => {
+  it("marks the pages that match against the profile stale after saving it", async () => {
+    // Saving the business re-matches the reader on the server. The feed,
+    // the overview and the monitoring page all hold the old answer for a
+    // minute and none refetches on focus, so a save that only re-read the
+    // settings left a reader who changed their industry looking at the
+    // old industry's news.
+    const user = userEvent.setup();
+    const saved = backend();
+    const client = renderPage();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    await screen.findByLabelText("Company");
+    await user.click(within(await card("Your business")).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+      expect(keys).toContainEqual(["feed"]);
+      expect(keys).toContainEqual(["overview"]);
+      expect(keys).toContainEqual(["monitoring"]);
+      expect(keys).toContainEqual(["me"]);
+    });
+  });
+});
+
+describe("every field says what it is", () => {
+  it("gives each input and select an accessible name", async () => {
+    // The field wrapper used to be a span above the box, which looks like
+    // a label and is not one: a screen reader read every box on the page
+    // as "edit text", and a test could only find a field by guessing its
+    // current value. Walked rather than listed, so a new field cannot
+    // arrive without a name.
+    backend();
+    renderPage();
+    await screen.findByLabelText("Company");
+
+    const controls = Array.from(document.querySelectorAll("input, select, textarea"));
+    expect(controls.length).toBeGreaterThan(15);
+    for (const control of controls) {
+      expect(control, `${control.outerHTML} has no name`).toHaveAccessibleName();
+    }
+  });
+
+  it("ties the hint to the field it explains", async () => {
+    backend();
+    renderPage();
+
+    const revenue = await screen.findByLabelText("Monthly revenue (PKR)");
+    expect(revenue).toHaveAccessibleDescription(/not zero/);
   });
 });
 
@@ -228,7 +282,7 @@ describe("what the page says about email", () => {
     backend();
     renderPage();
 
-    await screen.findByDisplayValue("A Mill");
+    await screen.findByLabelText("Company");
     expect(screen.queryByText(/bounced/i)).not.toBeInTheDocument();
   });
 });
@@ -243,7 +297,7 @@ describe("the cost profile", () => {
     renderPage();
 
     const costs = await card("Your costs");
-    const energy = await within(costs).findByDisplayValue("15");
+    const energy = await within(costs).findByLabelText("Energy (%)");
 
     // 40 + 10 + 15 + 25 + 5. Already short of a hundred, and already saveable.
     expect(within(costs).getByText(/95%/)).toBeInTheDocument();
@@ -264,7 +318,7 @@ describe("the cost profile", () => {
     renderPage();
 
     const costs = await card("Your costs");
-    await within(costs).findByDisplayValue("15");
+    await within(costs).findByLabelText("Energy (%)");
     await user.click(within(costs).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(saved).toHaveLength(1));

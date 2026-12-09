@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -47,6 +47,7 @@ import {
  */
 export default function OnboardingPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<Partial<OnboardingValues>>({});
 
@@ -57,6 +58,16 @@ export default function OnboardingPage() {
   const save = useMutation({
     mutationFn: (payload: Partial<OnboardingValues>) =>
       api.saveOnboarding(payload as Record<string, unknown>),
+    // The shell read `/me` before this page opened, and the overview may
+    // have been visited on the way in. Both are cached for a minute and
+    // neither refetches on focus, so without this the sidebar would go on
+    // showing no company and the overview an empty feed, after the profile
+    // that fills both had been saved.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["me"] }),
+        queryClient.invalidateQueries({ queryKey: ["overview"] }),
+      ]),
   });
 
   // Competitor discovery, started as soon as the industry is known and read
@@ -737,6 +748,7 @@ function CommodityPicker({
             event.preventDefault();
             add();
           }}
+          aria-label="Something else you buy"
           placeholder="Something else you buy"
           className="w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
         />

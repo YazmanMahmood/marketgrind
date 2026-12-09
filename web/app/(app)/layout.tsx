@@ -31,7 +31,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (error instanceof ApiError && error.isUnauthorised) {
-      const next = encodeURIComponent(window.location.pathname);
+      // Path and query together. A filtered feed or a shared link to one
+      // development is the page they asked for, and sending them back to
+      // the bare path after signing in would quietly drop the filters.
+      const next = encodeURIComponent(window.location.pathname + window.location.search);
       router.replace(`/login?next=${next}`);
     }
   }, [error, router]);

@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { isSaving, money, moneyIn, percent, points, range } from "@/lib/format";
+import {
+  fullDate,
+  isSaving,
+  money,
+  moneyIn,
+  percent,
+  points,
+  range,
+  shortDate,
+} from "@/lib/format";
 
 /**
  * How figures are written.
@@ -100,6 +109,42 @@ describe("percent and points", () => {
     // two get confused, so they have separate functions — and separate
     // tests, so that a later "tidy-up" cannot quietly merge them.
     expect(points(1)).not.toBe(percent(1));
+  });
+});
+
+describe("dates", () => {
+  // Node reads TZ when a Date is formatted, so a test can put the viewer
+  // in California. Somewhere west of Greenwich is the point: UTC midnight
+  // is the evening before there.
+  const zone = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "America/Los_Angeles";
+  });
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it("keeps a date-only string on its own day wherever it is read", () => {
+    // "2026-12-09" is a calendar date, not an instant. Parsed as UTC
+    // midnight and written in Los Angeles it became 8 December, and every
+    // effective date and development day was shown a day early to anybody
+    // west of Greenwich.
+    expect(fullDate("2026-12-09")).toBe("9 Dec 2026");
+    expect(shortDate("2026-12-09")).toBe("9 Dec");
+  });
+
+  it("still places a datetime in the viewer's own zone", () => {
+    // An article published at three in the morning UTC did come out the
+    // evening before in Los Angeles. A datetime carries its offset and is
+    // left alone; only the bare date is pinned.
+    expect(fullDate("2026-12-09T03:00:00Z")).toBe("8 Dec 2026");
+    expect(shortDate("2026-12-09T03:00:00Z")).toBe("8 Dec");
+  });
+
+  it("says nothing rather than a date when there is none", () => {
+    expect(fullDate(null)).toBe("—");
+    expect(shortDate("not a date")).toBe("—");
   });
 });
 

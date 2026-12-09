@@ -1,0 +1,68 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import FeedPage from "@/app/(app)/feed/page";
+
+/**
+ * The feed's filters.
+ *
+ * They live in the URL, and the search box keeps its own draft so that
+ * typing does not fire a request per keystroke. That makes two copies of
+ * the query, and "Clear filters" has to clear both: the toolbar's button
+ * did, and the one in the empty state did not — so a search that found
+ * nothing was cleared from the URL and left sitting in the box above an
+ * unfiltered list, looking like the thing that had produced it.
+ */
+
+const mocks = vi.hoisted(() => ({
+  feed: vi.fn(),
+  replace: vi.fn(),
+  searchParams: new URLSearchParams(),
+}));
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/api")>();
+  return { ...original, api: { feed: mocks.feed } };
+});
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/feed",
+  useSearchParams: () => mocks.searchParams,
+  useRouter: () => ({ push: vi.fn(), replace: mocks.replace }),
+}));
+
+function mount() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <FeedPage />
+    </QueryClientProvider>
+  );
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+  mocks.searchParams = new URLSearchParams();
+});
+
+describe("clearing the filters from the empty state", () => {
+  it("empties the search box as well as the URL", async () => {
+    const user = userEvent.setup();
+    mocks.searchParams = new URLSearchParams("q=bitumen");
+    mocks.feed.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 25 });
+    mount();
+
+    await screen.findByText("Nothing matches these filters.");
+    const box = screen.getByLabelText("Search");
+    expect(box).toHaveValue("bitumen");
+
+    // Two buttons say "Clear filters" once a filter is active: the toolbar's
+    // and the empty state's. The second is the one that forgot the box.
+    const buttons = screen.getAllByRole("button", { name: "Clear filters" });
+    await user.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/feed"));
+    expect(box).toHaveValue("");
+  });
+});

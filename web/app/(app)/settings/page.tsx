@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   Button,
@@ -149,15 +149,70 @@ function useSave<T>(
         queryFn: api.settings,
       });
       adopt?.(fresh);
+      // Saving interests or the business re-matches the reader on the
+      // server, so what the feed, the overview and the monitoring page hold
+      // is now a minute-old answer to a different question. Marked stale
+      // after every card's save rather than the two that need it: an extra
+      // refetch costs nothing, and a card that forgot would cost a reader
+      // who changed what they watch and saw no change.
+      await Promise.all(
+        [["feed"], ["overview"], ["monitoring"], ["me"]].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey })
+        )
+      );
     },
   });
 }
 
+/**
+ * A heading for a group of chips. No single control answers to it, which is
+ * why it is a span and not a `<label>`: a label pointing at nothing is read
+ * out as nothing.
+ */
 function Label({ children, hint }: { children: React.ReactNode; hint?: string }) {
   return (
     <div>
       <span className="text-xs font-medium text-ink-muted">{children}</span>
       {hint && <p className="mt-0.5 text-2xs text-ink-subtle">{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * A label and the one control it names.
+ *
+ * The control is rendered by the caller with the id this hands it, so the
+ * `<label htmlFor>` and the input agree without either having to know the
+ * other's name. That is the difference between "Company" and "edit text"
+ * to a screen reader, and between finding a field and guessing at its
+ * current value to a test. The id comes from React, so seven cards' worth
+ * of fields cannot collide and the server and the browser produce the same
+ * one.
+ */
+function Field({
+  label,
+  hint,
+  className,
+  children,
+}: {
+  label: React.ReactNode;
+  hint?: string;
+  className?: string;
+  children: (control: { id: string; "aria-describedby"?: string }) => React.ReactNode;
+}) {
+  const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="text-xs font-medium text-ink-muted">
+        {label}
+      </label>
+      {hint && (
+        <p id={hintId} className="mt-0.5 text-2xs text-ink-subtle">
+          {hint}
+        </p>
+      )}
+      {children({ id, "aria-describedby": hintId })}
     </div>
   );
 }
@@ -185,14 +240,16 @@ function Select({
   onChange,
   options,
   placeholder,
+  ...props
 }: {
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
   placeholder?: string;
-}) {
+} & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange">) {
   return (
     <select
+      {...props}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       className="mt-1 w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
@@ -297,17 +354,19 @@ function EmailCard({ settings }: { settings: Settings }) {
               setDraft({ ...draft, immediateAlertsEnabled })
             }
           />
-          <div className="max-w-[12rem]">
-            <Label>Digest hour</Label>
-            <Select
-              value={String(draft.digestHour)}
-              onChange={(value) => setDraft({ ...draft, digestHour: Number(value) })}
-              options={Array.from({ length: 24 }, (_, hour) => ({
-                value: String(hour),
-                label: `${String(hour).padStart(2, "0")}:00`,
-              }))}
-            />
-          </div>
+          <Field label="Digest hour" className="max-w-[12rem]">
+            {(control) => (
+              <Select
+                {...control}
+                value={String(draft.digestHour)}
+                onChange={(value) => setDraft({ ...draft, digestHour: Number(value) })}
+                options={Array.from({ length: 24 }, (_, hour) => ({
+                  value: String(hour),
+                  label: `${String(hour).padStart(2, "0")}:00`,
+                }))}
+              />
+            )}
+          </Field>
 
           {/* A bounce is the address being broken, not a preference. Turning
               email back on does not clear it, so the page says so rather than
@@ -404,6 +463,7 @@ function InterestsCard({ settings }: { settings: Settings }) {
             <TextInput
               value={other}
               onChange={setOther}
+              aria-label="Another city"
               placeholder="Somewhere else"
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
@@ -439,59 +499,79 @@ function BusinessCard({ settings }: { settings: Settings }) {
       <CardHeader title="Your business" hint="What we match the news against." />
       <CardBody>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label>Your name</Label>
-            <TextInput value={draft.fullName ?? ""} onChange={set("fullName")} />
-          </div>
-          <div>
-            <Label>Company</Label>
-            <TextInput value={draft.companyName ?? ""} onChange={set("companyName")} />
-          </div>
-          <div>
-            <Label>Phone</Label>
-            <TextInput value={draft.phone ?? ""} onChange={set("phone")} />
-          </div>
-          <div>
-            <Label>Industry</Label>
-            <Select
-              value={draft.industry ?? ""}
-              onChange={set("industry")}
-              options={settings.industries}
-              placeholder="Choose one"
-            />
-          </div>
-          <div>
-            <Label>Size</Label>
-            <Select
-              value={draft.size ?? ""}
-              onChange={set("size")}
-              options={settings.sizes}
-              placeholder="Choose one"
-            />
-          </div>
-          <div>
-            <Label>Revenue</Label>
-            <Select
-              value={draft.revenueRange ?? ""}
-              onChange={set("revenueRange")}
-              options={settings.revenueRanges}
-              placeholder="Rather not say"
-            />
-          </div>
+          <Field label="Your name">
+            {(control) => (
+              <TextInput {...control} value={draft.fullName ?? ""} onChange={set("fullName")} />
+            )}
+          </Field>
+          <Field label="Company">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={draft.companyName ?? ""}
+                onChange={set("companyName")}
+              />
+            )}
+          </Field>
+          <Field label="Phone">
+            {(control) => (
+              <TextInput {...control} value={draft.phone ?? ""} onChange={set("phone")} />
+            )}
+          </Field>
+          <Field label="Industry">
+            {(control) => (
+              <Select
+                {...control}
+                value={draft.industry ?? ""}
+                onChange={set("industry")}
+                options={settings.industries}
+                placeholder="Choose one"
+              />
+            )}
+          </Field>
+          <Field label="Size">
+            {(control) => (
+              <Select
+                {...control}
+                value={draft.size ?? ""}
+                onChange={set("size")}
+                options={settings.sizes}
+                placeholder="Choose one"
+              />
+            )}
+          </Field>
+          <Field label="Revenue">
+            {(control) => (
+              <Select
+                {...control}
+                value={draft.revenueRange ?? ""}
+                onChange={set("revenueRange")}
+                options={settings.revenueRanges}
+                placeholder="Rather not say"
+              />
+            )}
+          </Field>
         </div>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label hint="What you sell.">Main products</Label>
-            <TextInput value={draft.mainProducts ?? ""} onChange={set("mainProducts")} />
-          </div>
-          <div>
-            <Label hint="What you buy to make them.">Main materials</Label>
-            <TextInput
-              value={draft.mainMaterials ?? ""}
-              onChange={set("mainMaterials")}
-            />
-          </div>
+          <Field label="Main products" hint="What you sell.">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={draft.mainProducts ?? ""}
+                onChange={set("mainProducts")}
+              />
+            )}
+          </Field>
+          <Field label="Main materials" hint="What you buy to make them.">
+            {(control) => (
+              <TextInput
+                {...control}
+                value={draft.mainMaterials ?? ""}
+                onChange={set("mainMaterials")}
+              />
+            )}
+          </Field>
         </div>
 
         <SaveRow
@@ -541,18 +621,20 @@ function CostsCard({ settings }: { settings: Settings }) {
       <CardBody>
         <div className="grid gap-3 sm:grid-cols-2">
           {COST_FIELDS.map((field) => (
-            <div key={field.key}>
-              <Label>{field.label} (%)</Label>
-              <TextInput
-                type="number"
-                min={0}
-                max={100}
-                value={String(draft[field.key] ?? 0)}
-                onChange={(value) =>
-                  setDraft({ ...draft, [field.key]: Number(value) || 0 })
-                }
-              />
-            </div>
+            <Field key={field.key} label={`${field.label} (%)`}>
+              {(control) => (
+                <TextInput
+                  {...control}
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={String(draft[field.key] ?? 0)}
+                  onChange={(value) =>
+                    setDraft({ ...draft, [field.key]: Number(value) || 0 })
+                  }
+                />
+              )}
+            </Field>
           ))}
         </div>
 
@@ -566,35 +648,41 @@ function CostsCard({ settings }: { settings: Settings }) {
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label hint="Left empty means “we have not asked”, which is not zero.">
-              Monthly revenue ({draft.currency})
-            </Label>
-            <TextInput
-              type="number"
-              min={0}
-              value={draft.monthlyRevenue === null ? "" : String(draft.monthlyRevenue)}
-              onChange={(value) =>
-                setDraft({
-                  ...draft,
-                  monthlyRevenue: value === "" ? null : Number(value),
-                })
-              }
-            />
-          </div>
-          <div>
-            <Label hint="What you owe. Blank is different from nothing.">
-              Borrowings ({draft.currency})
-            </Label>
-            <TextInput
-              type="number"
-              min={0}
-              value={draft.borrowings === null ? "" : String(draft.borrowings)}
-              onChange={(value) =>
-                setDraft({ ...draft, borrowings: value === "" ? null : Number(value) })
-              }
-            />
-          </div>
+          <Field
+            label={`Monthly revenue (${draft.currency})`}
+            hint="Left empty means “we have not asked”, which is not zero."
+          >
+            {(control) => (
+              <TextInput
+                {...control}
+                type="number"
+                min={0}
+                value={draft.monthlyRevenue === null ? "" : String(draft.monthlyRevenue)}
+                onChange={(value) =>
+                  setDraft({
+                    ...draft,
+                    monthlyRevenue: value === "" ? null : Number(value),
+                  })
+                }
+              />
+            )}
+          </Field>
+          <Field
+            label={`Borrowings (${draft.currency})`}
+            hint="What you owe. Blank is different from nothing."
+          >
+            {(control) => (
+              <TextInput
+                {...control}
+                type="number"
+                min={0}
+                value={draft.borrowings === null ? "" : String(draft.borrowings)}
+                onChange={(value) =>
+                  setDraft({ ...draft, borrowings: value === "" ? null : Number(value) })
+                }
+              />
+            )}
+          </Field>
         </div>
 
         <div className="mt-3">
@@ -789,26 +877,28 @@ function PasswordCard() {
       />
       <CardBody>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <Label>Current password</Label>
-            <TextInput
-              type="password"
-              autoComplete="current-password"
-              value={current}
-              onChange={setCurrent}
-            />
-          </div>
-          <div>
-            <Label hint="At least 12 characters. Length is what matters.">
-              New password
-            </Label>
-            <TextInput
-              type="password"
-              autoComplete="new-password"
-              value={next}
-              onChange={setNext}
-            />
-          </div>
+          <Field label="Current password">
+            {(control) => (
+              <TextInput
+                {...control}
+                type="password"
+                autoComplete="current-password"
+                value={current}
+                onChange={setCurrent}
+              />
+            )}
+          </Field>
+          <Field label="New password" hint="At least 12 characters. Length is what matters.">
+            {(control) => (
+              <TextInput
+                {...control}
+                type="password"
+                autoComplete="new-password"
+                value={next}
+                onChange={setNext}
+              />
+            )}
+          </Field>
         </div>
 
         <SaveRow

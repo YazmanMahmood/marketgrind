@@ -39,9 +39,12 @@ const RULES: Record<string, { title: string; what: string; nothing: string }> = 
     nothing: "You are not tracking any company yet.",
   },
   dependency: {
-    title: "Something you buy",
-    what: "A material or input of yours that the article names a price or supply change for.",
-    nothing: "Nothing is listed as something you buy.",
+    // Buy *or sell*: the matcher reads the products a business makes beside
+    // the materials it buys, because a price move in either reaches them.
+    // A weaving mill saw "greige fabric" listed under "something you buy".
+    title: "Something you buy or sell",
+    what: "A material you buy or a product you sell that the article names a price or supply change for.",
+    nothing: "Nothing is listed as something you buy or sell.",
   },
   city: {
     title: "A city you operate in",

@@ -62,6 +62,7 @@ export default function AskPage() {
             <textarea
               value={question}
               onChange={(textEvent) => setQuestion(textEvent.target.value)}
+              aria-label="Your question"
               rows={2}
               maxLength={500}
               placeholder="How are fuel prices affecting my business?"

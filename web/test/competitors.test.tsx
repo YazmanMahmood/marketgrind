@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import CompetitorsPage from "@/app/(app)/competitors/page";
+import type { Competitor, Competitors } from "@/lib/types";
+
+/**
+ * The competitors page.
+ *
+ * Confirming a suggestion changes who is watched, and four other pages
+ * repeat that: the overview's competitor tiles, the feed (the matcher's
+ * first rule is "a company you track"), the companies list and the
+ * competitive analysis. All of them are cached for a minute with no refetch
+ * on focus, so a decision that refreshed only this page left a reader who
+ * confirmed a competitor and opened the overview to see it finding nothing.
+ */
+
+const mocks = vi.hoisted(() => ({
+  competitors: vi.fn(),
+  decideCompetitor: vi.fn(),
+  suggestCompetitors: vi.fn(),
+  competitorSocial: vi.fn(),
+}));
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/api")>();
+  return { ...original, api: { ...mocks } };
+});
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/competitors",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+// echarts wants a canvas; jsdom has none.
+vi.mock("@/components/charts", () => ({ ActivityStripChart: () => null }));
+
+const SUGGESTED: Competitor = {
+  id: 3,
+  name: "Lucky Cement",
+  relationship: "competitor",
+  status: "suggested",
+  sector: "cement",
+  website: null,
+  headOffice: null,
+  notes: null,
+  suggestionNote: "Named in two articles about Punjab contracts.",
+  competitorType: "direct",
+  scale: "peer",
+  evidenceLevel: "observed",
+  evidenceArticleId: 12,
+  evidenceUrl: null,
+  evidenceSnippet: "Lucky Cement won the Lahore ring road supply",
+  confidence: 0.7,
+  location: "Karachi",
+  mentions: 2,
+  developmentCount: 0,
+  latest: null,
+};
+
+const DATA: Competitors = {
+  confirmed: [],
+  suggested: [SUGGESTED],
+  developments: [],
+  discoveryAvailable: false,
+  windowDays: 90,
+  windowChoices: [30, 90, 180],
+  sort: "newest",
+  developmentsLimitation: "Nothing is watched yet.",
+};
+
+function mount() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <CompetitorsPage />
+    </QueryClientProvider>
+  );
+  return client;
+}
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("deciding on a suggestion", () => {
+  it("marks every page that repeats the watchlist stale", async () => {
+    const user = userEvent.setup();
+    mocks.competitors.mockResolvedValue(DATA);
+    mocks.decideCompetitor.mockResolvedValue({ ok: true, message: "Watching." });
+    const client = mount();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    await user.click(await screen.findByRole("button", { name: "Watch" }));
+    await waitFor(() => expect(mocks.decideCompetitor).toHaveBeenCalledWith(3, true));
+
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+      expect(keys).toContainEqual(["competitors"]);
+      expect(keys).toContainEqual(["overview"]);
+      expect(keys).toContainEqual(["feed"]);
+      expect(keys).toContainEqual(["companies"]);
+      // The analysis page keys by ["competitive-analysis", days]; the
+      // prefix matches every window.
+      expect(keys).toContainEqual(["competitive-analysis"]);
+    });
+  });
+});

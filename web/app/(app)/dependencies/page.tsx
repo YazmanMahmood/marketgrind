@@ -161,6 +161,7 @@ export default function DependenciesPage() {
               <input
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
+                aria-label="Something you buy"
                 placeholder="Scaffolding, shuttering ply, bitumen…"
                 className="min-w-0 flex-1 rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-olive"
                 maxLength={120}

@@ -69,6 +69,7 @@ export default function EvaluatePage() {
             <textarea
               value={idea}
               onChange={(event) => setIdea(event.target.value)}
+              aria-label="Your idea"
               rows={3}
               maxLength={600}
               placeholder="An online furniture marketplace for Lahore, selling to households rather than offices."
