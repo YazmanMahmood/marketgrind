@@ -414,6 +414,30 @@ class OpportunitiesOut(Camel):
     window_choices: list[int] = Field(default_factory=list)
 
 
+class AlertItemOut(Camel):
+    article_id: int
+    title: str
+
+
+class AlertOut(Camel):
+    """One email the product sent: what, when, whether it went."""
+
+    id: int
+    kind: str
+    subject: str | None = None
+    item_count: int = 0
+    status: str
+    sent_at: dt.datetime | None = None
+    items: list[AlertItemOut] = Field(default_factory=list)
+
+
+class AlertsOut(Camel):
+    items: list[AlertOut] = Field(default_factory=list)
+    total: int = 0
+    email_enabled: bool = True
+    digest_hour: int | None = None
+
+
 class MarketTopicOut(Camel):
     topic: str
     count: int

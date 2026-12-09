@@ -73,7 +73,7 @@ export const NAV: NavGroup[] = [
   {
     label: "Workspace",
     items: [
-      { href: "/alerts", label: "Alerts", icon: AlertTriangle, ready: false },
+      { href: "/alerts", label: "Alerts", icon: AlertTriangle, ready: true },
       { href: "/newsletters", label: "Newsletters", icon: Mail, ready: false },
       { href: "/sources", label: "Sources", icon: Activity, ready: false },
       { href: "/settings", label: "Business Profile", icon: UserCircle, ready: true },

@@ -458,6 +458,69 @@ def write_competitive_analysis(
     return serialise.competitive_analysis(data, analysis.WINDOW_CHOICES)
 
 
+@router.get("/alerts", response_model=schemas.AlertsOut)
+def alerts(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """What has been sent to this reader, newest first.
+
+    A record, not a feed: the rows the sender wrote when it sent, with the
+    articles each carried, so "did my digest go?" has an answer on screen.
+    """
+    from app.models.content import Article
+    from app.models.matching import Notification, NotificationItem
+
+    rows = list(
+        db.scalars(
+            select(Notification)
+            .where(Notification.user_id == user.id)
+            .order_by(Notification.created_at.desc())
+            .limit(limit)
+        )
+    )
+    total = db.scalar(
+        select(func.count(Notification.id)).where(Notification.user_id == user.id)
+    ) or 0
+
+    ids = [row.id for row in rows]
+    items_by_notification: dict[int, list] = {}
+    if ids:
+        for item, article in db.execute(
+            select(NotificationItem, Article)
+            .join(Article, Article.id == NotificationItem.article_id)
+            .where(NotificationItem.notification_id.in_(ids))
+        ):
+            items_by_notification.setdefault(item.notification_id, []).append(
+                schemas.AlertItemOut(article_id=article.id, title=article.display_title)
+            )
+
+    # Email is "on" when either kind may go and the address is not
+    # suppressed; the settings page shows the same three facts separately.
+    enabled = (
+        (user.digest_enabled or user.immediate_alerts_enabled)
+        and user.email_suppressed_at is None
+    )
+    return schemas.AlertsOut(
+        items=[
+            schemas.AlertOut(
+                id=row.id,
+                kind=row.kind.value,
+                subject=row.subject,
+                item_count=row.item_count,
+                status=row.status.value,
+                sent_at=row.sent_at,
+                items=items_by_notification.get(row.id, []),
+            )
+            for row in rows
+        ],
+        total=total,
+        email_enabled=bool(enabled),
+        digest_hour=user.digest_hour if user.digest_enabled else None,
+    )
+
+
 @router.get("/analysis/market", response_model=schemas.MarketAnalysisOut)
 def market_analysis(
     user: User = Depends(require_api_user),

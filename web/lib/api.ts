@@ -32,6 +32,7 @@ import type {
   DependencyHistory,
   Development,
   Evaluation,
+  Alerts,
   Companies,
   CompetitiveAnalysis,
   Facts,
@@ -253,6 +254,9 @@ export const api = {
 
   writeCompetitiveAnalysis: (days: number) =>
     post<CompetitiveAnalysis>("/api/v1/analysis/competitive", { days }),
+
+  alerts: (filters: { limit?: number } = {}) =>
+    request<Alerts>(`/api/v1/alerts${query(filters)}`),
 
   marketAnalysis: (filters: { days?: number } = {}) =>
     request<MarketAnalysis>(`/api/v1/analysis/market${query(filters)}`),

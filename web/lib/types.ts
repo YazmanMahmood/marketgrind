@@ -377,6 +377,29 @@ export interface MarketAnalysis {
   limitation: string;
 }
 
+export interface AlertItem {
+  articleId: number;
+  title: string;
+}
+
+/** One email the product sent this reader: what, when, whether it arrived. */
+export interface Alert {
+  id: number;
+  kind: "immediate" | "digest" | "weekly" | string;
+  subject: string | null;
+  itemCount: number;
+  status: string;
+  sentAt: string | null;
+  items: AlertItem[];
+}
+
+export interface Alerts {
+  items: Alert[];
+  total: number;
+  emailEnabled: boolean;
+  digestHour: number | null;
+}
+
 export interface Disruption {
   companyId: number;
   companyName: string;
