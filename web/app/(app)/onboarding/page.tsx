@@ -220,8 +220,10 @@ export default function OnboardingPage() {
                   />
                   <ChoiceOrOther
                     label="Primary city"
+                    hint="We cover these cities. Pick the one you are based in."
                     options={cityNames}
                     value={primaryCity}
+                    allowOther={false}
                     onChange={(next) => {
                       set("primaryCity", next);
                       // Areas belong to a city; a new city starts with none.
@@ -230,9 +232,10 @@ export default function OnboardingPage() {
                   />
                 </div>
                 {areaOptions.length > 0 && (
-                  <ChipsField
+                  <PickMany
                     label={`Areas of ${primaryCity} you operate in`}
                     hint="Industrial estates and trade districts. Local disruption follows these."
+                    placeholder="Add an area…"
                     options={areaOptions}
                     value={(form.watch("areas") as string) ?? ""}
                     onChange={(next) => set("areas", next)}
@@ -251,13 +254,13 @@ export default function OnboardingPage() {
                   />
                   <Field label="Website" {...field("website")} hint="Optional." />
                 </div>
-                <ChipsField
-                  label="Other places you operate"
-                  hint={`Other cities in ${market?.name ?? "your market"}; add any that are missing.`}
+                <PickMany
+                  label="Other cities you operate in"
+                  hint={`The other cities we cover in ${market?.name ?? "your market"}.`}
+                  placeholder="Add a city…"
                   options={otherCities}
                   value={(form.watch("operatingRegions") as string) ?? ""}
                   onChange={(next) => set("operatingRegions", next)}
-                  allowOther
                 />
                 {form.formState.errors.website && (
                   <p className="text-xs text-terracotta-ink">
@@ -790,15 +793,18 @@ function ChoiceOrOther({
   options,
   value,
   onChange,
+  allowOther = true,
 }: {
   label: string;
   hint?: string;
   options: string[];
   value: string;
   onChange: (next: string) => void;
+  /** False for a list that is the whole answer: the cities we cover. */
+  allowOther?: boolean;
 }) {
   const listed = options.includes(value);
-  const [typing, setTyping] = useState(Boolean(value) && !listed);
+  const [typing, setTyping] = useState(allowOther && Boolean(value) && !listed);
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
     <div>
@@ -825,9 +831,9 @@ function ChoiceOrOther({
             {option}
           </option>
         ))}
-        <option value="__other__">Other…</option>
+        {allowOther && <option value="__other__">Other…</option>}
       </select>
-      {typing && (
+      {allowOther && typing && (
         <input
           aria-label={`${label} (other)`}
           value={value}
@@ -847,6 +853,73 @@ function ChoiceOrOther({
  * it replaces already held -- a reader who typed "Korangi, Landhi" and one
  * who ticked them end up with the same profile.
  */
+/**
+ * Several from a long list: a dropdown that adds what you pick as a tag,
+ * and nothing that is not on the list. A city may have twenty areas and
+ * a market twenty cities; a row of twenty chips is a wall, a dropdown is
+ * not. Same comma-separated string as `ChipsField`.
+ */
+function PickMany({
+  label,
+  hint,
+  placeholder,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  placeholder: string;
+  options: string[];
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const chosen = items(value).filter((item) => options.includes(item));
+  const remaining = options.filter((item) => !chosen.includes(item));
+  const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+      </label>
+      <select
+        id={id}
+        value=""
+        onChange={(event) => {
+          const item = event.target.value;
+          if (item) onChange([...chosen, item].join(", "));
+        }}
+        className={INPUT}
+        disabled={remaining.length === 0}
+      >
+        <option value="">{remaining.length === 0 ? "All added" : placeholder}</option>
+        {remaining.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      {chosen.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {chosen.map((item) => (
+            <button
+              key={item}
+              type="button"
+              title="Remove"
+              aria-label={`Remove ${item}`}
+              onClick={() => onChange(chosen.filter((entry) => entry !== item).join(", "))}
+              className={CHIP_ON}
+            >
+              {item} ×
+            </button>
+          ))}
+        </div>
+      )}
+      {hint && <p className="mt-1 text-xs text-ink-subtle">{hint}</p>}
+    </div>
+  );
+}
+
 function ChipsField({
   label,
   hint,

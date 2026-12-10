@@ -13,9 +13,11 @@ def test_every_launched_market_offers_cities_and_every_city_its_areas() -> None:
     for country in payload["countries"]:
         assert country["cities"], f"{country['name']} offers no cities"
         assert all(city["name"] for city in country["cities"])
-    # The biggest city of each market has areas to pick from.
-    for first in ("Karachi", "Riyadh", "Dubai", "Doha", "Muscat", "Kuwait City", "Manama"):
-        assert geo.areas_for(first), f"{first} has no areas"
+    # Every city offered has areas to pick from: the areas box is a dropdown
+    # with nothing to type into, so a city without areas is a dead end.
+    for country in payload["countries"]:
+        for city in country["cities"]:
+            assert city["areas"], f"{city['name']} has no areas"
 
 
 def test_areas_are_found_whatever_the_case_and_never_for_an_unknown_city() -> None:

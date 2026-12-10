@@ -70,6 +70,9 @@ AREAS: dict[str, tuple[str, ...]] = {
     "Hyderabad": ("SITE Hyderabad", "Kotri Industrial Area", "Latifabad", "Autobhan Road"),
     "Sukkur": ("Sukkur Industrial Estate", "Rohri", "Military Road"),
     "Sheikhupura": ("Sheikhupura Industrial Estate", "Lahore-Sheikhupura Road"),
+    "Gujrat": ("Gujrat Industrial Estate", "Small Industries Estate Gujrat", "GT Road", "Rehman Shaheed Road"),
+    "Sargodha": ("Sargodha Industrial Estate", "Lahore Road", "Faisalabad Road", "University Road"),
+    "Bahawalpur": ("Bahawalpur Industrial Estate", "Ahmedpur Road", "Yazman Road", "Model Town"),
     # Saudi Arabia
     "Riyadh": ("2nd Industrial City", "3rd Industrial City", "Olaya", "Al Malaz", "Sulay", "Exit 18", "King Abdullah Financial District"),
     "Jeddah": ("Jeddah Industrial City", "Al Balad", "Islamic Port area", "Al Khalidiyah", "Al Rawdah"),
@@ -77,6 +80,10 @@ AREAS: dict[str, tuple[str, ...]] = {
     "Khobar": ("Al Khobar Corniche", "Thuqbah", "Al Rakah"),
     "Jubail": ("Jubail Industrial City", "Jubail 2"),
     "Yanbu": ("Yanbu Industrial City", "Yanbu Al Bahr"),
+    "Makkah": ("Makkah Industrial City", "Al Aziziyah", "Al Shawqiyah", "Al Nuzha"),
+    "Madinah": ("Madinah Industrial City", "Knowledge Economic City", "Qurban"),
+    "Tabuk": ("Tabuk Industrial City", "Al Faisaliyah"),
+    "Abha": ("Abha Industrial City", "Al Mansak", "Khamis Mushait Road"),
     # United Arab Emirates
     "Dubai": (
         "Jebel Ali Free Zone", "Al Quoz", "Deira", "Bur Dubai", "Dubai Industrial City",
@@ -88,18 +95,21 @@ AREAS: dict[str, tuple[str, ...]] = {
     "Ras Al Khaimah": ("RAKEZ", "Al Ghail Industrial", "Al Hamra"),
     "Fujairah": ("Fujairah Free Zone", "Port of Fujairah", "Fujairah Industrial Area"),
     "Al Ain": ("Al Ain Industrial City", "Sanaiya"),
+    "Umm Al Quwain": ("UAQ Free Trade Zone", "Umm Al Quwain Industrial Area", "Al Salamah Industrial"),
     # Qatar
     "Doha": ("Industrial Area", "West Bay", "Al Sadd", "Msheireb", "Old Airport area", "Salwa Road"),
     "Mesaieed": ("Mesaieed Industrial City",),
     "Al Wakrah": ("Hamad Port area", "Al Wakrah Industrial"),
     "Lusail": ("Lusail Marina", "Energy City"),
     "Al Khor": ("Ras Laffan Industrial City",),
+    "Al Rayyan": ("New Industrial Area", "Al Gharrafa", "Education City"),
     # Oman
     "Muscat": ("Rusayl Industrial Estate", "Ruwi", "Al Khuwair", "Ghala", "Seeb", "Wadi Kabir"),
     "Sohar": ("Sohar Industrial Estate", "Sohar Port and Freezone"),
     "Salalah": ("Salalah Free Zone", "Raysut Industrial Estate"),
     "Duqm": ("Duqm Special Economic Zone",),
     "Nizwa": ("Nizwa Industrial Estate",),
+    "Sur": ("Sur Industrial Estate", "Qalhat"),
     # Kuwait
     "Kuwait City": ("Shuwaikh Industrial Area", "Sharq", "Mirqab", "Al Rai"),
     "Ahmadi": ("Shuaiba Industrial Area", "Mina Abdullah", "Fahaheel"),
@@ -112,6 +122,7 @@ AREAS: dict[str, tuple[str, ...]] = {
     "Muharraq": ("Hidd Industrial Area", "Bahrain International Airport area"),
     "Hamad Town": ("Salman Industrial City (BIIP)",),
     "Riffa": ("Riffa commercial",),
+    "Isa Town": ("Isa Town commercial", "Isa Town Gate"),
 }
 
 #: What a business in each industry usually is, offered as a list.
