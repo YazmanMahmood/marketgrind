@@ -1,3 +1,4 @@
+import { Info } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/cn";
@@ -39,12 +40,7 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section
-      className={cn(
-        "rounded-lg border border-line bg-paper shadow-[var(--shadow-card)]",
-        className
-      )}
-    >
+    <section className={cn("rounded-lg border border-line bg-paper", className)}>
       {children}
     </section>
   );
@@ -53,17 +49,36 @@ export function Card({
 export function CardHeader({
   title,
   hint,
+  help,
   action,
 }: {
   title: string;
-  hint?: string;
+  /** A fact about the card: a count, a period. Shown under the title. */
+  hint?: React.ReactNode;
+  /** A sentence about how to read the card. Behind a small mark: there for
+   *  the reader who wants it, out of the way of the one who does not. It
+   *  used to sit under every title, and twelve cards on a page made twelve
+   *  paragraphs before a single figure. */
+  help?: string;
   action?: React.ReactNode;
 }) {
   return (
-    <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-        {hint && <p className="mt-0.5 text-xs text-ink-subtle">{hint}</p>}
+    <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold tracking-tight">{title}</h2>
+          {hint && <p className="mt-0.5 text-xs text-ink-subtle">{hint}</p>}
+        </div>
+        {help && (
+          <span
+            role="img"
+            aria-label={help}
+            title={help}
+            className="grid shrink-0 cursor-help text-ink-subtle/70 hover:text-ink-muted"
+          >
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        )}
       </div>
       {action}
     </header>
@@ -77,7 +92,7 @@ export function CardBody({
   className?: string;
   children: React.ReactNode;
 }) {
-  return <div className={cn("px-4 py-3", className)}>{children}</div>;
+  return <div className={cn("px-5 py-3", className)}>{children}</div>;
 }
 
 export function Chip({
@@ -112,31 +127,39 @@ export function Stat({
   hint,
   tone = "neutral",
   href,
+  flush = false,
 }: {
   label: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
   tone?: Tone;
   href?: string;
+  /** No frame of its own: for a row of figures inside one card, divided by
+   *  hairlines, rather than a row of boxes. */
+  flush?: boolean;
 }) {
   const body = (
     <>
-      <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
-        {label}
-      </p>
-      <p className={cn("tabular mt-1.5 text-2xl leading-none font-semibold", TONE_TEXT[tone])}>
+      <p className="text-2xs font-medium tracking-[0.1em] text-ink-subtle uppercase">{label}</p>
+      <p className={cn("tabular mt-2 font-serif text-3xl leading-none", TONE_TEXT[tone])}>
         {value}
       </p>
-      {hint && <p className="mt-1.5 text-xs text-ink-subtle">{hint}</p>}
+      {hint && <p className="mt-2 text-xs text-ink-subtle">{hint}</p>}
     </>
   );
-  const frame = "block rounded-lg border border-line bg-paper px-4 py-3 shadow-[var(--shadow-card)]";
+  const frame = flush
+    ? "block px-5 py-4"
+    : "block rounded-lg border border-line bg-paper px-5 py-4";
 
   if (href) {
     return (
       <Link
         href={href}
-        className={cn(frame, "transition-colors hover:border-line-strong hover:bg-paper/80")}
+        className={cn(
+          frame,
+          "transition-colors",
+          flush ? "hover:bg-ivory/60" : "hover:border-line-strong"
+        )}
       >
         {body}
       </Link>
@@ -162,8 +185,8 @@ export function PageHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="font-serif text-2xl leading-tight tracking-tight">{title}</h1>
-        {lede && <p className="mt-1 max-w-prose text-sm text-ink-muted">{lede}</p>}
+        <h1 className="font-serif text-3xl leading-tight tracking-tight">{title}</h1>
+        {lede && <p className="mt-1.5 max-w-xl text-sm text-ink-subtle">{lede}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </header>
@@ -268,13 +291,9 @@ export function Button({
  */
 export function EstimateFootnote({ children }: { children?: React.ReactNode }) {
   return (
-    <p className="mt-3 border-t border-line pt-2.5 text-2xs leading-relaxed text-ink-subtle">
+    <p className="text-2xs leading-relaxed text-ink-subtle">
       {children ?? (
-        <>
-          Estimate based on your profile and public data, not financial advice.
-          The figures behind it were read out of the article; the arithmetic is
-          ours and is shown in full.
-        </>
+        <>Estimates are based on your profile and public figures, not financial advice.</>
       )}
     </p>
   );

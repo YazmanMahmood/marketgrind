@@ -64,7 +64,7 @@ function OpportunitiesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Opportunities"
-        lede="What is working in your favour: costs that fell, work to bid for, and rivals whose own websites say they are struggling."
+        lede="Costs that fell, work to bid for, rivals on the back foot."
         action={
           <Segmented
             label="Period"
@@ -122,7 +122,7 @@ function OpportunitiesPage() {
         <Card>
           <CardHeader
             title="Rivals saying they are disrupted"
-            hint="In their own words, on their own website, still showing. A competitor's suspended service is work looking for a supplier."
+            help="In their own words, on their own website, still showing. A competitor's suspended service is work looking for a supplier."
           />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">
@@ -159,7 +159,7 @@ function OpportunitiesPage() {
         <Card>
           <CardHeader
             title="What saved you money"
-            hint="Each is a range, never netted against a cost. The smaller end is the more cautious figure."
+            help="Each is a range, never netted against a cost. The smaller end is the more cautious figure."
             action={
               <Link href="/impact" className="text-xs text-ink-subtle hover:text-ink">
                 How each was worked out
@@ -199,7 +199,7 @@ function OpportunitiesPage() {
         <Card>
           <CardHeader
             title="Tenders and new projects"
-            hint="Reporting on the tenders topic that reached your business. Each item says why."
+            help="Reporting on the tenders topic that reached your business. Each item says why."
             action={
               <Link href="/feed?topic=tenders" className="text-xs text-ink-subtle hover:text-ink">
                 All {data.tendersTotal}

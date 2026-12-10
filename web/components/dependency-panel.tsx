@@ -50,7 +50,7 @@ export function DependencyPanel() {
     <Card>
       <CardHeader
         title="What you depend on"
-        hint="Prices printed in an article and checked against its text. Nothing here is estimated."
+        help="Prices printed in an article and checked against its text. Nothing here is estimated."
         action={
           <Link
             href="/dependencies"

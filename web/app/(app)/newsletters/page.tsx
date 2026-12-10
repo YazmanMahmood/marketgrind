@@ -52,7 +52,7 @@ export default function NewslettersPage() {
     <div className="space-y-5">
       <PageHeader
         title="Newsletters"
-        lede="Your digest as it stands: the next issue as it would go now, and every issue already sent."
+        lede="The next issue as it stands, and every issue sent."
         action={
           <Link href="/settings" className="text-xs text-ink-subtle hover:text-ink">
             Change the hour →
@@ -80,7 +80,7 @@ export default function NewslettersPage() {
         <Card>
           <CardHeader
             title={`${data.total} issue${data.total === 1 ? "" : "s"} sent`}
-            hint="Newest first. One-off urgent alerts are on the Alerts page."
+            help="Newest first. One-off urgent alerts are on the Alerts page."
           />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">

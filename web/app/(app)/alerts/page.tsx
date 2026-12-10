@@ -40,7 +40,7 @@ export default function AlertsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Alerts"
-        lede="Every email we have sent you, newest first: what was in it and whether it arrived."
+        lede="Every email we sent you, newest first."
         action={
           <Link href="/settings" className="text-xs text-ink-subtle hover:text-ink">
             Change what you get →

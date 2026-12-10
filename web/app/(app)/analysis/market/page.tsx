@@ -81,8 +81,8 @@ function MarketAnalysisPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Market Analysis"
-        lede="What reached your business in the period, numbered, and a brief that cites those numbers and nothing else: the themes, what each means for you, and what to watch."
+        title="Market analysis"
+        lede="The themes of the period, what each means for you, and what to watch."
         action={
           <Segmented
             label="Period"
@@ -108,7 +108,7 @@ function MarketAnalysisPage() {
             <Card>
               <CardHeader
                 title="What reached you, by topic"
-                hint="A count of matched items. The solid part was marked urgent. Click a bar to open the feed on it."
+                help="A count of matched items. The solid part was marked urgent. Click a bar to open the feed on it."
               />
               <CardBody className="py-2">
                 <TopicBreakdownChart
@@ -186,7 +186,7 @@ function MarketAnalysisPage() {
           <Card>
             <CardHeader
               title="The evidence"
-              hint="Every matched item in the period, numbered, with the figures read out of it and the cost band put on it for your business where there is one."
+              help="Every matched item in the period, numbered, with the figures read out of it and the cost band put on it for your business where there is one."
             />
             <CardBody className="p-0">
               <ol className="divide-y divide-line">

@@ -84,8 +84,8 @@ function FactsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Facts & Insights"
-        lede="Every figure our sources printed, with the sentence it came from. The arithmetic underneath is ours; the numbers are not."
+        title="Prices"
+        lede="Every figure the press printed, with the sentence it came from."
         action={
           <Segmented
             label="Period"
@@ -111,7 +111,7 @@ function FactsPage() {
             <Card>
               <CardHeader
                 title="What moved"
-                hint="First printed reading in the period against the latest. A commodity with one reading is not here: one figure is not a move."
+                help="First printed reading in the period against the latest. A commodity with one reading is not here: one figure is not a move."
               />
               <CardBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {moved.map((item) => (
@@ -204,7 +204,7 @@ function FactsPage() {
           <Card>
             <CardHeader
               title={commodity ? `${titleCase(commodity)} figures` : "Every figure"}
-              hint="Newest first. The quote is the sentence the figure was read from; the link is the article."
+              help="Newest first. The quote is the sentence the figure was read from; the link is the article."
             />
             <CardBody className="p-0">
               {data.items.length === 0 ? (

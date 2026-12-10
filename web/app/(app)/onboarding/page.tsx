@@ -86,7 +86,7 @@ export default function OnboardingPage() {
     <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
         title="Tell us about your business"
-        lede="This is what makes the intelligence yours rather than a news feed. Four short steps; almost everything is optional and all of it can be changed later."
+        lede="Four short steps. Almost everything is optional and can be changed later."
       />
 
       {/* ------------------------------------------------------- progress */}
@@ -668,7 +668,7 @@ function DiscoveryStep({
     <Card>
       <CardHeader
         title="Your competitors"
-        hint="Companies in your sector that the reporting we have collected has named."
+        help="Companies in your sector that the reporting we have collected has named."
       />
       <CardBody className="space-y-4">
         {discovery.pending && (

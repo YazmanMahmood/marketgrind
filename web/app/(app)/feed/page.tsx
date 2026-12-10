@@ -86,19 +86,15 @@ function Feed() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Intelligence feed"
-        lede="Everything that reached your business, newest first. Each item says why."
-      />
+      <PageHeader title="Feed" lede="Everything that reached you, newest first." />
 
-      <Card>
-        <CardBody className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
           <form
             onSubmit={(formEvent) => {
               formEvent.preventDefault();
               update({ q: draft.trim() || undefined });
             }}
-            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-md border border-line px-2.5 py-1.5 focus-within:border-line-strong"
+            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-md border border-line bg-paper px-2.5 py-1.5 focus-within:border-line-strong"
           >
             <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
             <input
@@ -163,8 +159,7 @@ function Feed() {
               Clear filters
             </button>
           )}
-        </CardBody>
-      </Card>
+      </div>
 
       {isLoading ? (
         <Skeleton className="h-96" />

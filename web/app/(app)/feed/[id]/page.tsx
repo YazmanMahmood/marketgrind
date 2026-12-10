@@ -118,7 +118,7 @@ export default function EventPage() {
         <Card>
           <CardHeader
             title="What changed"
-            hint="Each figure with the sentence it was read from."
+            help="Each figure with the sentence it was read from."
           />
           <CardBody className="divide-y divide-line">
             {data.facts.map((fact) => (
@@ -167,7 +167,7 @@ export default function EventPage() {
         <Card>
           <CardHeader
             title="What this costs you"
-            hint="Worked out from the figures above and your own business profile."
+            help="Worked out from the figures above and your own business profile."
           />
           <CardBody>
             {!impact.estimated ? (

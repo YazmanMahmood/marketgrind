@@ -95,7 +95,7 @@ function SourcesPage() {
     <div className="space-y-5">
       <PageHeader
         title="Sources"
-        lede="The publications we read for you, how each is doing, and how much of what each printed reached you."
+        lede="The publications we read for you, and how each is doing."
         action={
           <Segmented
             label="Period"
@@ -182,7 +182,7 @@ function SourcesPage() {
         <Card>
           <CardHeader
             title={show === "all" ? "Every source" : "Being read"}
-            hint="Sources that reached you come first. Published is everything a source put out in the period; reached is how much of that matched you."
+            help="Sources that reached you come first. Published is everything a source put out in the period; reached is how much of that matched you."
           />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">

@@ -64,7 +64,7 @@ export function SocialPanel({
     <Card>
       <CardHeader
         title={`${companyName} — what they are announcing`}
-        hint="Read from their own website and from accounts it links to. What a company says about itself, not what anyone has confirmed."
+        help="Read from their own website and from accounts it links to. What a company says about itself, not what anyone has confirmed."
       />
       <CardBody className="space-y-4">
         <NoticeList notices={data.notices} limitation={data.noticesLimitation} />

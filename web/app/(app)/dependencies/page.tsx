@@ -116,7 +116,7 @@ export default function DependenciesPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="What you depend on"
+        title="What you buy"
         lede={
           <>
             {data.industryLabel
@@ -148,7 +148,7 @@ export default function DependenciesPage() {
         <Card>
           <CardHeader
             title="Add something you buy"
-            hint="Matched against what we already track, so “sariya” finds steel rather than starting a row we have no prices for."
+            help="Matched against what we already track, so “sariya” finds steel rather than starting a row we have no prices for."
           />
           <CardBody>
             <form

@@ -73,8 +73,8 @@ function MarketsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Markets & Industries"
-        lede="How much of the reporting we collected reached each industry's concerns, and what the press printed a figure for. Counts, not opinions."
+        title="Markets"
+        lede="How much reporting reached each industry, and what was priced."
         action={
           <Segmented
             label="Period"
@@ -93,7 +93,7 @@ function MarketsPage() {
         <Card className="self-start">
           <CardHeader
             title="Industries"
-            hint="The bar is how much reporting reached the industry's topics, against the busiest."
+            help="The bar is how much reporting reached the industry's topics, against the busiest."
           />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">
@@ -174,7 +174,7 @@ function MarketDetail({ market }: { market: Market }) {
         <Card>
           <CardHeader
             title="By topic"
-            hint="What the industry follows, and how much of each arrived. The solid part was marked urgent. Click a bar to open the feed on it."
+            help="What the industry follows, and how much of each arrived. The solid part was marked urgent. Click a bar to open the feed on it."
           />
           <CardBody className="py-2">
             <TopicBreakdownChart
@@ -194,7 +194,7 @@ function MarketDetail({ market }: { market: Market }) {
         <Card>
           <CardHeader
             title="What it buys, as printed"
-            hint="The latest figure an article printed for each input, and how far it moved from the first reading in the period. One reading has no move."
+            help="The latest figure an article printed for each input, and how far it moved from the first reading in the period. One reading has no move."
           />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">
@@ -240,7 +240,7 @@ function MarketDetail({ market }: { market: Market }) {
 
       {market.latest.length > 0 && (
         <Card>
-          <CardHeader title="Latest" hint="The most recent reporting on this industry's topics." />
+          <CardHeader title="Latest" help="The most recent reporting on this industry's topics." />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">
               {market.latest.map((item) => (

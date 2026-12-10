@@ -4,14 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { TopicBreakdownChart } from "@/components/charts";
-import { DependencyPanel } from "@/components/dependency-panel";
+import { SparkChart, TopicBreakdownChart } from "@/components/charts";
 import { EventCard } from "@/components/event-card";
 import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
   Empty,
   EstimateFootnote,
   PageHeader,
@@ -19,26 +17,24 @@ import {
   Stat,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { percent, range } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import { percent, range, titleCase } from "@/lib/format";
 import { byTopic } from "@/lib/topics";
+import type { Indicator } from "@/lib/types";
 
 /**
  * The overview.
  *
- * Answers five questions in order and contains nothing that serves another:
- * what changed, does it affect me, what could it cost, who is moving, what
- * should I do. Every figure comes from a row the pipeline wrote; where there
- * is nothing, the page says what is missing rather than filling the space.
+ * Four numbers, the prices this business buys drawn as lines, what needs
+ * attention, and the rest. Nothing on the page explains itself in a
+ * paragraph: a figure a reader cannot understand from its label and the
+ * page it opens is a figure that should not be on an overview.
  *
- * Exposure is a percentage of monthly cost, as the brief asks. The rupee
- * figures exist on the same payload but are not what this page leads with:
- * a share of cost is comparable between businesses and survives a reader
- * declining to say what they turn over.
- *
- * Every tile is a door. The figure on it is the answer to "how many"; the
- * page it opens is the answer to "which". The topic chart is the same idea
- * drawn: each bar is a count of things that reached this reader, and
- * clicking it opens the feed on that topic.
+ * Every figure comes from a row the pipeline wrote; where there is nothing,
+ * the page says what is missing rather than filling the space. Exposure is
+ * a percentage of monthly cost, as the brief asks: a share of cost is
+ * comparable between businesses and survives a reader declining to say
+ * what they turn over.
  */
 export default function OverviewPage() {
   const router = useRouter();
@@ -49,13 +45,10 @@ export default function OverviewPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-5">
-        <Skeleton className="h-8 w-64" />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <Skeleton key={index} className="h-24" />
-          ))}
-        </div>
+      <div className="space-y-6">
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="h-24" />
+        <Skeleton className="h-28" />
         <Skeleton className="h-72" />
       </div>
     );
@@ -66,168 +59,160 @@ export default function OverviewPage() {
   }
   if (!data) return null;
 
-  const { stats, risks, opportunities, recent, companies } = data;
+  const { stats, risks, opportunities, recent, companies, indicators } = data;
   const hasAnything = risks.length + opportunities.length + recent.length > 0;
   const topics = byTopic([...risks, ...opportunities, ...recent]);
-  const inTheNews = companies.filter((company) => company.mentions > 0).length;
+  const prices = indicators.filter((indicator) => indicator.plottable).slice(0, 4);
+  const inTheNews = companies.filter((company) => company.mentions > 0);
+  const today = new Date().toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Overview"
         lede={
-          stats.totalItems > 0 ? (
-            <>
-              {stats.totalItems} development{stats.totalItems === 1 ? "" : "s"} in the
-              last seven days
-              {stats.specificCount > 0 && (
-                <>
-                  , {stats.specificCount} of them about your trade or something you
-                  buy
-                </>
-              )}
-              .
-            </>
-          ) : (
-            <>Nothing has reached you in the last seven days.</>
-          )
+          stats.totalItems > 0
+            ? `${today} · ${stats.totalItems} development${stats.totalItems === 1 ? "" : "s"} this week`
+            : `${today} · a quiet week`
         }
       />
 
-      {/* ------------------------------------------------------ indicators */}
+      {/* ------------------------------------------------------ the numbers */}
       {stats.totalItems > 0 && (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <Card>
+          <div className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
             <Stat
+              flush
               label="Needs attention"
               value={stats.urgentCount}
-              hint="taking effect within days"
+              hint="within days"
               tone={stats.urgentCount > 0 ? "cost" : "neutral"}
               href="/feed?urgency=high"
             />
             <Stat
+              flush
               label="About your business"
               value={stats.specificCount}
-              hint="your trade, your inputs, a company you watch"
+              hint={`of ${stats.totalItems} this week`}
               href="/feed"
             />
+            {stats.canPrice ? (
+              <Stat
+                flush
+                label="Cost exposure"
+                value={
+                  stats.exposurePctHigh > 0
+                    ? range(stats.exposurePctLow, stats.exposurePctHigh, percent)
+                    : "—"
+                }
+                hint={
+                  stats.exposurePctHigh > 0
+                    ? `of monthly cost · ${stats.pricedCount} priced`
+                    : "nothing priced yet"
+                }
+                tone={stats.exposurePctHigh > 0 ? "cost" : "neutral"}
+                href="/impact"
+              />
+            ) : (
+              <Stat
+                flush
+                label="Cost exposure"
+                value="—"
+                hint="add your cost split to price this"
+                tone="caution"
+                href="/settings"
+              />
+            )}
             <Stat
-              label="Cost exposure"
-              value={
-                stats.exposurePctHigh > 0
-                  ? range(stats.exposurePctLow, stats.exposurePctHigh, percent)
-                  : "—"
-              }
-              hint={
-                stats.exposurePctHigh > 0
-                  ? `of monthly cost, across ${stats.pricedCount} priced change${
-                      stats.pricedCount === 1 ? "" : "s"
-                    }`
-                  : "nothing priced yet"
-              }
-              tone={stats.exposurePctHigh > 0 ? "cost" : "neutral"}
-              href="/impact"
-            />
-            <Stat
-              label="Working in your favour"
+              flush
+              label="In your favour"
               value={opportunities.length}
-              hint="changes that save you money"
+              hint={
+                opportunities.length === 1
+                  ? "change that saves you money"
+                  : "changes that save you money"
+              }
               tone={opportunities.length > 0 ? "saving" : "neutral"}
-              href="/impact"
-            />
-            <Stat
-              label="Companies in the news"
-              value={inTheNews}
-              hint={`of ${companies.length} you watch`}
-              href="/competitors"
+              href="/opportunities"
             />
           </div>
-
-          {stats.exposurePctHigh > 0 && (
-            <p className="-mt-3 text-2xs text-ink-subtle">
-              Exposure adds up the distinct changes below — several outlets
-              reporting one price revision are counted once. It is a direction,
-              not an invoice.
-            </p>
-          )}
-        </>
-      )}
-
-      {!stats.canPrice && (
-        <Card>
-          <CardBody className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-ink-muted">
-              Tell us roughly how your monthly costs are split and we will put a
-              figure on each of these instead of saying we cannot.
-            </p>
-            <Link
-              href="/settings"
-              className="text-sm font-medium text-olive-ink hover:underline"
-            >
-              Fill in your cost profile →
-            </Link>
-          </CardBody>
         </Card>
       )}
 
-      {/* ------------------------------------------------ what you depend on */}
-      {/*
-        Outside the "has anything matched" branch on purpose. What a business
-        buys does not depend on whether an article reached them this week, and
-        a new account that sees nothing but "Nothing yet." has been told less
-        than we know. This panel is the one thing on the page that is true on
-        day one.
-      */}
-      <DependencyPanel />
+      {/* ---------------------------------------------------------- prices */}
+      {prices.length > 0 && (
+        <Card>
+          <CardHeader
+            title="Prices you buy"
+            help="Figures printed in an article and checked against its text. Nothing is estimated."
+            action={
+              <Link href="/facts" className="text-xs text-ink-subtle hover:text-ink">
+                All prices
+              </Link>
+            }
+          />
+          <div
+            className={cn(
+              "grid divide-y divide-line sm:divide-y-0 sm:divide-x",
+              prices.length >= 4
+                ? "sm:grid-cols-2 lg:grid-cols-4"
+                : prices.length === 3
+                  ? "sm:grid-cols-3"
+                  : "sm:grid-cols-2"
+            )}
+          >
+            {prices.map((indicator) => (
+              <PriceTile key={indicator.commodity} indicator={indicator} />
+            ))}
+          </div>
+        </Card>
+      )}
 
       {!hasAnything ? (
         <Empty
           title="Nothing yet."
-          hint="Nothing has matched your business in the last seven days. That is usually good news, but if it stays quiet you may be watching too little."
+          hint="Nothing has matched your business in the last seven days."
           action={
-            <Link
-              href="/settings"
-              className="text-sm font-medium text-olive-ink hover:underline"
-            >
+            <Link href="/settings" className="text-sm font-medium text-olive-ink hover:underline">
               Review what you watch →
             </Link>
           }
         />
       ) : (
         <>
-          {/* -------------------------------------------- risks and savings */}
-          <div className="grid gap-5 xl:grid-cols-3">
+          <div className="grid gap-6 xl:grid-cols-3">
+            {/* ------------------------------------------------ attention */}
             <div className="xl:col-span-2">
               <Card>
                 <CardHeader
-                  title="What needs your attention"
-                  hint="Ranked by what it may cost you, then by how specific it is to your business."
+                  title="Needs your attention"
+                  help="Ranked by what it may cost you, then by how specific it is to your business."
                 />
                 <CardBody className="py-0">
                   {risks.length > 0 ? (
-                    risks.map((event) => <EventCard key={event.id} event={event} />)
+                    risks.map((event) => <EventCard key={event.id} event={event} compact />)
                   ) : (
-                    <p className="py-6 text-center text-xs text-ink-subtle">
-                      Nothing pressing.
-                    </p>
+                    <p className="py-8 text-center text-xs text-ink-subtle">Nothing pressing.</p>
                   )}
                 </CardBody>
               </Card>
             </div>
 
-            <div className="space-y-5">
+            <div className="space-y-6">
               {topics.length > 0 && (
                 <Card>
                   <CardHeader
-                    title="What reached you, by topic"
-                    hint="A count of items, not an estimate. The solid part is what was marked urgent. Click a bar to open the feed on it."
+                    title="By topic"
+                    help="How many items reached you under each topic. The solid part was marked urgent. Click a bar to open the feed on it."
                   />
                   <CardBody className="py-2">
                     <TopicBreakdownChart
                       rows={topics}
-                      onSelect={(topic) =>
-                        router.push(`/feed?topic=${encodeURIComponent(topic)}`)
-                      }
+                      onSelect={(topic) => router.push(`/feed?topic=${encodeURIComponent(topic)}`)}
                     />
                   </CardBody>
                 </Card>
@@ -235,10 +220,10 @@ export default function OverviewPage() {
 
               {opportunities.length > 0 && (
                 <Card>
-                  <CardHeader title="Working in your favour" />
+                  <CardHeader title="In your favour" />
                   <CardBody className="py-0">
                     {opportunities.map((event) => (
-                      <EventCard key={event.id} event={event} />
+                      <EventCard key={event.id} event={event} compact />
                     ))}
                   </CardBody>
                 </Card>
@@ -249,19 +234,16 @@ export default function OverviewPage() {
                   <CardHeader
                     title="Companies you watch"
                     action={
-                      <Link
-                        href="/competitors"
-                        className="text-xs text-ink-subtle hover:text-ink"
-                      >
-                        Manage
+                      <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
+                        All
                       </Link>
                     }
                   />
-                  <CardBody className="space-y-2 py-3">
-                    {companies.map((company) => (
+                  <CardBody className="py-1">
+                    {(inTheNews.length > 0 ? inTheNews : companies.slice(0, 5)).map((company) => (
                       <div
                         key={company.id}
-                        className="flex items-start justify-between gap-3"
+                        className="flex items-baseline justify-between gap-3 border-b border-line py-2 last:border-b-0"
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm">{company.name}</p>
@@ -274,13 +256,9 @@ export default function OverviewPage() {
                             </Link>
                           )}
                         </div>
-                        {company.mentions > 0 ? (
-                          <Chip>{company.mentions} mention{company.mentions === 1 ? "" : "s"}</Chip>
-                        ) : (
-                          <span className="text-2xs whitespace-nowrap text-ink-subtle">
-                            nothing this week
-                          </span>
-                        )}
+                        <span className="tabular shrink-0 text-2xs text-ink-subtle">
+                          {company.mentions > 0 ? company.mentions : "quiet"}
+                        </span>
                       </div>
                     ))}
                   </CardBody>
@@ -293,7 +271,7 @@ export default function OverviewPage() {
           {recent.length > 0 && (
             <Card>
               <CardHeader
-                title="Everything else"
+                title="Also this week"
                 action={
                   <Link href="/feed" className="text-xs text-ink-subtle hover:text-ink">
                     See all
@@ -301,8 +279,8 @@ export default function OverviewPage() {
                 }
               />
               <CardBody className="py-0">
-                {recent.map((event) => (
-                  <EventCard key={event.id} event={event} />
+                {recent.slice(0, 8).map((event) => (
+                  <EventCard key={event.id} event={event} compact />
                 ))}
               </CardBody>
             </Card>
@@ -312,5 +290,42 @@ export default function OverviewPage() {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * One price the business buys: its name, the latest printed figure, how far
+ * it has moved over the window, and the line itself. Terracotta when it is
+ * rising, because the reader is watching their costs, not a portfolio.
+ */
+function PriceTile({ indicator }: { indicator: Indicator }) {
+  const last = indicator.points[indicator.points.length - 1];
+  const change = indicator.change ?? 0;
+  const rising = change > 0;
+  return (
+    <Link href="/facts" className="block min-w-0 px-5 py-4 transition-colors hover:bg-ivory/60">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-xs font-medium text-ink-muted">
+          {titleCase(indicator.label)}
+        </span>
+        {indicator.change !== null && (
+          <span
+            className={cn(
+              "tabular text-xs",
+              rising ? "text-terracotta-ink" : change < 0 ? "text-olive-ink" : "text-ink-subtle"
+            )}
+          >
+            {percent(indicator.change, true)}
+          </span>
+        )}
+      </div>
+      <p className="tabular mt-1 font-serif text-xl leading-none">
+        {last.value.toLocaleString()}
+        {indicator.unit && (
+          <span className="ml-1.5 font-sans text-2xs text-ink-subtle">{indicator.unit}</span>
+        )}
+      </p>
+      <SparkChart points={indicator.points} rising={rising} height={34} />
+    </Link>
   );
 }

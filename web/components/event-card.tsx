@@ -2,60 +2,78 @@
 
 import Link from "next/link";
 
-import { Chip } from "@/components/ui/primitives";
+import { cn } from "@/lib/cn";
 import { ago, isSaving, percent, range, titleCase } from "@/lib/format";
 import type { MarketEvent } from "@/lib/types";
 
 /**
  * One development, as every list in the product shows it.
  *
- * Four things always appear: what happened, why it reached this reader, what
- * it may cost as a share of their monthly cost, and where it came from. The
- * impact is a range and never a midpoint; an unpriced event says so with the
- * reason rather than showing nothing.
+ * A row, not a card: a dot that says how urgent, the headline, one quiet
+ * line underneath that says where it came from and why it reached this
+ * reader, and the cost on the right where a figure belongs. The summary is
+ * shown only where the reader is reading (the feed), not where they are
+ * scanning (the overview): `compact` drops it.
+ *
+ * The impact is a range and never a midpoint. An unpriced event says
+ * nothing rather than "not priced" on every row -- the absence of a figure
+ * is the message, and a page that repeats it twenty times is shouting.
  */
-export function EventCard({ event }: { event: MarketEvent }) {
+export function EventCard({ event, compact = false }: { event: MarketEvent; compact?: boolean }) {
   const impact = event.impact;
-  const priced = impact?.estimated && impact.pctLow !== null;
+  // A range of nought to nought is an estimate that found nothing to add;
+  // printing it beside the headline says "this costs you" in the colour of
+  // a cost, and then says zero. Nothing is clearer.
+  const priced = Boolean(
+    impact?.estimated && impact.pctLow !== null && (impact.pctHigh ?? 0) !== 0
+  );
   const saving = priced && isSaving(impact!.pctLow, impact!.pctHigh);
+  const urgent = event.urgency === "high";
+
+  const parts = [
+    event.topic ? titleCase(event.topic) : null,
+    event.source?.name ?? null,
+    ago(event.publishedAt),
+    event.why || null,
+  ].filter((part): part is string => Boolean(part));
 
   return (
-    <article className="border-b border-line py-3.5 last:border-b-0">
-      <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
-        {event.urgency === "high" && <Chip tone="cost">urgent</Chip>}
-        {event.topic && <Chip>{titleCase(event.topic)}</Chip>}
-        <span>{event.source?.name}</span>
-        <span aria-hidden="true">·</span>
-        <time dateTime={event.publishedAt ?? undefined}>{ago(event.publishedAt)}</time>
-      </div>
-
-      <h3 className="mt-1.5 text-sm leading-snug font-medium">
-        <Link href={`/feed/${event.id}`} className="hover:underline">
-          {event.title}
-        </Link>
-      </h3>
-
-      {event.summary && (
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
-          {event.summary}
+    <article className="flex items-start gap-3 border-b border-line py-3 last:border-b-0">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full",
+          urgent ? "bg-terracotta" : "bg-line-strong"
+        )}
+      />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm leading-snug font-medium">
+          <Link href={`/feed/${event.id}`} className="hover:underline">
+            {event.title}
+          </Link>
+        </h3>
+        {!compact && event.summary && (
+          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+            {event.summary}
+          </p>
+        )}
+        <p className="mt-1 text-2xs text-ink-subtle">
+          {urgent && <span className="font-medium text-terracotta-ink">Urgent · </span>}
+          {parts.join(" · ")}
         </p>
-      )}
-
-      <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-2xs text-ink-subtle">{event.why}</span>
-        {priced ? (
-          <span
-            className={`tabular text-xs font-semibold whitespace-nowrap ${
-              saving ? "text-olive-ink" : "text-terracotta-ink"
-            }`}
-          >
-            {saving ? "saves " : ""}
-            {range(impact!.pctLow, impact!.pctHigh, percent)} of monthly cost
-          </span>
-        ) : impact && !impact.estimated ? (
-          <span className="text-2xs text-ink-subtle">Not priced</span>
-        ) : null}
       </div>
+      {priced && (
+        <span
+          className={cn(
+            "tabular shrink-0 text-right text-xs font-semibold whitespace-nowrap",
+            saving ? "text-olive-ink" : "text-terracotta-ink"
+          )}
+        >
+          {saving ? "saves " : ""}
+          {range(impact!.pctLow, impact!.pctHigh, percent)}
+          <span className="block text-2xs font-normal text-ink-subtle">of monthly cost</span>
+        </span>
+      )}
     </article>
   );
 }

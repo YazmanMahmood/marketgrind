@@ -109,7 +109,7 @@ function MonitoringPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Monitoring Settings"
+        title="Monitoring"
         lede={
           <>
             The six rules that decide what reaches you, in the order we try them. An article

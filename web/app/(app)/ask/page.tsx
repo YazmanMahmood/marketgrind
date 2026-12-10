@@ -46,8 +46,8 @@ export default function AskPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader
-        title="Ask about your business"
-        lede="Answered from your own intelligence, cost estimates and the companies you watch — not from general knowledge. If we have nothing on something, the answer says so."
+        title="Ask"
+        lede="Answered from your own feed, prices and companies, never from general knowledge."
       />
 
       <Card>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
@@ -9,7 +9,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { NAV } from "@/lib/nav";
+import { NAV, type NavItem } from "@/lib/nav";
 import {
   getSidebarCollapsed,
   getSidebarServerSnapshot,
@@ -19,16 +19,22 @@ import {
 import type { Me } from "@/lib/types";
 
 /**
- * The application shell: a persistent collapsible sidebar on desktop, a
- * slide-out on mobile.
+ * The application shell: one sidebar, and nothing above the page.
+ *
+ * The sidebar carries the brand, eight destinations, a smaller list of the
+ * rest, and the reader at the bottom with the two controls that belong to
+ * them. There is no header bar on a desktop: the page's own title is the
+ * header, and a strip across the top that repeats the company name and
+ * holds a sign-out button is chrome a reader pays for on every screen. On
+ * a phone the top bar comes back, because it is where the menu lives.
  *
  * Collapsed state is remembered in localStorage, read through the external
  * store in `lib/sidebar` rather than copied into React state. It is a
  * per-viewer convenience and nothing depends on it surviving.
  *
- * Navigation items that are not ready are rendered as text rather than links.
- * Making them look clickable and then doing nothing is worse than admitting
- * they are not built.
+ * Navigation items that are not ready are rendered as text rather than
+ * links. Making them look clickable and then doing nothing is worse than
+ * admitting they are not built.
  */
 export function Shell({ me, children }: { me: Me | null; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -49,9 +55,9 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
     setMobileOpen(false);
   }
 
-  function toggleCollapsed() {
-    setSidebarCollapsed(!collapsed);
-  }
+  const [main, ...rest] = NAV;
+  const who = me?.companyName ?? me?.fullName ?? "";
+  const initial = who.trim().charAt(0).toUpperCase() || "M";
 
   return (
     <div className="flex min-h-screen">
@@ -68,21 +74,17 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
       {/* ---------------------------------------------------------- sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-paper",
+          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-ivory",
           "transition-[width,transform] duration-200 ease-out",
-          collapsed ? "w-[4.25rem]" : "w-64",
+          collapsed ? "w-16" : "w-60",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
-        <div className="flex h-14 items-center gap-2 border-b border-line px-4">
-          <Link href="/overview" className="flex items-center gap-2 overflow-hidden">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-sm bg-charcoal text-2xs font-semibold tracking-tight text-ivory">
-              MG
-            </span>
+        <div className={cn("flex h-16 items-center", collapsed ? "justify-center" : "px-5")}>
+          <Link href="/overview" className="flex items-center gap-2.5 overflow-hidden">
+            <Mark />
             {!collapsed && (
-              <span className="truncate text-sm font-semibold tracking-tight">
-                MarketGrind
-              </span>
+              <span className="truncate font-serif text-lg tracking-tight">MarketGrind</span>
             )}
           </Link>
           <button
@@ -95,83 +97,59 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Main">
-          {NAV.map((group) => (
-            <div key={group.label} className="mb-4">
+        <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
+          <NavList items={main.items} pathname={pathname} collapsed={collapsed} />
+          {rest.map((group) => (
+            <div key={group.label} className="mt-5 border-t border-line pt-4">
               {!collapsed && (
-                <p className="px-2 pb-1 text-2xs font-medium uppercase tracking-[0.08em] text-ink-subtle">
+                <p className="px-2.5 pb-1.5 text-2xs font-medium tracking-[0.12em] text-ink-subtle uppercase">
                   {group.label}
                 </p>
               )}
-              <ul className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    pathname === item.href || pathname.startsWith(`${item.href}/`);
-
-                  if (!item.ready) {
-                    return (
-                      <li key={item.href}>
-                        <span
-                          className={cn(
-                            "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm",
-                            "cursor-default text-ink-subtle/70"
-                          )}
-                          title="Not built yet"
-                        >
-                          <Icon className="h-4 w-4 shrink-0" />
-                          {!collapsed && (
-                            <>
-                              <span className="truncate">{item.label}</span>
-                              <span className="ml-auto text-2xs text-ink-subtle/60">
-                                soon
-                              </span>
-                            </>
-                          )}
-                        </span>
-                      </li>
-                    );
-                  }
-
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        aria-current={active ? "page" : undefined}
-                        title={collapsed ? item.label : undefined}
-                        className={cn(
-                          "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors",
-                          active
-                            ? "bg-olive-soft font-medium text-olive-ink"
-                            : "text-ink-muted hover:bg-ivory hover:text-ink"
-                        )}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span className="truncate">{item.label}</span>}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              <NavList items={group.items} pathname={pathname} collapsed={collapsed} small />
             </div>
           ))}
         </nav>
 
-        <div className="border-t border-line p-2">
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            className="hidden w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-ink-subtle hover:bg-ivory hover:text-ink lg:flex"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <>
-                <PanelLeftClose className="h-4 w-4" />
-                <span>Collapse</span>
-              </>
+        {/* ------------------------------------------------------- the reader */}
+        <div className="border-t border-line p-3">
+          {me && !collapsed && (
+            <div className="mb-3 flex items-center gap-2.5 px-1">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-charcoal font-serif text-xs text-ivory">
+                {initial}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{who}</p>
+                {me.business?.industryLabel && (
+                  <p className="truncate text-2xs text-ink-subtle">{me.business.industryLabel}</p>
+                )}
+              </div>
+            </div>
+          )}
+          <div
+            className={cn(
+              "flex items-center gap-1",
+              collapsed ? "flex-col" : "justify-between"
             )}
-          </button>
+          >
+            <ThemeToggle />
+            <div className={cn("flex items-center", collapsed && "flex-col")}>
+              <SignOutButton />
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(!collapsed)}
+                className="hidden rounded-md p-1.5 text-ink-subtle hover:bg-paper hover:text-ink lg:grid"
+                aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+                title={collapsed ? "Expand" : "Collapse"}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       </aside>
 
@@ -179,60 +157,115 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col transition-[padding] duration-200",
-          collapsed ? "lg:pl-[4.25rem]" : "lg:pl-64"
+          collapsed ? "lg:pl-16" : "lg:pl-60"
         )}
       >
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-ivory/90 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-ivory/90 px-4 backdrop-blur-sm lg:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="rounded-sm p-1 text-ink-muted hover:text-ink lg:hidden"
+            className="rounded-sm p-1 text-ink-muted hover:text-ink"
             aria-label="Open navigation"
           >
             <Menu className="h-5 w-5" />
           </button>
-
-          <div className="ml-auto flex items-center gap-3 text-sm">
-            {me?.business?.industryLabel && (
-              <span className="hidden text-ink-subtle sm:inline">
-                {me.business.industryLabel}
-              </span>
-            )}
-            {me && (
-              <span className="hidden text-ink-muted sm:inline">
-                {me.companyName ?? me.fullName}
-              </span>
-            )}
-            <ThemeToggle />
-            <SignOutButton />
-          </div>
+          <Link href="/overview" className="flex items-center gap-2">
+            <Mark />
+            <span className="font-serif text-base tracking-tight">MarketGrind</span>
+          </Link>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+          <div className="mx-auto w-full max-w-[1180px]">{children}</div>
         </main>
       </div>
     </div>
   );
 }
 
+/** The mark: a serif M on a charcoal disc. The one place the brand is drawn. */
+function Mark() {
+  return (
+    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-charcoal font-serif text-sm leading-none text-ivory">
+      M
+    </span>
+  );
+}
+
+function NavList({
+  items,
+  pathname,
+  collapsed,
+  small = false,
+}: {
+  items: NavItem[];
+  pathname: string;
+  collapsed: boolean;
+  small?: boolean;
+}) {
+  return (
+    <ul className={small ? "space-y-0" : "space-y-0.5"}>
+      {items.map((item) => {
+        const Icon = item.icon;
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const row = cn(
+          "flex items-center gap-3 rounded-md transition-colors",
+          small ? "px-2.5 py-1 text-xs" : "px-2.5 py-[7px] text-sm",
+          collapsed && "justify-center px-0"
+        );
+
+        if (!item.ready) {
+          return (
+            <li key={item.href}>
+              <span className={cn(row, "cursor-default text-ink-subtle/70")} title="Not built yet">
+                <Icon className="h-4 w-4 shrink-0" />
+                {!collapsed && (
+                  <>
+                    <span className="truncate">{item.label}</span>
+                    <span className="ml-auto text-2xs text-ink-subtle/60">soon</span>
+                  </>
+                )}
+              </span>
+            </li>
+          );
+        }
+
+        return (
+          <li key={item.href}>
+            <Link
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              title={collapsed ? item.label : undefined}
+              className={cn(
+                row,
+                active
+                  ? "bg-paper font-medium text-ink shadow-[var(--shadow-card)]"
+                  : "text-ink-muted hover:bg-paper/70 hover:text-ink"
+              )}
+            >
+              <Icon
+                className={cn("h-4 w-4 shrink-0", active ? "text-olive" : "text-ink-subtle")}
+              />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
  * Sign out.
  *
- * A request rather than the form post this used to be, because the Jinja
- * route it posted to is going away. The session row is deleted either way.
- *
- * What changed is the cleanup. A full page load rather than a router push:
- * everything this tab holds — the React Query cache, the cached CSRF token,
- * the shell rendered around the user who just left — belongs to the session
- * that has ended, and a browser starting fresh discards all of it at once. A
- * client-side route change would leave that cache to be cleared by hand, and
- * a `back` could paint the previous user's feed out of it.
+ * A full page load rather than a router push: everything this tab holds —
+ * the React Query cache, the cached CSRF token, the shell rendered around
+ * the user who just left — belongs to the session that has ended, and a
+ * browser starting fresh discards all of it at once.
  *
  * `onSettled` rather than `onSuccess`: somebody who clicked sign out should
  * end up signed out of this tab whether or not the request reached the
- * server. Leaving them on a page they believe they have left is the worse
- * failure, and the sign-in page will tell them the truth either way.
+ * server. The sign-in page will tell them the truth either way.
  */
 function SignOutButton() {
   const signOut = useMutation({
@@ -243,11 +276,14 @@ function SignOutButton() {
 
   return (
     <button
+      type="button"
       onClick={() => signOut.mutate()}
       disabled={signOut.isPending}
-      className="text-ink-subtle transition-colors hover:text-ink disabled:opacity-50"
+      aria-label="Sign out"
+      title="Sign out"
+      className="grid rounded-md p-1.5 text-ink-subtle transition-colors hover:bg-paper hover:text-ink disabled:opacity-50"
     >
-      Sign out
+      <LogOut className="h-4 w-4" />
     </button>
   );
 }

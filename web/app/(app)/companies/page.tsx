@@ -186,7 +186,7 @@ function CompaniesPage() {
         <Card>
           <CardHeader
             title="In the news"
-            hint="Mentions are articles that named the company. Nothing about size, sector or ownership is inferred."
+            help="Mentions are articles that named the company. Nothing about size, sector or ownership is inferred."
           />
           <CardBody className="p-0">
             <ul className="divide-y divide-line">

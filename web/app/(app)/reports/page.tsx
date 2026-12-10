@@ -88,7 +88,7 @@ function ReportsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Report"
-        lede="A printable summary of the period, assembled from the figures the other pages show. Every section links to where it came from."
+        lede="A printable summary of the period. Every section links to its source."
         action={
           <div className="flex items-center gap-2 print:hidden">
             <Segmented
@@ -194,7 +194,7 @@ function ReportsPage() {
         <Card>
           <CardHeader
             title="What moved in price"
-            hint="First printed reading in the period against the latest. One reading is not a move."
+            help="First printed reading in the period against the latest. One reading is not a move."
             action={<Back href="/facts" />}
           />
           <CardBody className="p-0">
@@ -232,7 +232,7 @@ function ReportsPage() {
         <Card>
           <CardHeader
             title="What competitors did"
-            hint="Companies with something recorded in the period: what articles reported, what they announced, what their websites said."
+            help="Companies with something recorded in the period: what articles reported, what they announced, what their websites said."
             action={<Back href="/analysis/competitive" />}
           />
           <CardBody className="p-0">

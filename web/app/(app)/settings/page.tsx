@@ -60,8 +60,8 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader
-        title="Settings"
-        lede="What we watch for you, what we know about your business, and who is signed in."
+        title="Business profile"
+        lede="What we watch for you and what we know about your business."
       />
 
       <EmailCard settings={data} />
@@ -425,7 +425,7 @@ function InterestsCard({ settings }: { settings: Settings }) {
     <Card>
       <CardHeader
         title="What to watch"
-        hint="Unticking something means we stop sending it."
+        help="Unticking something means we stop sending it."
       />
       <CardBody>
         <Label>Topics</Label>
@@ -616,7 +616,7 @@ function CostsCard({ settings }: { settings: Settings }) {
     <Card>
       <CardHeader
         title="Your costs"
-        hint="Every box answered here turns a “we cannot estimate this” into a number."
+        help="Every box answered here turns a “we cannot estimate this” into a number."
       />
       <CardBody>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -736,7 +736,7 @@ function BriefCard({ settings }: { settings: Settings }) {
     <Card>
       <CardHeader
         title="Our reading of your business"
-        hint="Generated from what you told us. Nothing here is used until you accept it."
+        help="Generated from what you told us. Nothing here is used until you accept it."
       />
       <CardBody>
         {!settings.briefAvailable && !brief && (
@@ -873,7 +873,7 @@ function PasswordCard() {
     <Card>
       <CardHeader
         title="Password"
-        hint="Changing it signs out every other device, which is the point of it."
+        help="Changing it signs out every other device, which is the point of it."
       />
       <CardBody>
         <div className="grid gap-3 sm:grid-cols-2">

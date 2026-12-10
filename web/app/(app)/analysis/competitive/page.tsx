@@ -75,8 +75,8 @@ function CompetitiveAnalysisPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Competitive Analysis"
-        lede="Your watchlist as a whole: what we can count about each company, every piece of evidence numbered, and a brief that cites those numbers and nothing else."
+        title="Competitive analysis"
+        lede="Your watchlist as a whole, with every piece of evidence numbered."
         action={
           <Segmented
             label="Period"
@@ -113,7 +113,7 @@ function CompetitiveAnalysisPage() {
           <Card>
             <CardHeader
               title="Side by side"
-              hint="What we hold on each company in the period. Click a row to narrow the evidence below to it."
+              help="What we hold on each company in the period. Click a row to narrow the evidence below to it."
             />
             <CardBody className="overflow-x-auto p-0">
               <table className="w-full text-sm">
@@ -226,7 +226,7 @@ function CompetitiveAnalysisPage() {
           <Card>
             <CardHeader
               title={`The evidence${company !== null ? `: ${companyName}` : ""}`}
-              hint="Every item the brief may cite, numbered. Reported means an article said it; announced means the company did, on its own channel."
+              help="Every item the brief may cite, numbered. Reported means an article said it; announced means the company did, on its own channel."
               action={
                 company !== null && (
                   <button

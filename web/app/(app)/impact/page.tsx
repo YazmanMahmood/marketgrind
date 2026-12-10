@@ -75,14 +75,16 @@ export default function ImpactPage() {
   }
 
   const format = moneyIn(data.currency);
-  const nothingPriced = data.pricedCount === 0;
+  // Priced at nought is not priced: a change the estimator could put a
+  // figure on, and the figure was zero, draws the same empty chart.
+  const nothingPriced = data.pricedCount === 0 || (data.costHigh === 0 && data.savingHigh === 0);
   const costsByTopic = bandsByTopic(data.costs);
   const savingsByTopic = bandsByTopic(data.savings);
 
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Business impact"
+        title="Costs"
         lede={
           <>
             {data.pricedCount} of {data.considered} change
@@ -126,9 +128,7 @@ export default function ImpactPage() {
         eleven more times, and a caveat repeated is a caveat ignored.
       */}
       <p className="text-2xs text-ink-subtle">
-        Each figure is a range, not a single number. The smaller end is the
-        better outcome for you and the larger is the worse one; there is no
-        figure in between, because nothing computed one.
+        Ranges, not point estimates: the smaller end is the better outcome for you.
       </p>
 
       {nothingPriced ? (
@@ -146,7 +146,7 @@ export default function ImpactPage() {
             <Card>
               <CardHeader
                 title="Cost exposure by month"
-                hint="The solid bar is the nearer end of each month's range; the lighter part is how much wider it could be. A flat month is one where nothing could be priced."
+                help="The solid bar is the nearer end of each month's range; the lighter part is how much wider it could be. A flat month is one where nothing could be priced."
               />
               <CardBody>
                 <MonthlyImpactChart months={data.months} format={format} />
@@ -160,7 +160,7 @@ export default function ImpactPage() {
                 <Card>
                   <CardHeader
                     title="Costs, by kind of change"
-                    hint="Each bar runs from the better end of the band to the worse. Nothing is drawn in between."
+                    help="Each bar runs from the better end of the band to the worse. Nothing is drawn in between."
                   />
                   <CardBody className="py-2">
                     <BandByTopicChart rows={costsByTopic} format={format} tone="cost" />
@@ -171,7 +171,7 @@ export default function ImpactPage() {
                 <Card>
                   <CardHeader
                     title="Savings, by kind of change"
-                    hint="The same drawing, for what worked in your favour."
+                    help="The same drawing, for what worked in your favour."
                   />
                   <CardBody className="py-2">
                     <BandByTopicChart rows={savingsByTopic} format={format} tone="saving" />
@@ -207,7 +207,7 @@ export default function ImpactPage() {
         <Card>
           <CardHeader
             title={`${data.unpricedCount} we could not price`}
-            hint="Not a gap in this page — the estimator declining, and saying why. Most of these are a question about your business nobody has answered yet."
+            help="Not a gap in this page — the estimator declining, and saying why. Most of these are a question about your business nobody has answered yet."
           />
           <CardBody>
             <ul className="space-y-2">
@@ -271,17 +271,17 @@ function TotalCard({
   return (
     <Card>
       <CardBody>
-        <p className="text-2xs uppercase tracking-wide text-ink-subtle">{label}</p>
+        <p className="text-2xs font-medium tracking-[0.1em] text-ink-subtle uppercase">{label}</p>
         <p
           className={cn(
-            "mt-1 text-xl font-semibold tabular-nums",
+            "tabular mt-2 font-serif text-3xl leading-none",
             tone === "cost" ? "text-terracotta-ink" : "text-olive-ink"
           )}
         >
-          {count === 0 ? "—" : range(low, high, moneyIn(currency))}
+          {count === 0 || high === 0 ? "—" : range(low, high, moneyIn(currency))}
         </p>
-        <p className="mt-0.5 text-2xs text-ink-subtle">
-          {count === 0
+        <p className="mt-2 text-xs text-ink-subtle">
+          {count === 0 || high === 0
             ? "nothing in this period"
             : `a month, across ${count} change${count === 1 ? "" : "s"}`}
         </p>

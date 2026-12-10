@@ -126,7 +126,7 @@ export default function CompetitorsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Competitors"
-        lede="Competitors, suppliers and customers. We record what an article said they did, with the sentence it came from."
+        lede="What the companies you watch did, with the sentence it came from."
         action={
           data.discoveryAvailable && (
             <Button
@@ -145,7 +145,7 @@ export default function CompetitorsPage() {
         <Card>
           <CardHeader
             title="Are these your competitors?"
-            hint="Suggested from your industry and city. Nothing is watched until you say so."
+            help="Suggested from your industry and city. Nothing is watched until you say so."
           />
           <CardBody className="space-y-3">
             {data.suggested.map((company) => (
@@ -252,7 +252,7 @@ export default function CompetitorsPage() {
         <Card>
           <CardHeader
             title="Side by side"
-            hint="Only what an article has actually said. Nothing inferred. Click a row to narrow the timeline below to that company."
+            help="Only what an article has actually said. Nothing inferred. Click a row to narrow the timeline below to that company."
           />
           <CardBody className="overflow-x-auto p-0">
             <table className="w-full text-sm">
@@ -327,7 +327,7 @@ export default function CompetitorsPage() {
         <Card>
           <CardHeader
             title="When they moved"
-            hint="One mark per reported development, placed on the day it happened. A hollow mark is our reading of an article rather than something it said. Click one to open the article."
+            help="One mark per reported development, placed on the day it happened. A hollow mark is our reading of an article rather than something it said. Click one to open the article."
           />
           <CardBody className="py-2">
             <ActivityStripChart
@@ -358,7 +358,7 @@ export default function CompetitorsPage() {
       <Card>
         <CardHeader
           title="What they have been doing"
-          hint="Each line is what an article said, with the sentence it came from."
+          help="Each line is what an article said, with the sentence it came from."
           action={
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Segmented
