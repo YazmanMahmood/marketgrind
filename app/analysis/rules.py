@@ -264,6 +264,33 @@ def rupee_close(text: str) -> RuleFact | None:
 
 RULES = (cotton_spot_rate, polyester_price, petrol_price, diesel_price, rupee_close)
 
+#: What a figure for these commodities could possibly be, in the unit the
+#: facts page keeps them in. A model that reads "the differential rose to
+#: Rs55 per litre" files Rs55 as the petrol price, and one such reading
+#: drags a sixteen-reading series. Bands are generous by a factor of two
+#: either side of anything seen in a decade; they catch misreadings, not
+#: markets.
+PLAUSIBLE: dict[tuple[str, str], tuple[float, float]] = {
+    ("cotton", "PKR_per_maund"): (5_000, 60_000),
+    ("polyester", "PKR_per_kg"): (100, 2_000),
+    ("petrol", "PKR_per_litre"): (100, 1_000),
+    ("diesel", "PKR_per_litre"): (100, 1_000),
+    ("usd_pkr", "PKR_per_USD"): (100, 600),
+}
+
+
+def plausible(commodity: str | None, unit: str | None, value: float | None) -> bool:
+    """Whether a reading sits inside the band for its commodity and unit.
+
+    True when there is no band: the rules only speak about what they know.
+    """
+    if value is None or not commodity or not unit:
+        return True
+    band = PLAUSIBLE.get((commodity.strip().lower(), unit.strip()))
+    if band is None:
+        return True
+    return band[0] <= float(value) <= band[1]
+
 
 def facts_for(text: str) -> list[RuleFact]:
     """Every figure the rules can read out of this text."""

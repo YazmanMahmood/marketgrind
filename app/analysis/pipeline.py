@@ -337,7 +337,19 @@ def _apply(
             },
         )
 
+    from app.analysis import rules
+
     for fact in report.facts:
+        # Verification checks the figure is in the text; this checks it is
+        # the price. A refinery margin of Rs55 per litre is in the text.
+        if not rules.plausible(fact.commodity, fact.unit, fact.new_value):
+            stats.facts_rejected += 1
+            log.info(
+                "figure rejected: not a plausible price",
+                extra={"article_id": article.id, "commodity": fact.commodity,
+                       "unit": fact.unit, "value": fact.new_value},
+            )
+            continue
         db.add(
             ExtractedFact(
                 article_id=article.id,
@@ -355,8 +367,6 @@ def _apply(
 
     # Then the rules, whose reading of a formulaic figure replaces the
     # model's for that commodity (see app/analysis/rules.py).
-    from app.analysis import rules
-
     db.flush()
     rules.apply(db, article, f"{title_seen}. {translated_body or body_seen or ''}")
 

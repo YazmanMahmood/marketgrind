@@ -123,6 +123,15 @@ def test_another_country_s_rupee_is_not_ours() -> None:
     assert rupee_close("Indian rupee closed at 92.10 against the dollar on Tuesday.") is None
 
 
+def test_a_figure_that_cannot_be_the_price_is_not_plausible() -> None:
+    from app.analysis.rules import plausible
+
+    assert not plausible("petrol", "PKR_per_litre", 55), "a refinery margin, not a pump price"
+    assert plausible("petrol", "PKR_per_litre", 315)
+    assert plausible("gold", "PKR_per_tola", 400_000), "no band means no opinion"
+    assert plausible("petrol", "PKR_per_litre", None)
+
+
 def test_sentences_split_on_terminal_punctuation_only() -> None:
     assert sentences("Rs 1.5 lakh was paid. Then it closed. (Next.) Last") == [
         "Rs 1.5 lakh was paid.", "Then it closed.", "(Next.)", "Last",

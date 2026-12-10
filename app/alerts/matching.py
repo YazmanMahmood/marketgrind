@@ -65,6 +65,7 @@ from app.models.enums import (
 )
 from app.models.matching import Match
 from app.models.monitoring import PipelineEvent
+from app.models.source import Source
 from app.models.user import TrackedCompany, User, UserCity, UserTopic
 from app.sources.normalize import normalize_company
 
@@ -342,6 +343,12 @@ def reason_for(
 #: is listing sectors, not reporting on one.
 NAME_CHECK_LABELS = 2
 
+#: `seed-demo` writes clearly-marked fictional articles so the interface
+#: can be seen before real collection has run. They are for looking at,
+#: not for reading: "DEMO: Rupee closes at 310.50" sat in a real account's
+#: feed between two genuine closes 34 rupees apart.
+DEMO_SOURCE_SLUG = "demo-source"
+
 #: Kinds of event that are enacted over everyone they cover -- a duty, a
 #: rate, a sanction, a tender, a price -- and so reach a reader on a topic
 #: tick whatever sector the story was filed under. Everything else (an
@@ -377,10 +384,12 @@ def matchable_articles(db: Session, since: dt.datetime | None = None) -> list[Ar
     return list(
         db.scalars(
             select(Article)
+            .join(Source, Source.id == Article.source_id)
             .where(
                 Article.analysis_status == AnalysisStatus.DONE,
                 Article.fetched_at >= cutoff,
                 Article.match_attempted_at.is_(None),
+                Source.slug != DEMO_SOURCE_SLUG,
             )
             .order_by(Article.published_at.desc().nullslast())
         )
@@ -560,9 +569,11 @@ def match_for_user(
     articles = list(
         db.scalars(
             select(Article)
+            .join(Source, Source.id == Article.source_id)
             .where(
                 Article.analysis_status == AnalysisStatus.DONE,
                 Article.fetched_at >= cutoff,
+                Source.slug != DEMO_SOURCE_SLUG,
             )
             .order_by(Article.published_at.desc().nullslast())
             .limit(limit)
