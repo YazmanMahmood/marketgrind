@@ -353,6 +353,13 @@ def _apply(
         )
         stats.facts_stored += 1
 
+    # Then the rules, whose reading of a formulaic figure replaces the
+    # model's for that commodity (see app/analysis/rules.py).
+    from app.analysis import rules
+
+    db.flush()
+    rules.apply(db, article, f"{title_seen}. {translated_body or body_seen or ''}")
+
 
 def _replace(db: Session, model: type, article_id: int) -> None:
     """Clear a child table for one article before writing it again."""

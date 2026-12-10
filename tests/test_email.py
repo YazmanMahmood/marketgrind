@@ -102,7 +102,33 @@ def test_the_console_provider_reports_success_without_sending(capsys) -> None:
 def test_the_console_provider_still_validates() -> None:
     """It is a real implementation, not a stub, so a bad message shows up
     locally rather than in production."""
-    assert not ConsoleProvider().send(message(to="x@example.com")).ok
+    result = ConsoleProvider().send(message(to="x@example.com"))
+    assert not result.ok
+    # A refusal is a decision, not a delivery that might work next time.
+    # Reported as a plain failure, the sender handed the articles back and
+    # tried the same reserved address again every pass, writing a fresh
+    # "failed" row on the reader's alerts page each time.
+    assert result.suppressed
+
+
+def test_the_console_provider_survives_a_character_the_console_cannot_encode(
+    monkeypatch,
+) -> None:
+    """A worker whose output is redirected to a file on Windows writes in
+    the system code page. A non-breaking hyphen in an article summary raised
+    out of `print`, after the articles had been claimed as sent."""
+    import io
+    import sys
+
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", stream)
+
+    result = ConsoleProvider().send(message(text="December‑February bills"))
+
+    assert result.ok
+    stream.flush()
+    written = stream.buffer.getvalue().decode("cp1252")
+    assert "December?February" in written
 
 
 def test_console_is_the_default_so_development_cannot_email_a_stranger() -> None:

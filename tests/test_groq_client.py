@@ -157,6 +157,47 @@ def test_a_rate_limit_is_retried_and_recorded_as_a_rate_limit() -> None:
     assert len(sdk.completions.calls) == 2
 
 
+def _daily_limit_error() -> RateLimitError:
+    response = SimpleNamespace(status_code=429, headers={}, request=None)
+    return RateLimitError(
+        "Rate limit reached for model `test-model` in organization `org_x` service tier "
+        "`on_demand` on tokens per day (TPD): Limit 100000, Used 99990",
+        response=response,
+        body=None,
+    )
+
+
+def test_a_day_s_allowance_gone_switches_to_the_fallback_model() -> None:
+    """Groq's limits are per model. The analysis pass used to stop for the
+    rest of the day at the first per-day 429 with the other model untouched."""
+    client, sdk = make_client(
+        [_daily_limit_error(), _response('{"topic": "fuel"}')],
+        max_retries=1,
+        min_interval_seconds=0,
+    )
+    client.fallback_model = "other-model"
+    result = _call(client)
+
+    assert result.ok
+    assert result.model == "other-model"
+    assert sdk.completions.calls[0]["model"] == "test-model"
+    assert sdk.completions.calls[1]["model"] == "other-model"
+
+
+def test_a_minute_s_limit_waits_rather_than_switching() -> None:
+    client, sdk = make_client(
+        [_rate_limit_error(), _response('{"topic": "fuel"}')],
+        max_retries=1,
+        min_interval_seconds=0,
+    )
+    client.fallback_model = "other-model"
+    result = _call(client)
+
+    assert result.ok
+    assert result.model == "test-model"
+    assert {call["model"] for call in sdk.completions.calls} == {"test-model"}
+
+
 def test_a_rate_limit_that_never_clears_is_reported_not_raised() -> None:
     client, _ = make_client(
         [_rate_limit_error(), _rate_limit_error()], max_retries=1, min_interval_seconds=0

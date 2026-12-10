@@ -339,8 +339,161 @@ def extract_pdf_text(content: bytes, max_pages: int = 12) -> str | None:
 
 #: method value -> handler. The collector looks a source up here, which is the
 #: single place a new source type needs registering.
+class PsxSource(SourceType):
+    """A listed company's announcements on the PSX data portal.
+
+    `page_url` is the company page (https://dps.psx.com.pk/company/ILP).
+    It is server-rendered: three tables under `#announcements` -- financial
+    results, board meetings, others -- each row a date, a title and the
+    document. That table is the whole of what a listed company is obliged
+    to tell the market, and it is dated and first-party, which no newspaper
+    paragraph about the company is.
+
+    Each row becomes one item whose URL is the document, so the same
+    announcement is never stored twice. The body is the title restated with
+    the company's name and symbol in front, because the analyser's company
+    extraction reads the body, and "Financial Results for the 1st Quarter"
+    on its own names nobody. The document's own text is added when it can
+    be read; many PSX filings are scanned letters and yield nothing, and
+    the row is still worth having without it.
+    """
+
+    method = SourceMethod.PSX
+
+    def fetch(self, source: SourceDef, client: PoliteClient) -> FetchOutcome:
+        if not source.page_url:
+            return FetchOutcome(items=[], ok=False, error="no page_url configured")
+
+        started = time.monotonic()
+        page = client.get(
+            source.page_url,
+            timeout=source.timeout_seconds,
+            max_retries=source.max_retries,
+            delay=source.polite_delay_seconds,
+        )
+        if not page.ok or not page.content:
+            return FetchOutcome(
+                items=[], ok=False, status=page.status,
+                elapsed_ms=page.elapsed_ms, error=page.error,
+            )
+
+        company, symbol, rows = parse_psx_company_page(page.text, source.page_url)
+        if not rows:
+            return FetchOutcome(
+                items=[], ok=True, status=page.status,
+                elapsed_ms=int((time.monotonic() - started) * 1000),
+                error="no announcements table on the page",
+            )
+
+        who = f"{company} ({symbol})" if company and symbol else company or symbol or source.name
+        items: list[RawItem] = []
+        read = 0
+        for when, title, url in rows[:MAX_PSX_ANNOUNCEMENTS_PER_RUN]:
+            body = f"{who} announced to the Pakistan Stock Exchange: {title}."
+            if read < MAX_PDFS_PER_RUN:
+                document = client.get(
+                    url, timeout=source.timeout_seconds, max_retries=0,
+                    delay=source.polite_delay_seconds,
+                )
+                read += 1
+                if document.ok and document.content:
+                    text = extract_pdf_text(document.content)
+                    if text:
+                        body = f"{body}\n\n{text}"
+            items.append(
+                RawItem(
+                    url=url,
+                    title=f"{who}: {title}"[:280],
+                    published_at=when,
+                    body=body,
+                    extra={"content_type": "pdf", "psx_symbol": symbol or ""},
+                )
+            )
+
+        return FetchOutcome(
+            items=items, ok=True, status=page.status,
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+        )
+
+
+#: Announcements per pass. A company page lists its last few of each kind;
+#: more than this on one visit means the source is new, and the rest arrive
+#: on the next pass.
+MAX_PSX_ANNOUNCEMENTS_PER_RUN = 12
+
+#: The portal's title reads "ILP - Stock quote for Interloop Limited -
+#: Pakistan Stock Exchange (PSX)". The second shape, "Name (SYM)", is the
+#: one its meta description uses and is kept as a fallback.
+_PSX_TITLE = re.compile(
+    r"^\s*(?P<symbol>[A-Z0-9]{2,8})\s+-\s+Stock quote for\s+(?P<name>.+?)\s+-\s+Pakistan Stock Exchange"
+)
+_PSX_TITLE_ALT = re.compile(r"^\s*(?P<name>.+?)\s*\((?P<symbol>[A-Z0-9]{2,8})\)(?!\s*$)")
+_PSX_DATE = re.compile(r"[A-Z][a-z]{2} \d{1,2}, \d{4}")
+
+
+def parse_psx_company_page(
+    html: str, base_url: str
+) -> tuple[str | None, str | None, list[tuple[dt.datetime | None, str, str]]]:
+    """(company name, symbol, [(date, title, document url)]) from a company page.
+
+    Reads the `<title>` for the name and symbol ("Interloop Limited (ILP) ...")
+    and every row under `#announcements` that has a date, a title and a
+    document link. Rows without a document are skipped: the URL is the
+    identity of the item, and a row without one cannot be told apart from
+    the same title posted again next quarter.
+    """
+    from bs4 import BeautifulSoup
+
+    try:
+        soup = BeautifulSoup(html, "html.parser")
+    except Exception:
+        return None, None, []
+
+    company = symbol = None
+    title_tag = soup.find("title")
+    if title_tag and title_tag.get_text():
+        heading = title_tag.get_text()
+        found = _PSX_TITLE.match(heading) or _PSX_TITLE_ALT.match(heading)
+        if found:
+            company, symbol = found.group("name").strip(), found.group("symbol")
+
+    block = soup.find(id="announcements") or soup
+    rows: list[tuple[dt.datetime | None, str, str]] = []
+    seen: set[str] = set()
+    for tr in block.find_all("tr"):
+        cells = tr.find_all("td")
+        if len(cells) < 2:
+            continue
+        when_text = cells[0].get_text(" ", strip=True)
+        if not _PSX_DATE.search(when_text):
+            continue
+        title = cells[1].get_text(" ", strip=True)
+        if not title:
+            continue
+        href = None
+        for anchor in tr.find_all("a", href=True):
+            candidate = anchor["href"].strip()
+            if "download/document" in candidate or candidate.lower().endswith(".pdf"):
+                href = candidate
+                break
+        if not href:
+            continue
+        url = urljoin(base_url, href)
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            when = dt.datetime.strptime(_PSX_DATE.search(when_text).group(0), "%b %d, %Y")
+            when = when.replace(tzinfo=dt.UTC)
+        except ValueError:
+            when = None
+        rows.append((when, title, url))
+    return company, symbol, rows
+
+
 HANDLERS: dict[SourceMethod, SourceType] = {
     SourceMethod.RSS: RssSource(),
     SourceMethod.HTML: HtmlSource(),
     SourceMethod.PDF: PdfSource(),
+    SourceMethod.PSX: PsxSource(),
 }

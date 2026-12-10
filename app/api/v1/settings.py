@@ -229,6 +229,19 @@ def save_business(
     # Changing industry changes which sectors' articles reach them, which is
     # the single biggest lever on what this product shows.
     matched = _backfill(db, user)
+
+    # A new industry or a new material belongs on the dependency list too;
+    # the list only ever grows from here, so a dismissed row stays dismissed.
+    from app.business import dependencies
+
+    dependencies.sync_profile(db, user)
+
+    # The industry and the materials both sit in the estimator's snapshot of
+    # the profile, so the estimates already on the impact page were made
+    # against answers that no longer stand.
+    from app.impact.engine import refresh_for_user
+
+    refresh_for_user(db, user)
     return schemas.OkOut(
         message=f"Saved. {matched} more item(s) now match." if matched else "Saved."
     )
@@ -270,7 +283,22 @@ def save_cost_profile(
 
     _attach(db, profile)
     db.commit()
-    return schemas.OkOut(message="Saved. Your cost estimates will use this from now on.")
+
+    # "From now on" was the whole problem. The worker only estimates matches
+    # that have no estimate yet, so everything already on the impact page
+    # stayed "we cannot price this: tell us your revenue" after the revenue
+    # had just been typed in. Redone here, so the page they open next agrees
+    # with the form they just saved. Arithmetic only, no model.
+    from app.impact.engine import refresh_for_user
+
+    redone = refresh_for_user(db, user)
+    return schemas.OkOut(
+        message=(
+            f"Saved. {redone} estimate(s) have been worked out again with these figures."
+            if redone
+            else "Saved. Your cost estimates will use this from now on."
+        )
+    )
 
 
 @router.post(

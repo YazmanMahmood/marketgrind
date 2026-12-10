@@ -589,6 +589,20 @@ function DiscoveryStep({
   discovery: Discovery;
   onDone: () => void;
 }) {
+  // What is actually on the watchlist now, not what discovery said when it
+  // finished. It finished two screens ago, before the reader typed the
+  // competitors they already knew of -- and a typed name confirms the
+  // model's suggestion of the same company in place. The first account
+  // driven through this read "1 to look at" above an empty card, because
+  // the one had become theirs in the meantime.
+  const stored = useQuery({
+    queryKey: ["competitors", "onboarding"],
+    queryFn: () => api.competitors(),
+    enabled: discovery.done,
+  });
+  const suggested = stored.data?.suggested ?? [];
+  const watched = stored.data?.confirmed ?? [];
+
   return (
     <Card>
       <CardHeader
@@ -603,10 +617,50 @@ function DiscoveryStep({
           </p>
         )}
 
-        {discovery.done && (
+        {discovery.done && !stored.data && (
           <p className="text-sm">
             {discovery.message || "Nothing to suggest just yet."}
           </p>
+        )}
+
+        {discovery.done && stored.data && (
+          <div className="space-y-3 text-sm">
+            {watched.length > 0 && (
+              <p>
+                Watching the {watched.length} you named:{" "}
+                {watched.map((company) => company.name).join(", ")}.
+              </p>
+            )}
+            {suggested.length > 0 ? (
+              <>
+                <p>
+                  {suggested.length} more to look at. Nothing is watched until
+                  you say so; decide on the competitors page.
+                </p>
+                <ul className="space-y-2">
+                  {suggested.map((company) => (
+                    <li key={company.id} className="rounded-md border border-line px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{company.name}</span>
+                        {company.evidenceLevel === "unverified" && (
+                          <Chip tone="caution">unverified</Chip>
+                        )}
+                      </div>
+                      {company.suggestionNote && (
+                        <p className="mt-1 text-xs text-ink-muted">{company.suggestionNote}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-ink-muted">
+                {watched.length > 0
+                  ? "Nothing else to suggest just yet. Ask again from the competitors page once more reporting has been collected."
+                  : "Nothing to suggest just yet. You can ask again from the competitors page."}
+              </p>
+            )}
+          </div>
         )}
 
         {discovery.failed && (

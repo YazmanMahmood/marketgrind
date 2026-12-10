@@ -172,11 +172,90 @@ def test_a_company_match_beats_a_topic_match(source: Source) -> None:
 
 
 def test_a_city_match_beats_a_topic_match(source: Source) -> None:
-    article = make_article(source)
-    interests = UserInterests(user_id=7, topics={"fuel"}, cities={"lahore"})
+    article = make_article(source, topic=Topic.SUPPLY_DISRUPTION)
+    interests = UserInterests(user_id=7, topics={"supply_disruption"}, cities={"lahore"})
 
     reason, _ = reason_for(article, interests, set(), {"lahore"})
     assert reason == MatchReason.CITY
+
+
+def test_a_dateline_is_not_a_city_match(source: Source) -> None:
+    """The city rule is for things that happened somewhere -- a closure, a
+    protest, a disruption. A bank merger filed from Karachi reached a
+    Faisalabad textile firm on the dateline alone, and so did a coconut
+    valuation ruling; neither is about Karachi, let alone about textiles."""
+    article = make_article(source, topic=Topic.REGULATION_SECP)
+    interests = UserInterests(user_id=7, topics={"fuel"}, cities={"karachi"})
+
+    assert reason_for(article, interests, set(), {"karachi"}) is None
+
+
+def _textile_interests(**topics_and_more) -> UserInterests:
+    from app.business.industries import dependencies_for
+    from app.models.user import BusinessProfile
+
+    profile = BusinessProfile(user_id=7, industry="textile")
+    return UserInterests(user_id=7, dependencies=dependencies_for(profile), **topics_and_more)
+
+
+def test_a_sector_topic_reaches_only_its_own_sector_or_nobody_s(source: Source) -> None:
+    """"Cash-only eateries face FBR action" is tax news about restaurants.
+    It reached a textile mill because the mill had ticked tax."""
+    interests = _textile_interests(topics={"tax_fbr", "import_duty_customs"})
+    article = make_article(source, topic=Topic.TAX_FBR)
+    article.event_type = EventType.REGULATION
+
+    assert reason_for(article, interests, set(), set(), set(), {"hospitality"}) is None
+    reason, _ = reason_for(article, interests, set(), set(), set(), set())
+    assert reason == MatchReason.TOPIC, "a story about no sector in particular is everybody's"
+    reason, _ = reason_for(article, interests, set(), set(), set(), {"textiles"})
+    assert reason == MatchReason.INDUSTRY, "and their own sector is theirs"
+
+    # A duty change is law over everyone it covers, whatever sector the
+    # reporter had in mind: the US tariff deal was labelled energy and
+    # minerals and matters most to the exporters it never names.
+    duty = make_article(source, topic=Topic.IMPORT_DUTY_CUSTOMS)
+    duty.event_type = EventType.DUTY_CHANGE
+    reason, _ = reason_for(duty, interests, set(), set(), set(), {"energy", "minerals"})
+    assert reason == MatchReason.TOPIC
+
+
+def test_everybody_s_costs_pass_whatever_sector_the_story_was_filed_under(source: Source) -> None:
+    interests = _textile_interests(topics={"fuel"})
+    article = make_article(source, topic=Topic.FUEL)
+
+    reason, _ = reason_for(article, interests, set(), set(), set(), {"logistics"})
+    assert reason == MatchReason.TOPIC
+
+
+def test_a_low_urgency_item_does_not_reach_anyone_on_a_topic_tick(source: Source) -> None:
+    interests = _textile_interests(topics={"exchange_rate"})
+    article = make_article(source, topic=Topic.EXCHANGE_RATE, urgency=Urgency.LOW)
+
+    assert reason_for(article, interests, set(), set(), set(), set()) is None
+
+
+def test_an_industry_label_on_a_story_with_no_topic_is_not_a_match(source: Source) -> None:
+    """A trade mission that name-checks nine sectors is labelled with all
+    nine. It is about none of them -- while "construction slows in Punjab",
+    labelled with one, still belongs to a builder (see test_relevance)."""
+    interests = _textile_interests(topics=set())
+    article = make_article(source, topic=Topic.OTHER)
+
+    crowd = {"textile", "minerals", "pharmaceutical", "energy", "mining", "logistics"}
+    assert reason_for(article, interests, set(), set(), set(), crowd) is None
+    reason, _ = reason_for(article, interests, set(), set(), set(), {"textile"})
+    assert reason == MatchReason.INDUSTRY
+
+
+def test_a_city_cannot_smuggle_in_a_commodity_story(source: Source) -> None:
+    """The commodity rule refuses a price story about something the reader
+    does not buy. The city rule ran first and let "PM orders crackdown on
+    wheat hoarders" through on its Lahore dateline."""
+    article = make_article(source, topic=Topic.COMMODITY_PRICES)
+    interests = UserInterests(user_id=7, topics={"commodity_prices"}, cities={"lahore"})
+
+    assert reason_for(article, interests, set(), {"lahore"}) is None
 
 
 def test_the_chosen_company_is_the_same_on_every_run(source: Source) -> None:

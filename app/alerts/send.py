@@ -231,18 +231,41 @@ def _deliver(
         match.notified_at = now
     db.commit()
 
-    from app.email import EmailMessage
+    from app.email import EmailError, EmailMessage
 
-    result = provider.send(
-        EmailMessage(
-            to=user.email,
-            to_name=user.full_name,
-            subject=subject,
-            html=html,
-            text=text,
-            unsubscribe_url=unsubscribe,
+    try:
+        result = provider.send(
+            EmailMessage(
+                to=user.email,
+                to_name=user.full_name,
+                subject=subject,
+                html=html,
+                text=text,
+                unsubscribe_url=unsubscribe,
+            )
         )
-    )
+    except EmailError:
+        # Not configured. The caller stops the whole run on this, so the
+        # claim is given back here before it propagates.
+        db.execute(
+            delete(NotificationItem).where(NotificationItem.notification_id == notification.id)
+        )
+        for match, _ in claimed:
+            match.notified_at = None
+        notification.status = DeliveryStatus.FAILED
+        notification.error = "email provider not configured"
+        db.commit()
+        raise
+    except Exception as exc:  # noqa: BLE001 -- a provider bug must not strand a claim
+        # The claim was committed before the send. A provider that raised
+        # instead of answering left the notification QUEUED and the articles
+        # marked as sent, which is the one state nothing ever revisits: the
+        # worker's console provider did exactly that on a character the
+        # Windows code page could not encode. Treated as the failure it is,
+        # so the articles go back and the record says what happened.
+        result = SendResult(
+            ok=False, provider=provider.name, error=f"{type(exc).__name__}: {exc}"[:300]
+        )
 
     if result.ok:
         notification.status = DeliveryStatus.SENT
@@ -477,7 +500,11 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
             stats.errors.append((user.email, f"{type(exc).__name__}: {exc}"[:200]))
             log.error(
                 "immediate alert failed",
-                extra={"user_id": user.id, "article_id": article.id},
+                extra={
+                    "user_id": user.id,
+                    "article_id": article.id,
+                    "detail": f"{type(exc).__name__}: {exc}"[:300],
+                },
             )
 
     _record_event(db, stats, "immediate")

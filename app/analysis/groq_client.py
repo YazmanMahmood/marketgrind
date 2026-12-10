@@ -177,6 +177,9 @@ class GroqClient:
         settings = get_settings()
         self._api_key = api_key if api_key is not None else settings.groq_api_key.get_secret_value()
         self.model = model or settings.groq_model
+        self.primary_model = self.model
+        fallback = (settings.groq_fallback_model or "").strip()
+        self.fallback_model = fallback if fallback and fallback != self.model else None
         self.timeout = timeout if timeout is not None else settings.groq_timeout_seconds
         # Our own retry loop, not the SDK's: the SDK cannot tell us how many
         # attempts it made, and that count is one of the numbers the admin
@@ -266,6 +269,27 @@ class GroqClient:
                 result.http_status = 429
                 result.error = f"rate limited: {_brief(exc)}"
                 result.attempts.append("429")
+                # A per-day limit will not clear by waiting a few seconds.
+                # Groq's limits are per model, so the other model is a
+                # fresh allowance; switch once and carry on.
+                if (
+                    self.fallback_model
+                    and request["model"] != self.fallback_model
+                    and _is_daily_limit(exc)
+                ):
+                    log.info(
+                        "groq daily limit reached, switching model",
+                        extra={"from_model": request["model"], "to_model": self.fallback_model},
+                    )
+                    request["model"] = self.fallback_model
+                    result.model = self.fallback_model
+                    result.attempts.append(f"switched to {self.fallback_model}")
+                    # For the rest of this client's life, not just this
+                    # call: the allowance will not be back for hours, and
+                    # every call that asked the first model again would
+                    # spend a request to be told so.
+                    self.model = self.fallback_model
+                    continue
                 if attempt < self.max_retries:
                     time.sleep(_retry_after(exc) or _backoff(attempt))
                     continue
@@ -292,6 +316,18 @@ class GroqClient:
                 # 4xx other than 429 is our mistake -- a retired model id, a
                 # bad key, a malformed request. Retrying cannot fix it and
                 # only burns quota.
+                if status == 404 and request["model"] == self.fallback_model:
+                    # The fallback id is retired. Forget it for this
+                    # client's life and go back to the first model, which
+                    # at least exists; a day's limit is better than a model
+                    # that answers nothing.
+                    log.warning(
+                        "groq fallback model unknown; disabling it",
+                        extra={"model": self.fallback_model},
+                    )
+                    self.fallback_model = None
+                    self.model = self.primary_model
+                    break
                 if status is not None and 400 <= status < 500:
                     break
                 if attempt < self.max_retries:
@@ -389,6 +425,17 @@ class GroqClient:
         return sorted(
             model.id for model in getattr(listing, "data", []) if getattr(model, "id", None)
         )
+
+
+def _is_daily_limit(exc: Exception) -> bool:
+    """Whether this 429 is the day's allowance gone rather than a minute's.
+
+    Groq names the window in the message: "on tokens per day (TPD)" against
+    "on tokens per minute (TPM)". Only the former is worth changing model
+    for; the latter clears before the fallback would have answered.
+    """
+    text = _brief(exc).lower()
+    return "per day" in text or "(tpd)" in text or "(rpd)" in text
 
 
 def _backoff(attempt: int) -> float:

@@ -21,9 +21,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.logging import get_logger
-from app.models.content import Article, ArticleContent, Story
+from app.models.content import Article, ArticleCompany, ArticleContent, Story
 from app.models.enums import (
     AnalysisStatus,
+    ExtractionStatus,
     Language,
     PipelineStage,
     SourceMethod,
@@ -38,6 +39,7 @@ from app.sources.normalize import (
     canonical_url,
     content_hash,
     looks_like_same_story,
+    normalize_company,
     title_key,
     url_hash,
 )
@@ -112,6 +114,18 @@ def sync_sources(db: Session, path: Path = SOURCES_FILE) -> tuple[int, int]:
         else:
             updated += 1
 
+        # A changed address is a different source wearing the same slug. The
+        # old one's record -- blocked, failing, last tried an hour ago --
+        # says nothing about the new one, and kept, it stopped the new
+        # address being tried until the old interval had run out: a feed
+        # that replaced a Cloudflare-blocked page sat BLOCKED for three
+        # hours after the file said otherwise.
+        moved = row.id is not None and (
+            row.method != definition.method
+            or row.feed_url != definition.feed_url
+            or row.page_url != definition.page_url
+        )
+
         row.name = definition.name
         row.domain = definition.domain
         row.tier = definition.tier
@@ -121,6 +135,11 @@ def sync_sources(db: Session, path: Path = SOURCES_FILE) -> tuple[int, int]:
         row.method = definition.method
         row.feed_url = definition.feed_url
         row.page_url = definition.page_url
+        if moved:
+            row.status = SourceStatus.UNKNOWN
+            row.last_attempt_at = None
+            row.last_error = None
+            row.consecutive_failures = 0
         row.enabled = definition.enabled
         row.credibility = definition.credibility
         row.fetch_interval_minutes = definition.fetch_interval_minutes
@@ -248,6 +267,12 @@ def store_item(db: Session, source: Source, item: RawItem, stats: RunStats) -> A
             else TranslationStatus.PENDING
         ),
         analysis_status=AnalysisStatus.PENDING,
+        # A source that hands over the text with the headline -- a page
+        # read in full, a PDF, a PSX filing -- has nothing left to fetch.
+        # Left PENDING, the extractor went back for every one of them and
+        # fed a scanned PDF to an HTML parser, which logged an error per
+        # document and found nothing the item did not already carry.
+        body_status=ExtractionStatus.DONE if body else ExtractionStatus.PENDING,
     )
     db.add(article)
     db.flush()
@@ -261,6 +286,19 @@ def store_item(db: Session, source: Source, item: RawItem, stats: RunStats) -> A
                 extracted_at=now,
             )
         )
+
+    # A stock-exchange announcement is *by* a company, and the handler
+    # knows which: the page it was read from is that company's. Linked
+    # here so the "you track Interloop" rule and the competitor timeline
+    # see it at once, rather than only once a model has read the body and
+    # found the name the handler put there. The analyser rewrites this
+    # table when it does read the article, from the same text.
+    symbol = (item.extra or {}).get("psx_symbol")
+    if symbol:
+        company = (item.title or "").split(f"({symbol})", 1)[0].strip(" :")
+        key = normalize_company(company) if company else ""
+        if key:
+            db.add(ArticleCompany(article_id=article.id, name=company[:200], normalized_name=key[:200]))
 
     outcome = _assign_story(db, article, now)
     if outcome == "created":

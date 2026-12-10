@@ -18,6 +18,7 @@ summary is arithmetic over stored rows, never a model's view of the market.
 from __future__ import annotations
 
 import datetime as dt
+from collections import Counter
 from dataclasses import dataclass, field
 
 from sqlalchemy import func, select
@@ -156,5 +157,35 @@ def summaries(db: Session, days: int = DEFAULT_WINDOW) -> list[Summary]:
 
     for summary in by_commodity.values():
         summary.readings.sort(key=lambda reading: reading.date)
+        settle_unit(summary)
 
     return sorted(by_commodity.values(), key=lambda item: (-item.count, item.commodity))
+
+
+def settle_unit(summary: Summary) -> None:
+    """Keep one unit per commodity, so first-to-latest is a move and not a
+    change of subject.
+
+    The extractor files whatever the press printed, and the press prints
+    wheat as dollars a bushel one day and as a percentage change the next.
+    Compared across units the page said wheat was up 867%, electricity was
+    2.86 "cents per kilowatt hour" (the rupees-per-unit surcharge wearing
+    another reading's unit), and remittances had fallen 80% (billions
+    against a percentage). The unit with the most readings wins; on a tie,
+    the one printed most recently. Readings in any other unit are dropped
+    from the series and the count, because a figure that cannot be put on
+    the same axis is not a reading of this price. They are still on the
+    page, in the full list underneath, with their own unit beside them.
+    """
+    units = Counter(reading.unit for reading in summary.readings)
+    if len(units) <= 1:
+        summary.unit = next(iter(units), summary.unit)
+        summary.count = len(summary.readings) or summary.count
+        return
+    most = max(units.values())
+    chosen = next(
+        reading.unit for reading in reversed(summary.readings) if units[reading.unit] == most
+    )
+    summary.unit = chosen
+    summary.readings = [reading for reading in summary.readings if reading.unit == chosen]
+    summary.count = len(summary.readings)

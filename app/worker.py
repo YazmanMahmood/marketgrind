@@ -51,7 +51,7 @@ ANALYSE_INTERVAL_MINUTES = 5
 # Articles per pass. Deliberately small: it caps how much of Groq's rate limit
 # a single pass can consume, and the pass runs often enough that this is not a
 # limit on throughput.
-ANALYSE_BATCH_SIZE = 20
+ANALYSE_BATCH_SIZE = 40
 
 # Matching is cheap -- no network, no model -- so it runs often enough that a
 # high-urgency article is rarely more than a few minutes from being emailed.
@@ -69,6 +69,10 @@ IMMEDIATE_INTERVAL_MINUTES = 10
 # One grounded Gemini request per watched company per run. Daily, because
 # Google's index of a company's posts moves by the day, not the hour.
 SOCIAL_SEARCH_INTERVAL_HOURS = 24
+
+#: How often each watched company's own channels are read: homepage
+#: notices, press feed, declared social accounts, PSX listing.
+COMPANY_PAGES_INTERVAL_HOURS = 24
 
 # How often cost estimates are worked out for new matches. Nothing depends on
 # this for correctness -- opening an alert computes the estimate anyway -- so
@@ -155,8 +159,14 @@ def analyse() -> None:
 
     started = dt.datetime.now(dt.UTC)
     try:
+        from app.analysis import rules
         from app.analysis.pipeline import run_analysis
 
+        # The formulaic reports first, by rule: free, exact, and still
+        # there when both model providers are out of quota for the day
+        # (see app/analysis/rules.py).
+        with session_scope() as db:
+            rules.run(db)
         with session_scope() as db:
             stats = run_analysis(db, limit=ANALYSE_BATCH_SIZE)
         with session_scope() as db:
@@ -281,9 +291,31 @@ def read_competitors() -> None:
     the model pulled out of it. Capped per pass: this is a Groq call per
     company per article, and the free tier is 8,000 tokens a minute.
     """
+    from app.competitors.discovery import fill_missing_websites
     from app.competitors.timeline import refresh
 
-    _job("competitors", lambda db: refresh(db, limit=COMPETITOR_BATCH_SIZE))
+    def work(db) -> int:
+        # The homepages first, because the notices, newsroom and social
+        # readers all start from one, and a company the reader typed during
+        # onboarding arrives without it (see `fill_missing_websites`).
+        fill_missing_websites(db)
+        return refresh(db, limit=COMPETITOR_BATCH_SIZE)
+
+    _job("competitors", work)
+
+
+def company_pages() -> None:
+    """Read what every watched company publishes about itself.
+
+    Homepages, PSX listings, press feeds, declared social accounts and the
+    notices on their own site. All of it existed as CLI commands that no
+    deployment ran; see app/competitors/passes.py. Daily, because a company
+    posts to its own channels a few times a month and the fetches are
+    against other people's servers.
+    """
+    from app.competitors.passes import refresh_company_pages
+
+    _job("company_pages", lambda db: refresh_company_pages(db).total)
 
 
 def social_search() -> None:
@@ -422,6 +454,18 @@ def build_scheduler() -> BlockingScheduler:
         # Well after analysis: there is nothing to read until articles have
         # been analysed and their companies extracted.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=8),
+    )
+    scheduler.add_job(
+        company_pages,
+        trigger="interval",
+        hours=COMPANY_PAGES_INTERVAL_HOURS,
+        id="company_pages",
+        name="Read what watched companies publish about themselves",
+        coalesce=True,
+        max_instances=1,
+        # Soon after start, so a fresh deployment's competitors page fills
+        # in within the quarter hour, then daily.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=10),
     )
     scheduler.add_job(
         social_search,

@@ -13,6 +13,8 @@ changed. Both are implemented so that choosing between them is a line in
 
 from __future__ import annotations
 
+import sys
+
 import httpx
 
 from app.config import get_settings
@@ -40,7 +42,13 @@ class ConsoleProvider(EmailProvider):
     def send(self, message: EmailMessage) -> SendResult:
         problem = message.validate()
         if problem:
-            return SendResult(ok=False, provider=self.name, error=problem)
+            # Suppressed, the same as the HTTP providers say it: a reserved
+            # domain or a missing body is a decision about the message, not
+            # a delivery that might work next time. Reported as a plain
+            # failure, the sender handed the articles back and tried the same
+            # address again every ten minutes, writing a fresh "failed" row
+            # on the reader's alerts page each time.
+            return SendResult(ok=False, provider=self.name, error=problem, suppressed=True)
 
         log.info(
             "email (not sent: console provider)",
@@ -54,16 +62,30 @@ class ConsoleProvider(EmailProvider):
         # The text body in full, because reading it is the point of this
         # provider -- it is how a digest gets proof-read before any real
         # address is involved.
-        print("-" * 72)
-        print(f"To:      {message.to_name or ''} <{message.to}>")
-        print(f"Subject: {message.subject}")
+        _emit("-" * 72)
+        _emit(f"To:      {message.to_name or ''} <{message.to}>")
+        _emit(f"Subject: {message.subject}")
         if message.unsubscribe_url:
-            print(f"List-Unsubscribe: {message.unsubscribe_url}")
-        print("-" * 72)
-        print(message.text)
-        print("-" * 72)
+            _emit(f"List-Unsubscribe: {message.unsubscribe_url}")
+        _emit("-" * 72)
+        _emit(message.text)
+        _emit("-" * 72)
 
         return SendResult(ok=True, provider=self.name, message_id="console")
+
+
+def _emit(line: str) -> None:
+    """Print a line the console can actually carry.
+
+    A worker whose output is redirected to a file on Windows writes it in
+    the system code page, and an article summary with a non-breaking hyphen
+    in it (U+2011, which newspapers use freely) raised UnicodeEncodeError
+    out of `print`. By then the articles had been claimed as sent, so the
+    alert was recorded as queued and never went out, and nothing said why.
+    The character is replaced rather than the message lost.
+    """
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(line.encode(encoding, errors="replace").decode(encoding, errors="replace"))
 
 
 class _HttpProvider(EmailProvider):

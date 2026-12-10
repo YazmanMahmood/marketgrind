@@ -716,15 +716,33 @@ def cmd_prune_matches(args: argparse.Namespace) -> int:
     from app.models.enums import MatchReason, Topic
     from app.models.matching import Match
 
+    from app.alerts.matching import entities_of, load_interests, reason_for
+    from app.models.user import User
+
     with session_scope() as db:
-        rows = db.execute(
-            select(Match, Article.title)
-            .join(Article, Article.id == Match.article_id)
-            .where(
-                Match.reason == MatchReason.TOPIC,
-                Article.topic == Topic.COMMODITY_PRICES,
-            )
-        ).all()
+        # Every match is asked the question again with today's rules. The
+        # first version of this command knew one corrected rule by name, the
+        # second knew two; by the third it was clear the command should know
+        # none of them and simply re-run the matcher.
+        rows: list[tuple[Match, str]] = []
+        interests_by_user: dict[int, object] = {}
+        entities: dict[int, tuple] = {}
+        for match, article in db.execute(
+            select(Match, Article).join(Article, Article.id == Match.article_id)
+        ).all():
+            if match.user_id not in interests_by_user:
+                user = db.get(User, match.user_id)
+                interests_by_user[match.user_id] = load_interests(db, user) if user else None
+            interests = interests_by_user[match.user_id]
+            if interests is None:
+                continue
+            if article.id not in entities:
+                entities[article.id] = entities_of(db, article)
+            companies, cities, commodities, labels = entities[article.id]
+            # A company match stands even when today's rule would phrase it
+            # differently; what is pruned is a match no rule makes at all.
+            if reason_for(article, interests, companies, cities, commodities, labels) is None:
+                rows.append((match, article.title))
 
         if not rows:
             print("Nothing to prune.")

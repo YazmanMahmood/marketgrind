@@ -54,7 +54,15 @@ from app.models.content import (
     ArticleIndustry,
     ExtractedFact,
 )
-from app.models.enums import AnalysisStatus, MatchReason, PipelineStage, Topic, WatchStatus
+from app.models.enums import (
+    AnalysisStatus,
+    EventType,
+    MatchReason,
+    PipelineStage,
+    Topic,
+    Urgency,
+    WatchStatus,
+)
 from app.models.matching import Match
 from app.models.monitoring import PipelineEvent
 from app.models.user import TrackedCompany, User, UserCity, UserTopic
@@ -179,6 +187,21 @@ def load_interests(db: Session, user: User) -> UserInterests:
     return interests
 
 
+#: The topics and event kinds that are *about a place*: something closed,
+#: stopped or was blocked somewhere. A tariff ruling or a bank merger has a
+#: dateline, not a location, and reaches a reader through its topic or not
+#: at all.
+LOCAL_TOPICS = frozenset({Topic.ROAD_CLOSURE_PROTEST, Topic.SUPPLY_DISRUPTION})
+LOCAL_EVENTS = frozenset({EventType.PROTEST_CLOSURE, EventType.SUPPLY_DISRUPTION})
+
+
+def _is_local_event(article: Article) -> bool:
+    """Whether this article is the kind the city rule exists for."""
+    if article.effective_topic in LOCAL_TOPICS:
+        return True
+    return getattr(article, "event_type", None) in LOCAL_EVENTS
+
+
 def reason_for(
     article: Article,
     interests: UserInterests,
@@ -213,13 +236,28 @@ def reason_for(
             if hit:
                 return MatchReason.DEPENDENCY, hit
 
+    # A city only matters when something *happened* there. The settings page
+    # promises "a closure, protest or disruption the article places in one of
+    # your cities", and that is the rule. Without the topic test it matched
+    # on the dateline alone: a textile firm in Faisalabad was sent a
+    # microfinance bank's takeover, a coconut valuation ruling and a sermon on
+    # Riba-free banking because each was filed from Karachi -- and a wheat
+    # price story reached it through the Lahore dateline that the commodity
+    # rule below would otherwise have stopped.
     city_overlap = article_cities & interests.cities
-    if city_overlap:
+    if city_overlap and _is_local_event(article):
         return MatchReason.CITY, sorted(city_overlap)[0].title()
 
-    # Their own sector, as the model labelled the article.
-    if dependencies is not None:
-        for label in sorted(article_labels or ()):
+    # Their own sector, as the model labelled the article. "Construction
+    # slows across Punjab" belongs to a builder whether or not it has a
+    # topic. But the model labels a trade mission that lists nine sectors
+    # with all nine, and "Ahsan eyes $1bn trade with Kazakhstan" reached a
+    # textile mill as its own industry's news. A story with no topic that
+    # name-checks a crowd of sectors is about none of them.
+    labels = set(article_labels or ())
+    name_check = article.effective_topic is Topic.OTHER and len(labels) > NAME_CHECK_LABELS
+    if dependencies is not None and not name_check:
+        for label in sorted(labels):
             if dependencies.covers_label(label):
                 return MatchReason.INDUSTRY, dependencies.industry.label
 
@@ -268,9 +306,64 @@ def reason_for(
         return None
 
     if topic and topic.value in interests.topics:
+        # A ticked topic is the weakest reason there is, so it carries two
+        # extra tests. A low-urgency item -- a remittance figure, a bond
+        # placement, a royalty dispute -- is not worth a reader's attention
+        # on the strength of a topic alone. And a sector-specific topic
+        # reaches a reader only when the article is about their sector or
+        # about nobody's in particular: "Cash-only eateries face FBR
+        # action" is tax news, and it reached a textile mill because the
+        # mill had ticked tax, when the model had labelled it hospitality.
+        # Fuel, the rupee, power tariffs and the policy rate are everybody's
+        # costs, and pass whatever sector the story was filed under.
+        if article.effective_urgency is Urgency.LOW:
+            return None
+        #
+        # The sector test is for enforcement and company news, which are
+        # aimed at somebody: a restaurant raid is not a mill's tax news. A
+        # duty change or a policy change is law, and law reaches everyone
+        # it covers whatever sector the reporter had in mind -- the US
+        # tariff deal was labelled energy and minerals and matters most to
+        # the exporters it never mentions.
+        if (
+            topic not in UNIVERSAL_TOPICS
+            and article_labels
+            and dependencies is not None
+            and getattr(article, "event_type", None) not in LAW_EVENTS
+            and not any(dependencies.covers_label(label) for label in article_labels)
+        ):
+            return None
         return MatchReason.TOPIC, topic.value.replace("_", " ")
 
     return None
+
+
+#: More sector labels than this on a story with no topic means the story
+#: is listing sectors, not reporting on one.
+NAME_CHECK_LABELS = 2
+
+#: Kinds of event that are enacted over everyone they cover -- a duty, a
+#: rate, a sanction, a tender, a price -- and so reach a reader on a topic
+#: tick whatever sector the story was filed under. Everything else (an
+#: enforcement action, a policy for one sector, a company's own news, a
+#: statistic, a disruption at one site) is aimed at somebody, and reaches
+#: a reader only when that somebody is them.
+LAW_EVENTS = frozenset(
+    {
+        EventType.DUTY_CHANGE,
+        EventType.RATE_DECISION,
+        EventType.SANCTION,
+        EventType.TENDER_NOTICE,
+        EventType.PRICE_CHANGE,
+    }
+)
+
+#: Topics that are a cost to every business, whatever sector the story
+#: was filed under. Everything else is sector news and must name the
+#: reader's sector, or no sector, to reach them on a topic tick.
+UNIVERSAL_TOPICS = frozenset(
+    {Topic.FUEL, Topic.EXCHANGE_RATE, Topic.ENERGY_TARIFFS, Topic.INTEREST_RATE_SBP}
+)
 
 
 def matchable_articles(db: Session, since: dt.datetime | None = None) -> list[Article]:

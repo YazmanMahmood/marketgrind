@@ -303,6 +303,64 @@ def run_estimates(db: Session, limit: int = 200) -> int:
     return done
 
 
+#: How far back a profile change reaches. The impact page offers windows up
+#: to a year, so an estimate older than this is one nobody will be shown.
+REFRESH_REACH = dt.timedelta(days=365)
+
+
+def refresh_for_user(db: Session, user: User, limit: int = 500) -> int:
+    """Bring every estimate this user can see into line with their profile.
+
+    `run_estimates` only looks for matches with no estimate or one made by
+    an older formula, which is right for the scheduled pass and wrong at the
+    one moment the profile moves: a reader who fills in their costs had
+    every "we cannot price this" written against the empty profile, and
+    nothing on the worker would ever revisit them. The impact page then
+    went on saying "nothing priced yet" after the thing that would price it
+    had been answered. Called from the settings saves, so the page is right
+    the next time it is opened. Pure arithmetic; no model call.
+
+    Returns how many estimates were recomputed.
+    """
+    cutoff = dt.datetime.now(dt.UTC) - REFRESH_REACH
+    rows = db.execute(
+        select(Article)
+        .join(Match, Match.article_id == Article.id)
+        .where(
+            Match.user_id == user.id,
+            Match.matched_at >= cutoff,
+            func.coalesce(Article.override_topic, Article.topic).in_(list(FORMULAS)),
+        )
+        .order_by(desc(Match.matched_at))
+        .limit(limit)
+    ).all()
+
+    snapshot = profile_snapshot(user.profile)
+    done = 0
+    for (article,) in rows:
+        if not quantifiable(article.effective_topic):
+            continue
+        existing = db.scalars(
+            select(ImpactEstimate).where(
+                ImpactEstimate.user_id == user.id,
+                ImpactEstimate.article_id == article.id,
+            )
+        ).first()
+        if (
+            existing is not None
+            and existing.formula_version == FORMULA_VERSION
+            and existing.profile_snapshot == snapshot
+        ):
+            continue
+        estimate_for(db, user, article, commit=False)
+        done += 1
+
+    if done:
+        db.commit()
+    log.info("estimates refreshed for profile change", extra={"user_id": user.id, "count": done})
+    return done
+
+
 def recent_for(db: Session, user_id: int, since: dt.datetime, limit: int = 3) -> list:
     """This user's most recent estimates that actually have a figure.
 

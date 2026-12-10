@@ -134,6 +134,73 @@ def ensure(db: Session, user: User) -> list[BusinessDependency]:
     return rows
 
 
+def sync_profile(db: Session, user: User) -> int:
+    """Fold the profile's industry and materials into an existing list.
+
+    `ensure` seeds once and then leaves the list alone, which is right for
+    a list the reader has edited and wrong for the one case that always
+    happens: the list is seeded the moment the overview is first opened,
+    which is *before* onboarding has asked what industry they are in or
+    what they buy. A textile mill that typed "cotton, yarn, dyes, gas" then
+    had a dependency list of diesel, petrol and the dollar, and the page
+    said four of eight had price history while the four things it actually
+    buys were not on it at all.
+
+    Adds what is missing; never removes, never re-enables a row the reader
+    dismissed. Returns how many rows were added.
+    """
+    profile = user.profile
+    if profile is None:
+        return 0
+
+    existing = {
+        row.slug: row
+        for row in db.scalars(
+            select(BusinessDependency).where(BusinessDependency.user_id == user.id)
+        )
+    }
+    if not existing:
+        # Nothing seeded yet: the first open of the overview will do it,
+        # with the profile as it stands now.
+        return 0
+
+    added = 0
+    for item in catalogue.for_industry(profile.industry):
+        if item.slug in existing:
+            continue
+        row = BusinessDependency(
+            user_id=user.id, slug=item.slug, label=item.label,
+            category=item.category, unit=item.unit or None, source="industry",
+        )
+        db.add(row)
+        existing[item.slug] = row
+        added += 1
+
+    own = profile.main_materials or ""
+    for term in (part.strip(" .") for part in own.replace("\n", ",").split(",")):
+        if len(term) < 3:
+            continue
+        matched = catalogue.match_fact(term)
+        slug = matched.slug if matched else _slugify(term)
+        if not slug or slug in existing:
+            continue
+        row = BusinessDependency(
+            user_id=user.id, slug=slug,
+            label=matched.label if matched else term.title()[:120],
+            category=matched.category if matched else catalogue.MATERIAL,
+            unit=(matched.unit if matched else None) or None,
+            source="profile",
+        )
+        db.add(row)
+        existing[slug] = row
+        added += 1
+
+    if added:
+        db.commit()
+        log.info("dependencies synced from profile", extra={"user_id": user.id, "count": added})
+    return added
+
+
 def add(db: Session, user: User, label: str) -> BusinessDependency | None:
     """Add a dependency the user typed.
 

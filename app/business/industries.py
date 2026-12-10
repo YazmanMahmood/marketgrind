@@ -271,7 +271,10 @@ INDUSTRIES: tuple[Industry, ...] = (
             Topic.COMMODITY_PRICES, Topic.EXCHANGE_RATE, Topic.ENERGY_TARIFFS,
             Topic.IMPORT_DUTY_CUSTOMS, Topic.TAX_FBR, Topic.SUPPLY_DISRUPTION,
         ),
-        article_labels=("textile", "garments", "apparel", "cotton"),
+        article_labels=(
+            "textile", "textiles", "garments", "apparel", "cotton", "hosiery",
+            "knitwear", "spinning", "weaving", "yarn", "denim", "home textiles",
+        ),
         questions=(
             ("ops_products", "What you make", "Yarn, fabric, garments, home textiles."),
             ("ops_raw_materials", "Main inputs", "Cotton, yarn, dyes."),

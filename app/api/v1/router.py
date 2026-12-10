@@ -1440,6 +1440,19 @@ def save_onboarding(
 
     matched = match_for_user(db, user)
 
+    # The dependency list was seeded the first time the overview opened,
+    # before any of this was known. Fold in what they just told us.
+    from app.business import dependencies
+
+    dependencies.sync_profile(db, user)
+
+    # The same form rewrites the industry and the materials the estimator
+    # reads, so any estimate made before this save was made for a different
+    # business. Arithmetic only.
+    from app.impact.engine import refresh_for_user
+
+    refresh_for_user(db, user)
+
     return schemas.OkOut(
         ok=True,
         message=(

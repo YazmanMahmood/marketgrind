@@ -797,6 +797,44 @@ def find_websites(db: Session, user: User, client: GroqClient | None = None) -> 
     return filled
 
 
+def fill_missing_websites(db: Session, limit: int = 20) -> int:
+    """Every reader whose confirmed companies still have no website, in turn.
+
+    `find_websites` runs inside `refresh`, which onboarding starts the
+    moment the industry is known -- one screen *before* the reader types
+    the competitors and suppliers they already know of. So at the only
+    time it ran, there was nothing to look up, and every typed name
+    reached the competitors page as "we have no website for them" under
+    all three of its panels. The worker calls this with the competitor
+    pass, so a typed name gets its homepage within the hour without
+    anybody pressing the suggest button. Bounded: the model answer is
+    cached per set of names, so a company it cannot place is not asked
+    about again until the cache expires.
+    """
+    user_ids = list(
+        db.scalars(
+            select(TrackedCompany.user_id)
+            .where(
+                TrackedCompany.status == WatchStatus.CONFIRMED,
+                TrackedCompany.website.is_(None),
+            )
+            .distinct()
+            .limit(limit)
+        )
+    )
+    filled = 0
+    for user_id in user_ids:
+        user = db.get(User, user_id)
+        if user is None or not user.is_active:
+            continue
+        try:
+            filled += find_websites(db, user)
+        except GroqNotConfigured:
+            log.info("website lookup skipped: no API key")
+            return filled
+    return filled
+
+
 def site_answers(url: str) -> bool:
     """Whether a homepage the model named actually answers.
 

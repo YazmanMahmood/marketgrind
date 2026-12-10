@@ -986,3 +986,19 @@ sources:
   max_retries: 2
   polite_delay_seconds: 3
   notes: Feed rss, found by declared, 15 entries.
+- slug: brecorder-com-cotton
+  name: Business Recorder (cotton & textile)
+  domain: brecorder.com
+  tier: '2'
+  category: textile
+  language: en
+  method: rss
+  feed_url: https://www.brecorder.com/feeds/markets/cotton-textile
+  page_url: null
+  enabled: true
+  credibility: 90
+  fetch_interval_minutes: 180
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'The daily "Cotton spot rates" report and the Karachi Cotton Association spot rate, which is the one price a textile mill lives by, plus the weekly cotton review and yarn market notes. The older /feeds/markets/cotton feed stopped in November 2025 and the section page sits behind a Cloudflare challenge that refuses this client; this feed is current. Verified 2026-12-10: 30 items, newest the same morning, "per maund" figures throughout.'

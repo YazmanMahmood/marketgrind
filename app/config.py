@@ -43,7 +43,14 @@ class Settings(BaseSettings):
 
     # -- Groq ---------------------------------------------------------------
     groq_api_key: SecretStr = SecretStr("")
-    groq_model: str = "llama-3.3-70b-versatile"
+    # llama-3.3-70b-versatile, the old default, was retired by Groq and
+    # answers 404 as of December 2026.
+    groq_model: str = "openai/gpt-oss-120b"
+    # Tried when the model above has used its day's tokens. Groq's limits
+    # are per model, so a second model is a second day's quota; the
+    # analysis pass stopped dead at 13:48 one afternoon with the other
+    # model untouched. Empty disables the switch.
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     groq_timeout_seconds: float = Field(default=60.0, gt=0)
     groq_max_retries: int = Field(default=1, ge=0, le=5)
 

@@ -47,6 +47,14 @@ const nextConfig: NextConfig = {
   experimental: {
     proxyTimeout: 120_000,
   },
+  // The dev server only trusts the hostname it was started with, which is
+  // `localhost`. Opened as http://127.0.0.1:3000 the page itself renders,
+  // but every /_next/* request -- the hot-reload socket included -- comes
+  // back 403, so the console fills with failed WebSocket handshakes and edits
+  // stop refreshing. The backend is addressed as 127.0.0.1 everywhere else in
+  // this project, so a developer typing that out of habit should not be
+  // punished for it. Development only; `next start` ignores this.
+  allowedDevOrigins: ["127.0.0.1"],
   typescript: {
     // A type error is a build failure. The brief asks for strict TypeScript
     // and an escape hatch here would quietly make that untrue.

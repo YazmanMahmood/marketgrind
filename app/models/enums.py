@@ -114,6 +114,10 @@ class SourceMethod(StrEnum):
     RSS = "rss"
     HTML = "html"
     PDF = "pdf"
+    #: A listed company's page on the Pakistan Stock Exchange data portal,
+    #: where every material announcement it is obliged to make is posted
+    #: with a date and a title. First-party and dated; see `PsxSource`.
+    PSX = "psx"
 
 
 class SourceStatus(StrEnum):
