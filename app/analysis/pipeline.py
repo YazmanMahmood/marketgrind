@@ -59,6 +59,10 @@ log = get_logger("analysis")
 #: the quota every other article needs.
 MAX_ANALYSIS_ATTEMPTS = 3
 
+#: How many articles in a row every provider may refuse for rate before the
+#: pass gives up. Each refusal already waited out the clients' own retries.
+STOP_AFTER_REFUSALS = 2
+
 #: Articles per pass. The worker runs every few minutes, so this is a ceiling
 #: on how much of Groq's rate limit one pass can consume, not a limit on
 #: throughput.
@@ -76,6 +80,9 @@ class AnalysisStats:
     translation_failed: int = 0
     analysed: int = 0
     failed: int = 0
+    #: Refused by every provider for rate or quota. Not a failure of the
+    #: article, so not counted against it: it stays pending, untouched.
+    refused: int = 0
     relevant: int = 0
     facts_stored: int = 0
     facts_rejected: int = 0
@@ -90,6 +97,7 @@ class AnalysisStats:
             f"analysed {self.analysed}, "
             f"relevant {self.relevant}, "
             f"failed {self.failed}, "
+            f"refused for quota {self.refused}, "
             f"facts kept {self.facts_stored} / rejected {self.facts_rejected}"
         )
 
@@ -187,6 +195,15 @@ def analyse_article(
             )
         )
 
+        if not translation.ok and translation.llm.rate_limited:
+            # Refused for quota, not for content. The article is exactly as
+            # translatable as it was, and the next pass with an allowance
+            # should see it. Counting this as an attempt wrote off every
+            # article that arrived during two days of exhausted keys.
+            stats.refused += 1
+            stats.errors.append((str(article.id), translation.error or "rate limited"))
+            return
+
         if not translation.ok:
             article.translation_status = TranslationStatus.FAILED
             article.analysis_attempts += 1
@@ -235,6 +252,15 @@ def analyse_article(
     # question goes to Gemini when it does; see `llm.rescue_rate_limited`.
     result = llm.rescue_rate_limited(result, system_prompt, user_prompt, LlmPurpose.ANALYSIS)
     db.add_all(result.log_rows(article.id))
+
+    if not result.ok and result.rate_limited:
+        # Every provider refused for rate. Nothing about the article was
+        # judged, so nothing is recorded against it: it stays pending for a
+        # pass that has an allowance. See `run_analysis` for what a run of
+        # these does to the pass itself.
+        stats.refused += 1
+        stats.errors.append((str(article.id), result.error or "rate limited"))
+        return
 
     if not result.ok or result.data is None:
         article.analysis_attempts += 1
@@ -413,7 +439,9 @@ def run_analysis(
 
     log.info("analysis pass starting", extra={"run_id": stats.run_id, "articles": len(articles)})
 
+    refused_in_a_row = 0
     for article in articles:
+        refused_before = stats.refused
         try:
             analyse_article(db, article, client, stats)
             db.commit()
@@ -439,6 +467,20 @@ def run_analysis(
                     db.commit()
             except Exception:
                 db.rollback()
+
+        # Each refusal has already waited out the clients' retries, about
+        # half a minute. Two in a row means the day's allowance is gone on
+        # every provider, and forty more articles would spend twenty
+        # minutes being told so -- long enough that the next scheduled
+        # pass is skipped for this one still running. Stop; the articles
+        # are untouched and the next pass picks them up.
+        refused_in_a_row = refused_in_a_row + 1 if stats.refused > refused_before else 0
+        if refused_in_a_row >= STOP_AFTER_REFUSALS:
+            log.warning(
+                "every provider is out of quota; stopping the pass",
+                extra={"run_id": stats.run_id, "left": len(articles) - stats.considered},
+            )
+            break
 
     _record_events(db, stats)
     db.commit()

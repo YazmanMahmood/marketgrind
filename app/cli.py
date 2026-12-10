@@ -691,6 +691,52 @@ def cmd_notices(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_requeue_refused(args: argparse.Namespace) -> int:
+    """Put back the articles that were written off for somebody else's quota.
+
+    Until the pass learnt the difference, a model call refused for rate
+    counted as a failed attempt, and three of those marked the article
+    FAILED for good. Two days of exhausted keys wrote off a hundred and
+    fifty articles nobody had read. This finds exactly those -- FAILED, with
+    a call log, and every call in it a rate limit -- and makes them pending
+    again at zero attempts. An article that failed for any other reason is
+    left as it is.
+
+    Dry run by default. Pass --apply to commit.
+    """
+    from sqlalchemy import exists, select
+
+    from app.db import session_scope
+    from app.models.content import Article
+    from app.models.enums import AnalysisStatus
+    from app.models.monitoring import LlmCallLog
+
+    logged = exists().where(LlmCallLog.article_id == Article.id)
+    judged = exists().where(
+        LlmCallLog.article_id == Article.id,
+        (LlmCallLog.ok.is_(True)) | (LlmCallLog.rate_limited.is_(False)),
+    )
+    with session_scope() as db:
+        rows = db.scalars(
+            select(Article)
+            .where(Article.analysis_status == AnalysisStatus.FAILED, logged, ~judged)
+            .order_by(Article.id)
+        ).all()
+        print(f"{len(rows)} article(s) were failed by rate limits alone.")
+        for article in rows[:20]:
+            print(f"  {article.id:>6}  {(article.title or '')[:80]}")
+        if len(rows) > 20:
+            print(f"  ... and {len(rows) - 20} more")
+        if not args.apply:
+            print("Dry run. Pass --apply to make them pending again.")
+            return 0
+        for article in rows:
+            article.analysis_status = AnalysisStatus.PENDING
+            article.analysis_attempts = 0
+        print(f"Re-queued {len(rows)} article(s) for the next analysis pass.")
+    return 0
+
+
 def cmd_prune_matches(args: argparse.Namespace) -> int:
     """Remove matches a corrected rule would no longer make.
 
@@ -1367,6 +1413,13 @@ def main(argv: list[str] | None = None) -> int:
         "--apply", action="store_true", help="actually delete them"
     )
     prune.set_defaults(func=cmd_prune_matches)
+
+    requeue = sub.add_parser(
+        "requeue-refused",
+        help="make articles failed by rate limits alone pending again (dry run by default)",
+    )
+    requeue.add_argument("--apply", action="store_true", help="actually re-queue them")
+    requeue.set_defaults(func=cmd_requeue_refused)
 
     send = sub.add_parser("send", help="send alert emails")
     send.add_argument(

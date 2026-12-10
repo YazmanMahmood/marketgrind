@@ -97,3 +97,101 @@ def test_a_translation_that_keeps_failing_ends_the_article_failed(translation_fa
     assert article.analysis_attempts == MAX_ANALYSIS_ATTEMPTS
     assert article.analysis_status == AnalysisStatus.FAILED
     assert stats.translation_failed == 1
+
+
+# -- refused for quota, not for content --------------------------------------
+
+
+@pytest.fixture
+def translation_refused(monkeypatch) -> None:
+    refused = TranslationResult(
+        ok=False, title=None, body=None, error="rate limited: tokens per day",
+        llm=LlmResult(
+            purpose=LlmPurpose.TRANSLATION, model="test", started_at=NOW, rate_limited=True
+        ),
+    )
+    monkeypatch.setattr(pipeline, "detect_language", lambda sample, declared=None: Language.URDU)
+    monkeypatch.setattr(
+        pipeline, "prefilter", lambda title, body, tier=None: PrefilterResult(keep=True, reason="")
+    )
+    monkeypatch.setattr(pipeline, "translate", lambda client, title, body: refused)
+
+
+def test_a_translation_refused_for_rate_counts_against_nobody(translation_refused) -> None:
+    """Every provider out of quota is not a fact about the article. It was
+    counted as one, and three days of exhausted keys wrote off a hundred
+    and fifty articles that had never been read."""
+    article = make_article(attempts=MAX_ANALYSIS_ATTEMPTS - 1)
+    stats = AnalysisStats(run_id="t")
+    analyse_article(StubDb(), article, client=object(), stats=stats)
+
+    assert article.analysis_status == AnalysisStatus.PENDING
+    assert article.analysis_attempts == MAX_ANALYSIS_ATTEMPTS - 1
+    assert stats.refused == 1
+    assert stats.translation_failed == 0
+
+
+class RefusingClient:
+    """Groq with its day's tokens spent."""
+
+    configured = True
+
+    def complete(self, system, user, purpose, **kwargs) -> LlmResult:
+        return LlmResult(
+            purpose=purpose, model="test", started_at=NOW, ok=False,
+            rate_limited=True, http_status=429, error="rate limited: tokens per day",
+        )
+
+
+class LoggingStubDb(StubDb):
+    def add_all(self, rows) -> None:
+        return None
+
+
+def test_an_analysis_refused_for_rate_counts_against_nobody(monkeypatch) -> None:
+    monkeypatch.setattr(pipeline, "detect_language", lambda sample, declared=None: Language.ENGLISH)
+    monkeypatch.setattr(
+        pipeline, "prefilter", lambda title, body, tier=None: PrefilterResult(keep=True, reason="")
+    )
+    # Gemini is not asked: what is under test is the bookkeeping after both
+    # providers have refused, and a refusal is a refusal whoever gave it.
+    monkeypatch.setattr(pipeline.llm, "rescue_rate_limited", lambda result, *a, **k: result)
+
+    article = make_article(attempts=MAX_ANALYSIS_ATTEMPTS - 1)
+    stats = AnalysisStats(run_id="t")
+    analyse_article(LoggingStubDb(), article, client=RefusingClient(), stats=stats)
+
+    assert article.analysis_status == AnalysisStatus.PENDING
+    assert article.analysis_attempts == MAX_ANALYSIS_ATTEMPTS - 1
+    assert stats.refused == 1
+    assert stats.failed == 0
+
+
+def test_a_pass_stops_once_every_provider_is_out_of_quota(monkeypatch) -> None:
+    """Each refusal has already waited out the client's retries. Forty of
+    them is twenty minutes of being told no, long enough that the next
+    scheduled pass is skipped because this one is still running."""
+    articles = [make_article(attempts=0) for _ in range(6)]
+    for index, article in enumerate(articles, start=1):
+        article.id = index
+
+    def refuse(db, article, client, stats) -> None:
+        stats.considered += 1
+        stats.refused += 1
+
+    class Db(StubDb):
+        def commit(self) -> None:
+            return None
+
+        def rollback(self) -> None:
+            return None
+
+    monkeypatch.setattr(pipeline, "pending_articles", lambda db, limit: articles)
+    monkeypatch.setattr(pipeline, "analyse_article", refuse)
+    monkeypatch.setattr(pipeline, "_record_events", lambda db, stats: None)
+
+    stats = pipeline.run_analysis(Db(), client=RefusingClient())
+
+    assert stats.considered == pipeline.STOP_AFTER_REFUSALS
+    assert stats.refused == pipeline.STOP_AFTER_REFUSALS
+    assert all(article.analysis_attempts == 0 for article in articles)

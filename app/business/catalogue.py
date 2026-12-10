@@ -29,6 +29,7 @@ holds that, and their answer always wins.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass
 
@@ -467,11 +468,47 @@ def get(slug: str) -> Dependency | None:
     return ALL.get((slug or "").strip().lower())
 
 
+_SPLIT = re.compile(r"[^a-z0-9]+")
+
+
 def _words(text: str) -> list[str]:
-    return [part for part in re.split(r"[^a-z0-9]+", text.lower()) if part]
+    return [part for part in _SPLIT.split(text.lower()) if part]
 
 
-def match_all(commodity: str | None) -> list[Dependency]:
+#: Every entry's terms, split into words once. `match_all` used to split
+#: every alias of every entry with a regex on every call -- a hundred
+#: thousand splits to draw one dependencies page, and over a second of
+#: it, for a catalogue that never changes after import.
+_TERMS: tuple[tuple[Dependency, tuple[tuple[str, frozenset[str], int], ...]], ...] = tuple(
+    (
+        item,
+        tuple(
+            (term, frozenset(words), len(words))
+            for term in item.match_terms
+            if term and (words := _words(term))
+        ),
+    )
+    for item in ALL.values()
+)
+
+
+def match_all(commodity: str | None) -> tuple[Dependency, ...]:
+    """Every catalogue entry a figure from an article could be about.
+
+    Cached on the normalised wording: the same twenty commodities arrive a
+    few hundred times per page, and the answer for a wording cannot change
+    while the process runs.
+    """
+    if not commodity:
+        return ()
+    needle = " ".join(_words(commodity.replace("_", " ")))
+    if not needle:
+        return ()
+    return _match_needle(needle)
+
+
+@functools.lru_cache(maxsize=4096)
+def _match_needle(needle: str) -> tuple[Dependency, ...]:
     """Every catalogue entry a figure from an article could be about.
 
     The model records what the article wrote -- "high speed diesel", "sariya",
@@ -492,36 +529,25 @@ def match_all(commodity: str | None) -> list[Dependency]:
     not contain, and they would see "no observations yet" over a figure we
     hold. They do not share a list, so both can have it.
     """
-    if not commodity:
-        return []
-    needle = " ".join(_words(commodity.replace("_", " ")))
-    if not needle:
-        return []
-    needle_words = set(_words(needle))
+    needle_words = frozenset(needle.split(" "))
 
     exact: list[Dependency] = []
     best_score = (0, 0)
     near: list[Dependency] = []
 
-    for item in ALL.values():
+    for item, terms in _TERMS:
         item_score = (0, 0)
-        for term in item.match_terms:
-            if not term:
-                continue
-            term_words = _words(term)
-            if not term_words:
-                continue
-
+        for term, term_words, size in terms:
             # Tier 1: the same thing, written the same way.
             if term == needle:
-                item_score = max(item_score, (2, len(term_words)))
+                item_score = max(item_score, (2, size))
                 continue
 
             # Tier 2: every word of one appears in the other, as a word. This
             # is what links "diesel" to "high speed diesel" without letting
             # "cement" reach "reinforcement".
-            if set(term_words) <= needle_words or needle_words <= set(term_words):
-                item_score = max(item_score, (1, len(term_words)))
+            if term_words <= needle_words or needle_words <= term_words:
+                item_score = max(item_score, (1, size))
 
         if item_score[0] == 2:
             exact.append(item)
@@ -531,7 +557,7 @@ def match_all(commodity: str | None) -> list[Dependency]:
             elif item_score == best_score:
                 near.append(item)
 
-    return exact or near
+    return tuple(exact or near)
 
 
 def match_fact(commodity: str | None) -> Dependency | None:
