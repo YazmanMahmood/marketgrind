@@ -124,6 +124,11 @@ class UserInterests:
     """
 
     user_id: int
+    #: The market the reader is in. An article reaches them only from a
+    #: source reporting on that market: a Saudi repo rate is not a
+    #: Faisalabad mill's news, and a NEPRA tariff is not a Riyadh
+    #: contractor's, however many topics they share.
+    country: str = "PK"
     topics: set[str] = field(default_factory=set)
     cities: set[str] = field(default_factory=set)
     #: normalised company name -> the name the user typed, which is what the
@@ -151,8 +156,13 @@ class UserInterests:
 def load_interests(db: Session, user: User) -> UserInterests:
     from app.business.industries import dependencies_for
 
+    from app import countries
+
     interests = UserInterests(user_id=user.id)
     interests.dependencies = dependencies_for(user.profile)
+    interests.country = countries.by_code(
+        user.profile.country if user.profile else None
+    ).code
 
     interests.topics = {
         row.topic.value
@@ -466,6 +476,7 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
 
     stats.articles_considered = len(articles)
     stats.users_considered = len(interests)
+    market_of = dict(db.execute(select(Source.id, Source.country)).all())
 
     for article in articles:
         # An article is marked attempted whatever happens below, including
@@ -476,8 +487,11 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
             continue
 
         companies, cities, commodities, labels = entities_of(db, article)
+        market = market_of.get(article.source_id, "PK")
 
         for item in interests:
+            if item.country != market:
+                continue
             outcome = reason_for(
                 article, item, companies, cities, commodities, labels
             )
@@ -574,6 +588,7 @@ def match_for_user(
                 Article.analysis_status == AnalysisStatus.DONE,
                 Article.fetched_at >= cutoff,
                 Source.slug != DEMO_SOURCE_SLUG,
+                Source.country == interests.country,
             )
             .order_by(Article.published_at.desc().nullslast())
             .limit(limit)

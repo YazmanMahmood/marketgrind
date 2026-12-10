@@ -1451,6 +1451,10 @@ class OnboardingIn(Camel):
     #: cannot collect for would get an empty feed and no explanation.
     country: str | None = Field(default=None, min_length=2, max_length=2)
     primary_city: str | None = Field(default=None, max_length=120)
+    #: Areas inside the primary city -- an industrial estate, a trade
+    #: district -- comma-separated. Stored as places the reader operates in,
+    #: the same as cities, because the matcher reads places out of articles.
+    areas: str | None = Field(default=None, max_length=500)
     operating_regions: str | None = Field(default=None, max_length=500)
     size: str | None = None
 

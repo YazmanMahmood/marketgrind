@@ -1002,3 +1002,124 @@ sources:
   max_retries: 2
   polite_delay_seconds: 3
   notes: 'The daily "Cotton spot rates" report and the Karachi Cotton Association spot rate, which is the one price a textile mill lives by, plus the weekly cotton review and yarn market notes. The older /feeds/markets/cotton feed stopped in November 2025 and the section page sits behind a Cloudflare challenge that refuses this client; this feed is current. Verified 2026-12-10: 30 items, newest the same morning, "per maund" figures throughout.'
+- slug: saudigazette-com-sa
+  name: Saudi Gazette
+  domain: saudigazette.com.sa
+  tier: '2'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://saudigazette.com.sa/rssFeed/74
+  page_url: null
+  enabled: true
+  country: SA
+  credibility: 80
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'The Kingdom''s English daily; feed 74 is its economy and business desk (repo rates, Aramco, PIF). Verified 2026-12-10: 50 items, same-day. Arab News refuses this client (Cloudflare).'
+- slug: emirates247-com
+  name: Emirates 24|7
+  domain: emirates247.com
+  tier: '2'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.emirates247.com/rss/mobile/v2/business.rss
+  page_url: null
+  enabled: true
+  country: AE
+  credibility: 70
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Dubai Media Incorporated''s English business feed. Verified 2026-12-10: 20 items, same-day. Gulf News, Khaleej Times and The National publish no working RSS; WAM sits behind a bot wall.'
+- slug: gulf-times-com
+  name: Gulf Times
+  domain: gulf-times.com
+  tier: '2'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.gulf-times.com/rssFeed/2
+  page_url: null
+  # Its robots.txt disallows the feed to crawlers; the collector honours
+  # that, so the source is kept for the record and Doha News carries Qatar.
+  enabled: false
+  country: QA
+  credibility: 75
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Qatar''s English daily; feed 2 is the business section (aviation, retail, listed companies). Verified 2026-12-10: 50 items. Feeds 1 and 4-9 are front page, sport, opinion, community, world and nation.'
+- slug: dohanews-co
+  name: Doha News
+  domain: dohanews.co
+  tier: '3'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://dohanews.co/feed/
+  page_url: null
+  enabled: true
+  country: QA
+  credibility: 65
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Independent Qatar news site; general feed, business stories among them. Verified 2026-12-10: 9 items, previous day.'
+- slug: timesofoman-com
+  name: Times of Oman
+  domain: timesofoman.com
+  tier: '2'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://timesofoman.com/feed/business
+  page_url: null
+  enabled: true
+  country: OM
+  credibility: 75
+  fetch_interval_minutes: 60
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Oman''s English daily, business desk. Verified 2026-12-10: 30 items, same-day. Oman Observer publishes no feed.'
+- slug: timeskuwait-com
+  name: Times Kuwait
+  domain: timeskuwait.com
+  tier: '3'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://timeskuwait.com/feed/
+  page_url: null
+  enabled: true
+  country: KW
+  credibility: 65
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'English weekly with a daily site; general feed, business among it. Verified 2026-12-10: 10 items, same-day. Kuwait Times and Arab Times publish no working feed.'
+- slug: newsofbahrain-com
+  name: News of Bahrain
+  domain: newsofbahrain.com
+  tier: '3'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.newsofbahrain.com/rss
+  page_url: null
+  enabled: true
+  country: BH
+  credibility: 60
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'The Daily Tribune''s site; general feed with Bahrain and GCC business among world news, which the prefilter sorts. Verified 2026-12-10: 30 items, same-day. GDN and BNA refuse feeds.'

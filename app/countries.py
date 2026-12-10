@@ -10,18 +10,15 @@ This table makes the assumption a value. A business now carries a `country`
 and a `currency`, both defaulting to Pakistan, and everything that formats
 money reads them instead of assuming rupees.
 
-**Defined is not launched.** Saudi Arabia, the UAE and Qatar are here with
-their currencies, timezones and languages so the schema, the formatters and
-the API can carry them today. `launched` is False for all three, and
-`launched_countries()` -- which is what registration offers -- returns
-Pakistan alone. The brief is explicit that focus should not be diluted by
-launching everywhere at once; this is how the code holds both facts at the
-same time.
-
-A market is not launched until it has sources. `config/sources.yaml` is
-entirely Pakistani, so a business in Dubai would today get a working profile,
-a working dependency list and an empty feed. Flipping `launched` without
-doing that work would be the dishonest kind of internationalisation.
+**Defined is not launched.** A market is defined here with its currency,
+timezone and languages so the schema, the formatters and the API can carry
+it; it is *launched* -- offered at registration -- only once
+`config/sources.yaml` has at least one source marked with its country code,
+and the test in tests/test_countries.py fails the moment the two drift. As
+of 2026-12-10 the six GCC markets are launched on one verified feed each
+(Saudi Gazette, Emirates 24|7, Gulf Times, Times of Oman, Times Kuwait, News
+of Bahrain); every source carries a `country`, and a reader is matched only
+against articles from their own market.
 
 **Minor units are not decoration.** Every currency here happens to use two,
 but Gulf expansion runs into the Kuwaiti and Bahraini dinar at three, and a
@@ -107,6 +104,7 @@ COUNTRIES: tuple[Country, ...] = (
         grouping="western",
         timezone="Asia/Riyadh",
         languages=("ar", "en"),
+        launched=True,
     ),
     Country(
         code="AE",
@@ -117,6 +115,7 @@ COUNTRIES: tuple[Country, ...] = (
         grouping="western",
         timezone="Asia/Dubai",
         languages=("ar", "en"),
+        launched=True,
     ),
     Country(
         code="QA",
@@ -127,6 +126,40 @@ COUNTRIES: tuple[Country, ...] = (
         grouping="western",
         timezone="Asia/Qatar",
         languages=("ar", "en"),
+        launched=True,
+    ),
+    Country(
+        code="OM",
+        name="Oman",
+        currency="OMR",
+        currency_symbol="OMR",
+        minor_units=3,
+        grouping="western",
+        timezone="Asia/Muscat",
+        languages=("ar", "en"),
+        launched=True,
+    ),
+    Country(
+        code="KW",
+        name="Kuwait",
+        currency="KWD",
+        currency_symbol="KD",
+        minor_units=3,
+        grouping="western",
+        timezone="Asia/Kuwait",
+        languages=("ar", "en"),
+        launched=True,
+    ),
+    Country(
+        code="BH",
+        name="Bahrain",
+        currency="BHD",
+        currency_symbol="BD",
+        minor_units=3,
+        grouping="western",
+        timezone="Asia/Bahrain",
+        languages=("ar", "en"),
+        launched=True,
     ),
 )
 

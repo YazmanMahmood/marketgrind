@@ -75,6 +75,10 @@ export default function OnboardingPage() {
   // that the waiting happens while somebody is still answering questions,
   // instead of in front of a spinner at the end.
   const discovery = useDiscovery();
+  // Cities, the areas inside them, and the pick-lists for the operating
+  // step: one copy, served, so that a city added in app/geo.py is offered
+  // here without a second edit.
+  const { data: geo } = useQuery({ queryKey: ["geo"], queryFn: api.geo, staleTime: Infinity });
 
   const steps = ["About you", "Your business", "How you operate", "What to watch", "Competitors"];
 
@@ -166,63 +170,103 @@ export default function OnboardingPage() {
           }}
           busy={save.isPending}
         >
-          {(field, form) => (
-            <>
-              <Field label="Business name" required {...field("companyName")} />
-              <Select
-                label="Industry"
-                required
-                options={INDUSTRIES.map((item) => ({ ...item }))}
-                {...field("industry")}
-                hint="This decides which price moves and which sector news reach you at all."
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Sub-industry" {...field("subIndustry")} hint="Optional." />
+          {(field, form) => {
+            const industry = (form.watch("industry") as string) || "";
+            const country = (form.watch("country") as string) || "PK";
+            const primaryCity = (form.watch("primaryCity") as string) || "";
+            const market = geo?.countries.find((item) => item.code === country);
+            const cityNames = market?.cities.map((city) => city.name) ?? [];
+            const areaOptions =
+              market?.cities.find((city) => city.name.toLowerCase() === primaryCity.toLowerCase())
+                ?.areas ?? [];
+            const otherCities = cityNames.filter((city) => city !== primaryCity);
+            const set = (name: string, next: string) =>
+              form.setValue(name, next, { shouldDirty: true });
+            return (
+              <>
+                <Field label="Business name" required {...field("companyName")} />
                 <Select
-                  label="Business type"
-                  options={[
-                    { value: "startup", label: "Startup" },
-                    { value: "small_business", label: "Small business" },
-                    { value: "medium_business", label: "Medium business" },
-                    { value: "other", label: "Other" },
-                  ]}
-                  {...field("businessType")}
+                  label="Industry"
+                  required
+                  options={INDUSTRIES.map((item) => ({ ...item }))}
+                  {...field("industry")}
+                  hint="This decides which price moves and which sector news reach you at all."
                 />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Select
-                  label="Country"
-                  options={COUNTRIES.map((item) => ({ ...item }))}
-                  {...field("country")}
-                  hint="Pakistan for now. Other markets open when we have sources there."
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <ChoiceOrOther
+                    label="Sub-industry"
+                    hint="Optional. Pick the closest, or type your own."
+                    options={geo?.subIndustries?.[industry] ?? []}
+                    value={(form.watch("subIndustry") as string) ?? ""}
+                    onChange={(next) => set("subIndustry", next)}
+                  />
+                  <Select
+                    label="Business type"
+                    options={[
+                      { value: "startup", label: "Startup" },
+                      { value: "small_business", label: "Small business" },
+                      { value: "medium_business", label: "Medium business" },
+                      { value: "other", label: "Other" },
+                    ]}
+                    {...field("businessType")}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select
+                    label="Country"
+                    options={COUNTRIES.map((item) => ({ ...item }))}
+                    {...field("country")}
+                    hint="Pakistan and the six GCC markets. Your cities, currency and news follow it."
+                  />
+                  <ChoiceOrOther
+                    label="Primary city"
+                    options={cityNames}
+                    value={primaryCity}
+                    onChange={(next) => {
+                      set("primaryCity", next);
+                      // Areas belong to a city; a new city starts with none.
+                      set("areas", "");
+                    }}
+                  />
+                </div>
+                {areaOptions.length > 0 && (
+                  <ChipsField
+                    label={`Areas of ${primaryCity} you operate in`}
+                    hint="Industrial estates and trade districts. Local disruption follows these."
+                    options={areaOptions}
+                    value={(form.watch("areas") as string) ?? ""}
+                    onChange={(next) => set("areas", next)}
+                  />
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select
+                    label="Size"
+                    options={[
+                      { value: "micro", label: "Under 10 people" },
+                      { value: "small", label: "10–49" },
+                      { value: "medium", label: "50–249" },
+                      { value: "large", label: "250+" },
+                    ]}
+                    {...field("size")}
+                  />
+                  <Field label="Website" {...field("website")} hint="Optional." />
+                </div>
+                <ChipsField
+                  label="Other places you operate"
+                  hint={`Other cities in ${market?.name ?? "your market"}; add any that are missing.`}
+                  options={otherCities}
+                  value={(form.watch("operatingRegions") as string) ?? ""}
+                  onChange={(next) => set("operatingRegions", next)}
+                  allowOther
                 />
-                <Field label="Primary city" {...field("primaryCity")} />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Select
-                  label="Size"
-                  options={[
-                    { value: "micro", label: "Under 10 people" },
-                    { value: "small", label: "10–49" },
-                    { value: "medium", label: "50–249" },
-                    { value: "large", label: "250+" },
-                  ]}
-                  {...field("size")}
-                />
-                <Field label="Website" {...field("website")} hint="Optional." />
-              </div>
-              <Field
-                label="Other places you operate"
-                {...field("operatingRegions")}
-                hint="Separate with commas. Local disruption follows these."
-              />
-              {form.formState.errors.website && (
-                <p className="text-xs text-terracotta-ink">
-                  {String(form.formState.errors.website.message)}
-                </p>
-              )}
-            </>
-          )}
+                {form.formState.errors.website && (
+                  <p className="text-xs text-terracotta-ink">
+                    {String(form.formState.errors.website.message)}
+                  </p>
+                )}
+              </>
+            );
+          }}
         </StepForm>
       )}
 
@@ -247,8 +291,15 @@ export default function OnboardingPage() {
                 hint="A line or two in your own words. It carries detail no dropdown reaches."
               />
               <Field label="Products and services" {...field("products")} />
+              <ChipsField
+                label="Who you sell to"
+                hint="Tick what fits; add anyone we have missed."
+                options={geo?.customerTypes ?? []}
+                value={(form.watch("targetCustomers") as string) ?? ""}
+                onChange={(next) => form.setValue("targetCustomers", next, { shouldDirty: true })}
+                allowOther
+              />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Who you sell to" {...field("targetCustomers")} />
                 <Select
                   label="Sales model"
                   options={[
@@ -280,7 +331,14 @@ export default function OnboardingPage() {
                 {...field("knownCompetitors")}
                 hint="Separate with commas. These are watched straight away — you do not need to confirm your own answer."
               />
-              <Field label="Your main challenges" {...field("challenges")} />
+              <ChipsField
+                label="Your main challenges"
+                hint="Each one is something the feed can watch for."
+                options={geo?.challenges ?? []}
+                value={(form.watch("challenges") as string) ?? ""}
+                onChange={(next) => form.setValue("challenges", next, { shouldDirty: true })}
+                allowOther
+              />
               <Area
                 label="What you are trying to achieve"
                 {...field("objectives")}
@@ -707,6 +765,169 @@ function DiscoveryStep({
  * not a limit. Somebody who buys something we have never heard of should be
  * able to say so, and what they add is kept exactly as they wrote it.
  */
+const CHIP_ON = "rounded-md border px-2.5 py-1 text-xs transition-colors border-charcoal bg-charcoal text-ivory";
+const CHIP_OFF =
+  "rounded-md border px-2.5 py-1 text-xs transition-colors border-line bg-paper text-ink-muted hover:bg-ivory";
+const INPUT =
+  "mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none";
+
+/** Split a comma-separated form value into its items, trimmed and non-empty. */
+function items(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/**
+ * A list to pick from, with "Other…" opening a box for what the list
+ * missed. The value is a plain string either way: what the reader chose,
+ * or what they typed, and the server never knows which.
+ */
+function ChoiceOrOther({
+  label,
+  hint,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  options: string[];
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const listed = options.includes(value);
+  const [typing, setTyping] = useState(Boolean(value) && !listed);
+  const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={typing ? "__other__" : listed ? value : ""}
+        onChange={(event) => {
+          if (event.target.value === "__other__") {
+            setTyping(true);
+            onChange("");
+          } else {
+            setTyping(false);
+            onChange(event.target.value);
+          }
+        }}
+        className={INPUT}
+      >
+        <option value="">Choose…</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+        <option value="__other__">Other…</option>
+      </select>
+      {typing && (
+        <input
+          aria-label={`${label} (other)`}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="Type it here"
+          className={INPUT}
+        />
+      )}
+      {hint && <p className="mt-1 text-xs text-ink-subtle">{hint}</p>}
+    </div>
+  );
+}
+
+/**
+ * Several from a list, as chips, with a box underneath for what the list
+ * missed. Stored as one comma-separated string, which is what every field
+ * it replaces already held -- a reader who typed "Korangi, Landhi" and one
+ * who ticked them end up with the same profile.
+ */
+function ChipsField({
+  label,
+  hint,
+  options,
+  value,
+  onChange,
+  allowOther = false,
+}: {
+  label: string;
+  hint?: string;
+  options: string[];
+  value: string;
+  onChange: (next: string) => void;
+  allowOther?: boolean;
+}) {
+  const [extra, setExtra] = useState("");
+  const chosen = items(value);
+  const added = chosen.filter((item) => !options.includes(item));
+  const toggle = (item: string) =>
+    onChange(
+      (chosen.includes(item) ? chosen.filter((entry) => entry !== item) : [...chosen, item]).join(
+        ", "
+      )
+    );
+  const add = () => {
+    const item = extra.trim();
+    if (item && !chosen.includes(item)) onChange([...chosen, item].join(", "));
+    setExtra("");
+  };
+  return (
+    <div>
+      <span className="text-xs font-medium text-ink-muted">{label}</span>
+      {hint && <p className="mt-0.5 text-2xs text-ink-subtle">{hint}</p>}
+      {options.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {options.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={chosen.includes(item)}
+              onClick={() => toggle(item)}
+              className={chosen.includes(item) ? CHIP_ON : CHIP_OFF}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      )}
+      {added.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {added.map((item) => (
+            <button key={item} type="button" title="Remove" onClick={() => toggle(item)} className={CHIP_ON}>
+              {item} ×
+            </button>
+          ))}
+        </div>
+      )}
+      {allowOther && (
+        <div className="mt-2 flex gap-2">
+          <input
+            aria-label={`${label} (other)`}
+            value={extra}
+            onChange={(event) => setExtra(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                add();
+              }
+            }}
+            placeholder="Something else"
+            className="w-full rounded-md border border-line bg-paper px-2.5 py-1 text-xs outline-none"
+          />
+          <Button type="button" variant="ghost" onClick={add}>
+            Add
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CommodityPicker({
   industry,
   value,

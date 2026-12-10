@@ -135,6 +135,7 @@ def sync_sources(db: Session, path: Path = SOURCES_FILE) -> tuple[int, int]:
         row.method = definition.method
         row.feed_url = definition.feed_url
         row.page_url = definition.page_url
+        row.country = definition.country.upper()
         if moved:
             row.status = SourceStatus.UNKNOWN
             row.last_attempt_at = None

@@ -226,6 +226,8 @@ def register(db: Session, company: TrackedCompany) -> Source | None:
     row.page_url = page_for(symbol)
     row.credibility = CREDIBILITY
     row.fetch_interval_minutes = INTERVAL_MINUTES
+    # The exchange is Pakistan's, so its filings are Pakistani news.
+    row.country = "PK"
     row.notes = (
         "The company's own announcements on the Pakistan Stock Exchange data "
         "portal: results, dividends, board decisions, material information. "

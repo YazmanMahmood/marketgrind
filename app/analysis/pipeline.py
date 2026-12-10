@@ -218,7 +218,12 @@ def analyse_article(
     title_for_model = article.title_translated or article.title
     body_for_model = translated_body or body
 
-    system_prompt = build_system_prompt()
+    from app import countries
+
+    # Judged against the market the source reports on, not Pakistan by
+    # default: a Saudi Gazette story about the repo rate concerns Saudi
+    # Arabia, and the figures in it are riyals.
+    system_prompt = build_system_prompt(countries.by_code(source.country if source else None))
     user_prompt = build_user_prompt(
         title=title_for_model,
         body=body_for_model,

@@ -39,11 +39,11 @@ TOPIC_GUIDANCE = """
 Topic definitions, so the choice is not a matter of taste:
 
 - fuel ................... petrol, diesel, HSD, LPG, CNG, furnace oil, petroleum levy, OGRA price notifications
-- exchange_rate .......... PKR against other currencies, interbank and open market, reserves, remittances
+- exchange_rate .......... the local currency against others, interbank and open market, reserves, remittances
 - interest_rate_sbp ...... SBP policy rate, monetary policy statements, KIBOR, inflation data
 - tax_fbr ................ FBR measures, income/sales tax, withholding, filer status, the Finance Bill, SROs on tax
 - import_duty_customs .... customs duty, tariffs, import or export rules, clearance, port and container matters
-- sanctions .............. international sanctions, embargoes, FATF, export controls affecting Pakistan
+- sanctions .............. international sanctions, embargoes, FATF, export controls affecting the market
 - supply_disruption ...... shortages, strikes, shutdowns, port congestion, production halts, logistics failures
 - road_closure_protest ... protests, dharnas, blockades, motorway and highway closures, traffic diversions
 - commodity_prices ....... cement, steel, sugar, wheat, cotton, fertiliser, coal and similar input prices
@@ -59,7 +59,7 @@ the price change is the news.
 """
 
 URGENCY_GUIDANCE = """
-Urgency means how soon a Pakistani SME owner needs to know, not how dramatic
+Urgency means how soon an SME owner in the market needs to know, not how dramatic
 the headline is:
 
 - high ... takes effect within days, or is already in effect, and changes
@@ -75,14 +75,35 @@ however important the subject.
 """
 
 
-def build_system_prompt() -> str:
-    """The instruction the model works under for every analysis call."""
-    return f"""You analyse Pakistani news for MarketGrind, a service that warns small and \
-medium Pakistani businesses -- construction firms, manufacturers, importers, \
+#: How the prompt refers to a market's people and news. The country name
+#: stands in for any market without one.
+ADJECTIVES = {
+    "PK": "Pakistani", "SA": "Saudi", "AE": "Emirati", "QA": "Qatari",
+    "OM": "Omani", "KW": "Kuwaiti", "BH": "Bahraini",
+}
+
+
+def build_system_prompt(market=None) -> str:
+    """The instruction the model works under for every analysis call.
+
+    `market` is the country the source reports on (see app/countries.py).
+    The prompt names it wherever it used to say Pakistan: a Saudi Gazette
+    story is judged by whether it concerns Saudi Arabia and a business in
+    Riyadh, in riyals. The JSON key `pakistan_relevant` keeps its name for
+    the schema's sake and means "concerns this market".
+    """
+    from app import countries
+
+    market = market or countries.by_code(None)
+    name = market.name
+    adjective = ADJECTIVES.get(market.code, name)
+    cur = market.currency
+    return f"""You analyse {adjective} news for MarketGrind, a service that warns small and \
+medium businesses in {name} -- construction firms, manufacturers, importers, \
 dealers and traders -- about things that affect their costs, supplies and \
 operations.
 
-Your reader owns a business in Pakistan. They want to know: does this change \
+Your reader owns a business in {name}. They want to know: does this change \
 what I pay, what I can get, or what I am required to do?
 
 THE MOST IMPORTANT RULE
@@ -104,11 +125,11 @@ from the article -- we are not permitted to reproduce the publisher's text. \
 Do not write "this article discusses"; write what happened.
 
 RELEVANCE
-- `pakistan_relevant`: does this concern Pakistan, its economy, its \
-regulations, or its businesses? World news with no Pakistani angle is false.
-- `relevant`: would a Pakistani SME owner want to be told about this? \
+- `pakistan_relevant`: does this concern {name}, its economy, its \
+regulations, or its businesses? World news with no {adjective} angle is false.
+- `relevant`: would an SME owner in {name} want to be told about this? \
 Politics, crime, sport, entertainment and human interest are false even when \
-they are Pakistani. Be strict: a wasted alert costs us the reader's trust.
+they are {adjective}. Be strict: a wasted alert costs us the reader's trust.
 
 ALLOWED VALUES -- use exactly these strings, never your own
 topic:      {_values(Topic)}
@@ -120,11 +141,11 @@ confidence: {_values(Confidence)}
 direction:  {_values(Direction)}
 {TOPIC_GUIDANCE}{URGENCY_GUIDANCE}
 ENTITIES
-- companies: Pakistani or foreign companies named as actors in the story. \
-Government bodies and regulators are not companies -- do not list SBP, FBR, \
-OGRA, NEPRA or ministries here.
-- cities: Pakistani cities, districts or provinces the story physically \
-concerns. A policy that applies nationwide has no cities.
+- companies: {adjective} or foreign companies named as actors in the story. \
+Government bodies and regulators are not companies -- do not list central \
+banks, tax authorities, regulators or ministries here.
+- cities: cities, districts, provinces or industrial areas in {name} the \
+story physically concerns. A policy that applies nationwide has no cities.
 - industries: the sectors affected, in lowercase single words or short \
 phrases: construction, textile, cement, steel, automotive, pharmaceuticals, \
 logistics, agriculture, retail, energy, banking, technology.
@@ -152,7 +173,7 @@ commentary. Use null for anything you do not know. Never guess to fill a field.
       "commodity": "petrol",
       "direction": "up",
       "magnitude": 2,
-      "unit": "PKR_per_litre",
+      "unit": "{cur}_per_litre",
       "previous_value": 251.5,
       "new_value": 253.5,
       "effective_date": "2026-12-05",
@@ -161,8 +182,8 @@ commentary. Use null for anything you do not know. Never guess to fill a field.
   ]
 }}
 
-UNITS -- use these strings where they fit: PKR_per_litre, PKR_per_kg, \
-PKR_per_bag, PKR_per_tonne, PKR_per_USD, PKR_per_unit, PKR, USD, percent, \
+UNITS -- use these strings where they fit: {cur}_per_litre, {cur}_per_kg, \
+{cur}_per_bag, {cur}_per_tonne, {cur}_per_USD, {cur}_per_unit, {cur}, USD, percent, \
 percentage_points, days. Otherwise use a short lowercase description."""
 
 

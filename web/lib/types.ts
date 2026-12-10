@@ -81,6 +81,31 @@ export interface IndustryOption {
   commodities: string[];
 }
 
+/** A city the form can offer, and the areas inside it. */
+export interface GeoCity {
+  name: string;
+  areas: string[];
+}
+
+export interface GeoCountry {
+  code: string;
+  name: string;
+  /** "PKR (Rs)", for a form that confirms the currency. */
+  currency: string;
+  cities: GeoCity[];
+}
+
+/**
+ * Everything onboarding offers as a choice instead of a box to type in.
+ * Served by `GET /api/v1/geo` from app/geo.py, so there is one copy.
+ */
+export interface Geo {
+  countries: GeoCountry[];
+  subIndustries: Record<string, string[]>;
+  customerTypes: string[];
+  challenges: string[];
+}
+
 /* -- settings -------------------------------------------------------------- */
 
 /** A value and the words to show for it. The labels come from the server

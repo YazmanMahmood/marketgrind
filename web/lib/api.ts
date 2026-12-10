@@ -47,6 +47,7 @@ import type {
   MarketEvent,
   Me,
   Ok,
+  Geo,
   IndustryOption,
   Overview,
   RebuiltIssue,
@@ -325,6 +326,7 @@ export const api = {
   /** Every industry and what it buys, so onboarding can offer a list to
    *  tick instead of a box to fill. */
   industries: () => request<IndustryOption[]>("/api/v1/industries"),
+  geo: () => request<Geo>("/api/v1/geo"),
 
   /** Save the progressive onboarding form. Validated again server-side. */
   saveOnboarding: (payload: Record<string, unknown>) =>

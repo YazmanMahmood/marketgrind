@@ -26,6 +26,9 @@ export const MARKETS: Record<string, Market> = {
   SAR: { currency: "SAR", symbol: "SR", grouping: "western" },
   AED: { currency: "AED", symbol: "AED", grouping: "western" },
   QAR: { currency: "QAR", symbol: "QR", grouping: "western" },
+  OMR: { currency: "OMR", symbol: "OMR", grouping: "western" },
+  KWD: { currency: "KWD", symbol: "KD", grouping: "western" },
+  BHD: { currency: "BHD", symbol: "BD", grouping: "western" },
 };
 
 export const DEFAULT_CURRENCY = "PKR";

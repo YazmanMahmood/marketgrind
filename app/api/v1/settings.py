@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import countries
+from app import countries, geo
 from app.api.v1 import schemas
 from app.api.v1.deps import require_api_user, require_csrf
 from app.business import profiler
@@ -113,7 +113,10 @@ def read_settings(
         interests=schemas.InterestsOut(
             topics=[_choice(topic.value) for topic in FOLLOWABLE_TOPICS],
             chosen_topics=chosen_topics,
-            common_cities=list(COMMON_CITIES),
+            # The reader's own market's cities, with any they named
+            # themselves still shown beside them by the page.
+            common_cities=list(geo.cities_for(user.profile.country if user.profile else None))
+            or list(COMMON_CITIES),
             chosen_cities=chosen_cities,
         ),
         business=schemas.BusinessSettingsOut(

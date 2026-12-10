@@ -870,6 +870,7 @@ def test_onboarding_collects_everything_the_brief_asks_for() -> None:
         "country",              # which market
         "operating_regions",    # and where else they work
         "primary_city",
+        "areas",               # the districts inside it
         "industry",
         "sub_industry",
         "business_type",        # business model

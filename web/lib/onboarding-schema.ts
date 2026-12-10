@@ -50,7 +50,21 @@ export const INDUSTRIES = [
  * deliberately absent here: the schema can carry them, but there are no
  * sources behind them yet.
  */
-export const COUNTRIES = [{ value: "PK", label: "Pakistan" }] as const;
+/**
+ * Must match `launched_countries()` in app/countries.py, code for code and
+ * in order; tests/test_countries.py parses this block and fails when the
+ * two drift. Cities and areas are not copied here: they come from
+ * `GET /api/v1/geo`.
+ */
+export const COUNTRIES = [
+  { value: "PK", label: "Pakistan" },
+  { value: "SA", label: "Saudi Arabia" },
+  { value: "AE", label: "United Arab Emirates" },
+  { value: "QA", label: "Qatar" },
+  { value: "OM", label: "Oman" },
+  { value: "KW", label: "Kuwait" },
+  { value: "BH", label: "Bahrain" },
+] as const;
 
 export const MONITORING_PRIORITIES = [
   { value: "competitor", label: "Competitor activity" },
@@ -103,6 +117,8 @@ export const identitySchema = z.object({
   subIndustry: z.string().optional(),
   businessType: unanswered(z.enum(["startup", "small_business", "medium_business", "other"])),
   primaryCity: z.string().optional(),
+  /** Areas inside the primary city, comma-separated, picked from a list. */
+  areas: z.string().optional(),
   operatingRegions: z.string().optional(),
   size: unanswered(z.enum(["micro", "small", "medium", "large"])),
 });

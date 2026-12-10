@@ -39,6 +39,11 @@ class Source(TimestampMixin, Base):
     method: Mapped[SourceMethod] = mapped_column(
         vocab(SourceMethod, "source_method"), nullable=False
     )
+    #: ISO 3166 code of the market this source reports on. See
+    #: `app/countries.py`; the matcher keeps a reader to their own market.
+    country: Mapped[str] = mapped_column(
+        String(2), nullable=False, default="PK", server_default="PK", index=True
+    )
     feed_url: Mapped[str | None] = mapped_column(Text)
     # Where to start when scraping HTML rather than reading a feed.
     page_url: Mapped[str | None] = mapped_column(Text)

@@ -15,20 +15,20 @@ import yaml
 from app import countries
 
 
-def test_pakistan_is_the_only_launched_market():
+def test_pakistan_and_the_six_gcc_markets_are_launched():
     launched = countries.launched_countries()
-    assert [country.code for country in launched] == ["PK"]
+    assert [country.code for country in launched] == ["PK", "SA", "AE", "QA", "OM", "KW", "BH"]
 
 
-def test_the_gulf_markets_are_defined_but_not_offered():
-    """Defined so the schema can carry them; not offered, so nobody signs up
-    for a feed we cannot fill."""
-    for code in ("SA", "AE", "QA"):
+def test_every_gulf_market_carries_its_own_currency_and_minor_units():
+    """The dinars run to three decimal places; a formatter assuming two is
+    wrong by a factor of ten, which is why the field exists."""
+    for code, minor in (("SA", 2), ("AE", 2), ("QA", 2), ("OM", 3), ("KW", 3), ("BH", 3)):
         country = countries.by_code(code)
         assert country.code == code
         assert country.currency and len(country.currency) == 3
-        assert not country.launched
-        assert not countries.is_launched(code)
+        assert country.minor_units == minor
+        assert country.launched and countries.is_launched(code)
 
 
 def test_a_market_is_only_launched_once_it_has_sources():
@@ -42,15 +42,16 @@ def test_a_market_is_only_launched_once_it_has_sources():
     with open("config/sources.yaml", encoding="utf-8") as handle:
         config = yaml.safe_load(handle)
 
-    domains = " ".join(
-        (source.get("domain") or "") for source in config.get("sources", [])
-    )
+    markets = {
+        (source.get("country") or "PK").upper()
+        for source in config.get("sources", [])
+        if source.get("enabled")
+    }
 
     for country in countries.launched_countries():
-        suffix = f".{country.code.lower()}"
-        assert suffix in domains, (
+        assert country.code in markets, (
             f"{country.name} is marked launched but config/sources.yaml has no "
-            f"{suffix} source. Add sources or set launched=False."
+            f"enabled source with country: {country.code}. Add one or set launched=False."
         )
 
 

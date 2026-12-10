@@ -254,6 +254,16 @@ def industries(_user: User = Depends(require_api_user)):
     ]
 
 
+@router.get("/geo")
+def geo_lists(_user: User = Depends(require_api_user)) -> dict:
+    """Markets, their cities and the areas inside each, plus the pick-lists
+    the onboarding form offers instead of boxes to type in. One copy, served
+    (see app/geo.py); the browser never holds a second one."""
+    from app import geo
+
+    return geo.payload()
+
+
 # -- overview ----------------------------------------------------------------
 
 
@@ -1348,6 +1358,7 @@ def save_onboarding(
             "known_competitors": body.known_competitors,
             "suppliers": body.suppliers,
             "operating_regions": body.operating_regions,
+            "areas": body.areas,
             "challenges": body.challenges,
             # What they are trying to achieve. Read by the profiler when it
             # reasons about opportunities; never matched on, because an
@@ -1395,7 +1406,9 @@ def save_onboarding(
 
     cities = [
         part.strip()
-        for part in f"{body.primary_city or ''},{body.operating_regions or ''}".split(",")
+        for part in (
+            f"{body.primary_city or ''},{body.operating_regions or ''},{body.areas or ''}"
+        ).split(",")
         if part.strip()
     ]
     have = {

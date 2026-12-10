@@ -33,6 +33,12 @@ class SourceDef(BaseModel):
     category: Category = Category.OTHER
     language: Language = Language.ENGLISH
     method: SourceMethod
+    # The market this publication reports on, as an ISO 3166 code. A reader
+    # is matched only against articles from their own market: a Saudi repo
+    # rate is not a Faisalabad mill's news, and a NEPRA tariff is not a
+    # Riyadh contractor's. Pakistan when absent, which is every source that
+    # existed before the Gulf markets were launched.
+    country: str = Field(default="PK", min_length=2, max_length=2)
 
     # For RSS. Must be a URL that has actually been fetched and parsed -- the
     # verification command is what puts one here, never a guess.

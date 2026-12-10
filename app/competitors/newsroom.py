@@ -238,6 +238,7 @@ def register(db: Session, company: TrackedCompany, found: Newsroom) -> Source | 
     row.page_url = found.page_url
     row.credibility = CREDIBILITY
     row.fetch_interval_minutes = INTERVAL_MINUTES
+    row.country = _market_of(db, company)
     row.notes = (
         f"The company's own newsroom, discovered from {found.domain}. "
         "First-party on what it announced; not a neutral source on its market."
@@ -251,6 +252,17 @@ def register(db: Session, company: TrackedCompany, found: Newsroom) -> Source | 
         extra={"company": company.name, "slug": slug, "stored": created},
     )
     return row
+
+
+def _market_of(db: Session, company: TrackedCompany) -> str:
+    """The market of the reader who watches this company, so the articles
+    its newsroom yields are matched to readers in that market."""
+    from app import countries
+    from app.models.user import User
+
+    reader = db.get(User, company.user_id)
+    profile = getattr(reader, "profile", None)
+    return countries.by_code(getattr(profile, "country", None)).code
 
 
 def refresh(db: Session, company: TrackedCompany, client=None) -> Newsroom:
