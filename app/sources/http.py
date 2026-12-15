@@ -121,18 +121,18 @@ def literal_host_problem(url: str) -> str | None:
     the name would be a network call in the middle of a request. The fetch
     itself goes through `public_host_problem`, which resolves as well.
     """
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname
+        parsed.port
+    except ValueError:
+        return "bad url"
     if parsed.scheme not in ("http", "https"):
         return f"scheme {parsed.scheme or 'none'} is not fetched"
-    host = parsed.hostname
     if not host:
         return "no host"
     if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
         return "local host"
-    try:
-        parsed.port
-    except ValueError:
-        return "bad port"
     try:
         ipaddress.ip_address(host)
     except ValueError:
@@ -303,8 +303,12 @@ class PoliteClient:
 
         parser: urllib.robotparser.RobotFileParser | None = None
         try:
-            _throttle.wait(host, self.per_domain_delay)
-            response = self._read(f"{key}/robots.txt", timeout=self.timeout)
+            # Through `get` without the robots check, so a robots.txt that
+            # redirects (http to https, apex to www) is followed, and every
+            # hop is held to the same address guard as any other fetch.
+            response = self.get(
+                f"{key}/robots.txt", timeout=self.timeout, max_retries=0, check_robots=False
+            )
             if response.status == 200 and response.content is not None:
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse(response.text.splitlines())
@@ -376,6 +380,14 @@ class PoliteClient:
                 return FetchResult(
                     url=urljoin(url, location) if location else url,
                     ok=False, status=status, content_type=content_type,
+                    elapsed_ms=elapsed(), error=f"HTTP {status}",
+                )
+            if not (200 <= status < 300):
+                # An error page is not read: nothing in it is ours to keep,
+                # and a large one would be reported as "too large" instead
+                # of as the status it is.
+                return FetchResult(
+                    url=url, ok=False, status=status, content_type=content_type,
                     elapsed_ms=elapsed(), error=f"HTTP {status}",
                 )
             declared = response.headers.get("content-length")

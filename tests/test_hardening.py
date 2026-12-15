@@ -133,3 +133,20 @@ def test_every_response_carries_the_protective_headers() -> None:
     assert response.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+
+def test_a_malformed_url_is_refused_rather_than_raised() -> None:
+    assert http.literal_host_problem("http://[::1") == "bad url"
+    fake = FakeHttp(forbid=True)
+    client = _stubbed(fake, respect_robots=False)
+    result = client.get("http://[::1", check_robots=False)
+    assert not result.ok and "bad url" in (result.error or "")
+
+
+def test_a_path_of_our_own_survives_the_link_check() -> None:
+    from app.api.v1.serialise import _link, _site_link
+
+    assert _site_link("/feed/42") == "/feed/42"
+    assert _site_link("//evil.example/x") == ""
+    assert _site_link("https://dawn.com/x") == "https://dawn.com/x"
+    assert _link("javascript:alert(1)") == ""

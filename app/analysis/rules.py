@@ -279,6 +279,30 @@ PLAUSIBLE: dict[tuple[str, str], tuple[float, float]] = {
 }
 
 
+#: Words that mean the figure is for phutti -- cotton as it leaves the
+#: field, seed and all -- and not for lint, which is what "cotton" means
+#: everywhere else in this product and what the KCA spot rate prices.
+SEED_COTTON_WORDS = ("phutti", "seed cotton", "raw cotton", "kapas")
+
+
+def settle_commodity(commodity: str | None, evidence: str | None) -> str | None:
+    """The commodity a figure is really about, read from its own sentence.
+
+    The model files "phutti has risen to Rs10,700 per maund" under cotton,
+    because the article is about cotton. On the cotton chart that reading
+    sits beside the Rs19,000 spot rate as a forty percent crash. Phutti is
+    a different thing with a different price, so it is filed as one.
+    """
+    if (commodity or "").strip().lower() != "cotton":
+        return commodity
+    text = (evidence or "").lower()
+    if "spot rate" in text:
+        return commodity
+    if any(word in text for word in SEED_COTTON_WORDS):
+        return "seed_cotton"
+    return commodity
+
+
 def plausible(commodity: str | None, unit: str | None, value: float | None) -> bool:
     """Whether a reading sits inside the band for its commodity and unit.
 

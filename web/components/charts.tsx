@@ -366,7 +366,7 @@ export function MonthlyImpactChart({
   if (months.length < 2) return null;
 
   const labels = months.map((row) =>
-    new Date(`${esc(row.month)}-01T00:00:00Z`).toLocaleDateString("en-GB", {
+    new Date(`${row.month}-01T00:00:00Z`).toLocaleDateString("en-GB", {
       month: "short",
       timeZone: "UTC",
     })
@@ -537,7 +537,7 @@ export function PriceHistoryChart({
         return [
           `<strong>${point.value.toLocaleString()}</strong> ${esc(unit)}`,
           `<span style="color:${palette.muted}">${fullDate(point.date)}</span>`,
-          `<span style="color:${palette.subtle}">${point.sourceName}</span>${corroborated}`,
+          `<span style="color:${palette.subtle}">${esc(point.sourceName)}</span>${corroborated}`,
         ].join("<br/>");
       },
     },
@@ -798,7 +798,7 @@ export function ActivityStripChart({
           point.seriesName === "assessed"
             ? `<span style="color:${palette.subtle}">our reading, not a quote</span><br/>`
             : "";
-        return `${label}<strong>${titleCase(point.data.kind)}</strong> · ${fullDate(
+        return `${esc(label)}<strong>${esc(titleCase(point.data.kind))}</strong> · ${fullDate(
           point.data.date
         )}<br/>${esc(point.data.headline)}${
           onSelect ? `<br/><span style="color:${palette.subtle}">click to open the article</span>` : ""

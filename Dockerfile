@@ -67,4 +67,10 @@ USER marketgrind
 EXPOSE 8000
 
 # Default command is the web app; docker-compose overrides it for the worker.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --proxy-headers: the reverse proxy in front of this container is the only
+# thing that reaches it, and it writes the real client address and scheme
+# into X-Forwarded-*; without this every sign-in attempt looks like it came
+# from the proxy, and the throttle in app/ratelimit.py counts them all as one.
+# --forwarded-allow-ips="*" is safe only because the port is not published
+# beyond the proxy (see docker-compose.yml).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

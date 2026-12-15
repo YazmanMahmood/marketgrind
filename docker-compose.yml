@@ -48,7 +48,10 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${APP_PORT:-8000}:8000"
+      # On the loopback only: the reverse proxy on this host is what the
+      # internet talks to, and the container must not be reachable past it
+      # (it trusts X-Forwarded-* from anything that connects).
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
     # --reload picks up code edits without a rebuild. The bind mount below is
     # what makes that work. Both are development conveniences; the AWS guide
     # in Phase 12 runs the image without either.

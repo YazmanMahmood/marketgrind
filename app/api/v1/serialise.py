@@ -33,6 +33,15 @@ def _link(value: str | None) -> str:
 def _link_or_none(value: str | None) -> str | None:
     return _link(value) or None
 
+
+def _site_link(value: str | None) -> str:
+    """An outbound URL, or a path inside this site: the evidence behind a
+    competitive analysis points at `/feed/<id>` as often as at a paper."""
+    text = (value or "").strip()
+    if text.startswith("/") and not text.startswith("//"):
+        return text
+    return _link(text)
+
 def _float(value) -> float | None:
     return None if value is None else float(value)
 
@@ -155,7 +164,7 @@ def competitive_analysis(data, choices) -> schemas.CompetitiveAnalysisOut:
             schemas.EvidenceItemOut(
                 index=i.index, company_id=i.company_id, company=i.company, source=i.source,
                 kind=i.kind, headline=i.headline, evidence=i.evidence,
-                occurred_on=i.occurred_on, url=_link(i.url), verification=i.verification,
+                occurred_on=i.occurred_on, url=_site_link(i.url), verification=i.verification,
             )
             for i in data.items
         ],

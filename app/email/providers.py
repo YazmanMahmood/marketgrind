@@ -153,9 +153,12 @@ class _HttpProvider(EmailProvider):
                 provider=self.name,
                 status_code=response.status_code,
                 error=f"HTTP {response.status_code}: {response.text[:300]}",
-                # A refused address or payload is refused again ten minutes
-                # later; only a rate limit or a server fault is worth it.
-                retry=response.status_code == 429 or response.status_code >= 500,
+                # A refused message (400, 422: the address or the payload)
+                # is refused again ten minutes later. Everything else -- a
+                # bad key, an unverified sender, a rate limit, a fault --
+                # is about us, clears when fixed, and the articles must
+                # still go out then.
+                retry=response.status_code not in (400, 422),
             )
 
         try:

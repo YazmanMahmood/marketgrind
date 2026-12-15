@@ -136,3 +136,16 @@ def test_sentences_split_on_terminal_punctuation_only() -> None:
     assert sentences("Rs 1.5 lakh was paid. Then it closed. (Next.) Last") == [
         "Rs 1.5 lakh was paid.", "Then it closed.", "(Next.)", "Last",
     ]
+
+
+def test_a_phutti_figure_is_filed_as_seed_cotton_not_lint() -> None:
+    """The model files "phutti has risen to Rs10,700 per maund" under cotton
+    because the article is about cotton; on the lint chart it reads as a
+    forty percent crash beside the Rs19,000 spot rate."""
+    from app.analysis.rules import settle_commodity
+
+    assert settle_commodity("cotton", "phutti (raw cotton) has risen by Rs1,200 to Rs10,700 per maund") == "seed_cotton"
+    assert settle_commodity("cotton", "The Spot Rate remained unchanged at Rs 18,700 per maund.") == "cotton"
+    assert settle_commodity("cotton", "KCA spot rate table: 37.324 KG 19,000") == "cotton"
+    assert settle_commodity("polyester", "phutti") == "polyester"
+    assert settle_commodity(None, "phutti") is None

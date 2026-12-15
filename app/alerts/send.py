@@ -500,7 +500,7 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
     log.info("immediate alerts starting", extra={"count": len(urgent)})
 
     for match, article, user in urgent:
-        who_id, who_email = user.id, user.email
+        who_id, who_email, who_article = user.id, user.email, article.id
         try:
             send_immediate_to(db, user, match, article, provider, stats)
         except EmailError:
@@ -509,12 +509,12 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
         except Exception as exc:
             db.rollback()
             stats.failed += 1
-            stats.errors.append((user.email, f"{type(exc).__name__}: {exc}"[:200]))
+            stats.errors.append((who_email, f"{type(exc).__name__}: {exc}"[:200]))
             log.error(
                 "immediate alert failed",
                 extra={
-                    "user_id": user.id,
-                    "article_id": article.id,
+                    "user_id": who_id,
+                    "article_id": who_article,
                     "detail": f"{type(exc).__name__}: {exc}"[:300],
                 },
             )

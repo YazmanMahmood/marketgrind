@@ -415,9 +415,11 @@ def run(db: Session, client=None, limit: int = 50) -> int:
     return stored
 
 
+_REFUSED = re.compile(r"\brate[ -]?limit|\bquota\b|\b429\b", re.I)
+
+
 def _rate_limited(report: Report) -> bool:
-    text = (report.limitation or "").lower()
-    return "rate" in text or "quota" in text or "429" in text
+    return bool(_REFUSED.search(report.limitation or ""))
 
 
 def for_company(db: Session, company: TrackedCompany, client=None) -> Report:

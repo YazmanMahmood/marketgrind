@@ -371,20 +371,23 @@ def _apply(
     from app.analysis import rules
 
     for fact in report.facts:
+        # The sentence decides what the figure is for: phutti filed under
+        # cotton is the one case that has bitten so far.
+        commodity = rules.settle_commodity(fact.commodity, fact.evidence)
         # Verification checks the figure is in the text; this checks it is
         # the price. A refinery margin of Rs55 per litre is in the text.
-        if not rules.plausible(fact.commodity, fact.unit, fact.new_value):
+        if not rules.plausible(commodity, fact.unit, fact.new_value):
             stats.facts_rejected += 1
             log.info(
                 "figure rejected: not a plausible price",
-                extra={"article_id": article.id, "commodity": fact.commodity,
+                extra={"article_id": article.id, "commodity": commodity,
                        "unit": fact.unit, "value": fact.new_value},
             )
             continue
         db.add(
             ExtractedFact(
                 article_id=article.id,
-                commodity=fact.commodity,
+                commodity=commodity,
                 direction=fact.direction,
                 magnitude=fact.magnitude,
                 unit=fact.unit,

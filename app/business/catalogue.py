@@ -172,7 +172,11 @@ MANUFACTURING: tuple[Dependency, ...] = (
 
 
 TEXTILE: tuple[Dependency, ...] = (
-    _d("cotton", "Cotton", MATERIAL, "PKR per maund", ("phutti", "lint", "raw cotton")),
+    # Lint, as the KCA spot rate prices it. Phutti is its own entry below: a
+    # phutti figure on the lint chart reads as a forty percent crash.
+    _d("cotton", "Cotton", MATERIAL, "PKR per maund", ("lint", "cotton lint", "spot rate")),
+    _d("seed_cotton", "Seed cotton (phutti)", MATERIAL, "PKR per 40kg",
+       ("phutti", "raw cotton", "kapas")),
     _d("yarn", "Yarn", MATERIAL, "PKR per bag", ("cotton yarn", "spun yarn")),
     _d("fabric", "Fabric", MATERIAL, "PKR per metre", ("greige", "cloth")),
     _d("polyester", "Polyester", MATERIAL, "PKR per kg", ("psf", "pet")),

@@ -115,7 +115,9 @@ def test_the_words_a_pakistani_paper_uses_are_matched() -> None:
     assert catalogue.match_fact("sariya").slug == "steel"
     assert catalogue.match_fact("Margalla crush").slug == "aggregate"
     assert catalogue.match_fact("high speed diesel").slug == "diesel"
-    assert catalogue.match_fact("phutti").slug == "cotton"
+    # Phutti is cotton as it leaves the field, priced on its own.
+    assert catalogue.match_fact("phutti").slug == "seed_cotton"
+    assert catalogue.match_fact("lint").slug == "cotton"
 
 
 def test_an_unrelated_phrase_matches_nothing() -> None:
