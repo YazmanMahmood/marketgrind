@@ -114,14 +114,22 @@ def collect() -> None:
             sync_sources(db)
         with session_scope() as db:
             stats = run_collection(db)
+        # A run in which every source failed is not a run that went well,
+        # whatever the loop thought of it. The health page reads this flag.
+        every_source_failed = stats.sources_attempted > 0 and stats.sources_ok == 0
         with session_scope() as db:
             db.add(
                 JobRun(
                     job_id="collect",
                     started_at=started,
                     finished_at=dt.datetime.now(dt.UTC),
-                    ok=True,
+                    ok=not every_source_failed,
                     items_processed=stats.items_new,
+                    error=(
+                        f"all {stats.sources_attempted} sources failed"
+                        if every_source_failed
+                        else None
+                    ),
                 )
             )
     except Exception as exc:
@@ -164,9 +172,13 @@ def analyse() -> None:
 
         # The formulaic reports first, by rule: free, exact, and still
         # there when both model providers are out of quota for the day
-        # (see app/analysis/rules.py).
-        with session_scope() as db:
-            rules.run(db)
+        # (see app/analysis/rules.py). In its own try, so that a bug in a
+        # rule does not also cancel the model pass that follows it.
+        try:
+            with session_scope() as db:
+                rules.run(db)
+        except Exception as exc:
+            log.error("rule pass failed", extra={"detail": f"{type(exc).__name__}: {exc}"[:300]})
         with session_scope() as db:
             stats = run_analysis(db, limit=ANALYSE_BATCH_SIZE)
         with session_scope() as db:
@@ -349,6 +361,13 @@ def send_immediate() -> None:
     )
 
 
+def prune_logs() -> None:
+    """Once a night: drop the operational rows nobody will read again."""
+    from app.maintenance import prune
+
+    _job("prune", prune)
+
+
 def send_digests() -> None:
     """Send the daily digest to whoever asked for this hour.
 
@@ -503,6 +522,17 @@ def build_scheduler() -> BlockingScheduler:
         # Someone who asked for 8 am and whose digest was built at 8:59 has
         # still had it that morning. An hour late is not worth sending twice.
         misfire_grace_time=1800,
+    )
+    scheduler.add_job(
+        prune_logs,
+        trigger="cron",
+        hour=3,
+        minute=30,
+        id="prune",
+        name="Prune operational logs",
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=3600,
     )
     # Phase 9 adds: detect_incidents.
     return scheduler

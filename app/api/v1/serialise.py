@@ -17,6 +17,22 @@ from app.models.impact import ImpactEstimate
 from app.models.user import CompanyDevelopment, TrackedCompany, User
 
 
+
+def _link(value: str | None) -> str:
+    """An outbound URL the browser may be handed, or an empty string.
+
+    Article, post and profile addresses come from pages we fetched and from
+    model output, and the frontend puts them straight into `href`. Only
+    http and https ever reach it; a `javascript:` address becomes nothing
+    and renders as plain text.
+    """
+    text = (value or "").strip()
+    return text if text.lower().startswith(("http://", "https://")) else ""
+
+
+def _link_or_none(value: str | None) -> str | None:
+    return _link(value) or None
+
 def _float(value) -> float | None:
     return None if value is None else float(value)
 
@@ -93,7 +109,7 @@ def fact_row(row, article: Article) -> schemas.FactRowOut:
         article_title=article.display_title,
         source_name=article.source.name if article.source else None,
         published_at=article.published_at,
-        url=article.url,
+        url=_link(article.url),
     )
 
 
@@ -139,7 +155,7 @@ def competitive_analysis(data, choices) -> schemas.CompetitiveAnalysisOut:
             schemas.EvidenceItemOut(
                 index=i.index, company_id=i.company_id, company=i.company, source=i.source,
                 kind=i.kind, headline=i.headline, evidence=i.evidence,
-                occurred_on=i.occurred_on, url=i.url, verification=i.verification,
+                occurred_on=i.occurred_on, url=_link(i.url), verification=i.verification,
             )
             for i in data.items
         ],
@@ -300,7 +316,7 @@ def event(
         id=article.id,
         title=article.display_title,
         summary=article.effective_summary,
-        url=article.url,
+        url=_link(article.url),
         published_at=article.published_at or article.fetched_at,
         topic=article.effective_topic.value if article.effective_topic else None,
         category=article.category.value if article.category else None,
@@ -362,7 +378,7 @@ def company_notice(row) -> schemas.CompanyNoticeOut:
     """One notice from a company's own website, in its own words."""
     return schemas.CompanyNoticeOut(
         id=row.id,
-        url=row.url,
+        url=_link(row.url),
         text=row.text,
         first_seen_at=row.first_seen_at,
         last_seen_at=row.last_seen_at,
@@ -391,7 +407,7 @@ def competitor(
         competitor_type=company.competitor_type.value,
         evidence_level=company.evidence_level.value,
         evidence_article_id=company.evidence_article_id,
-        evidence_url=company.evidence_url,
+        evidence_url=_link_or_none(company.evidence_url),
         evidence_snippet=company.evidence_snippet,
         confidence=_float(company.confidence),
         location=company.location,
@@ -416,9 +432,9 @@ def social_profile(row, post_count: int = 0) -> schemas.SocialProfileOut:
         platform=row.platform.value,
         platform_label=platform.label,
         handle=row.handle,
-        url=row.url,
+        url=_link(row.url),
         verification=row.verification.value,
-        evidence_url=row.evidence_url,
+        evidence_url=_link_or_none(row.evidence_url),
         evidence_note=row.evidence_note,
         verified_at=row.verified_at,
         collection_limitation=platforms.limitation_for(platform),
@@ -453,7 +469,7 @@ def engagement(summary) -> schemas.SocialEngagementOut | None:
         direction=summary.direction,
         change=summary.change,
         best_post_id=summary.best_post_id,
-        best_post_url=summary.best_post_url,
+        best_post_url=_link_or_none(summary.best_post_url),
         best_post_views=summary.best_post_views,
         limitation=summary.limitation,
     )
@@ -462,7 +478,7 @@ def engagement(summary) -> schemas.SocialEngagementOut | None:
 def social_post(row) -> schemas.SocialPostOut:
     return schemas.SocialPostOut(
         id=row.id,
-        url=row.url,
+        url=_link(row.url),
         title=row.title,
         body=row.body,
         published_at=row.published_at,
@@ -484,7 +500,7 @@ def impact_change(change) -> schemas.ImpactChangeOut:
     return schemas.ImpactChangeOut(
         article_id=article.id,
         title=article.display_title,
-        url=article.url,
+        url=_link(article.url),
         published_at=article.published_at,
         topic=article.effective_topic.value if article.effective_topic else None,
         amount_low=change.smaller,
@@ -613,7 +629,7 @@ def social_finding(row) -> schemas.SocialFindingOut:
         location=row.location,
         occurred_on=row.occurred_on,
         post_id=post.id,
-        post_url=post.url,
+        post_url=_link(post.url),
         platform=post.profile.platform.value,
         platform_label=platform.label,
     )

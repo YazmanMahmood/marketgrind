@@ -68,6 +68,42 @@ app = FastAPI(
 )
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """The headers every response carries.
+
+    Framing is refused outright: nothing here is meant to be embedded, and a
+    page that can be framed can be clickjacked. Content types are not
+    sniffed. The referrer is cut to the origin when leaving the site, so a
+    link out of the feed does not tell the publisher which reader's page it
+    came from. HSTS only in production, where there is a certificate to
+    insist on; on localhost it would strand the browser on https.
+
+    The content-security policy is deliberately modest: scripts and styles
+    only from this origin (inline allowed, because the admin templates and
+    the theme script use them), images from anywhere over https, and no
+    framing. It blocks the injection that matters most -- a script tag
+    pulled from another host -- without a nonce pipeline this codebase
+    does not have yet.
+    """
+    response = await call_next(request)
+    headers = response.headers
+    headers.setdefault("X-Content-Type-Options", "nosniff")
+    headers.setdefault("X-Frame-Options", "DENY")
+    headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+        "font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'self'; form-action 'self'",
+    )
+    if settings.environment == "production":
+        headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 @app.exception_handler(NotLoggedIn)
 async def not_logged_in(request: Request, exc: NotLoggedIn):
     """Send anyone without a session to the right login page.

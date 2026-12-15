@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app import countries, geo
 from app.api.v1 import schemas
-from app.api.v1.deps import require_api_user, require_csrf
+from app.api.v1.deps import require_api_user, require_csrf, require_llm_budget
 from app.business import profiler
 from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
 from app.config import get_settings
@@ -358,7 +358,7 @@ def end_other_sessions(
 
 @router.post("/brief", response_model=schemas.BriefOut, dependencies=[Depends(require_csrf)])
 def generate_brief(
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_llm_budget),
     db: Session = Depends(get_db),
 ):
     """Ask for a reading. It arrives as a draft to review, never as fact."""

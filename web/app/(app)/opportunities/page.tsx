@@ -19,7 +19,7 @@ import {
   Stat,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, moneyIn, percent, range, titleCase } from "@/lib/format";
+import { fullDate, moneyIn, percent, range, safeHttpUrl, titleCase } from "@/lib/format";
 
 const WINDOW_LABELS: Record<number, string> = {
   30: "30 days",
@@ -140,7 +140,7 @@ function OpportunitiesPage() {
                   </blockquote>
                   <p className="mt-1 text-2xs text-ink-subtle">
                     <a
-                      href={row.notice.url}
+                      href={safeHttpUrl(row.notice.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="hover:underline"

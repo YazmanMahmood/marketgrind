@@ -179,8 +179,10 @@ class HtmlSource(SourceType):
             parsed = urlparse(url)
             if parsed.scheme not in ("http", "https"):
                 continue
-            # Stay on the publisher's own site.
-            if domain not in (parsed.hostname or ""):
+            # Stay on the publisher's own site. The host itself or one of
+            # its subdomains; a substring test let "dawn.com.evil.net" through.
+            hostname = (parsed.hostname or "").lower()
+            if hostname != domain and not hostname.endswith(f".{domain}"):
                 continue
             if _NON_ARTICLE_PATHS.search(parsed.path):
                 continue
@@ -379,8 +381,11 @@ class PsxSource(SourceType):
 
         company, symbol, rows = parse_psx_company_page(page.text, source.page_url)
         if not rows:
+            # A failure, not an empty success: every listed company has
+            # filings, so a page with none is a layout we no longer parse,
+            # and reporting it as fine would hide that for ever.
             return FetchOutcome(
-                items=[], ok=True, status=page.status,
+                items=[], ok=False, status=page.status,
                 elapsed_ms=int((time.monotonic() - started) * 1000),
                 error="no announcements table on the page",
             )

@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.analysis.charter import system_prompt
@@ -379,21 +379,45 @@ def run(db: Session, client=None, limit: int = 50) -> int:
     from app.models.enums import WatchStatus
     from app.social import analyse as social_analyse
 
+    # A random `limit` of them rather than the first by name: with more
+    # companies than the daily ceiling, the ones at the end of the alphabet
+    # were never searched at all, and nothing said so.
     companies = list(
         db.scalars(
             select(TrackedCompany)
             .where(TrackedCompany.status == WatchStatus.CONFIRMED)
-            .order_by(TrackedCompany.name)
+            .order_by(func.random())
             .limit(limit)
         )
     )
     stored = 0
+    refused_in_a_row = 0
     for company in companies:
-        report = for_company(db, company, client=client)
-        stored += report.stored
-        if report.stored:
-            social_analyse.for_company(db, company)
+        # One company's failure is its own. A provider error used to escape
+        # here and end the pass for every company after it, with the job
+        # recorded as a success.
+        try:
+            report = for_company(db, company, client=client)
+            stored += report.stored
+            if report.stored:
+                social_analyse.for_company(db, company)
+            refused_in_a_row = refused_in_a_row + 1 if _rate_limited(report) else 0
+        except Exception as exc:
+            db.rollback()
+            log.warning(
+                "social search failed for one company",
+                extra={"company": company.name, "detail": f"{type(exc).__name__}: {exc}"[:300]},
+            )
+            continue
+        if refused_in_a_row >= 2:
+            log.warning("search provider is refusing for rate; stopping the pass")
+            break
     return stored
+
+
+def _rate_limited(report: Report) -> bool:
+    text = (report.limitation or "").lower()
+    return "rate" in text or "quota" in text or "429" in text
 
 
 def for_company(db: Session, company: TrackedCompany, client=None) -> Report:

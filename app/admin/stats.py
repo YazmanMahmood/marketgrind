@@ -11,6 +11,8 @@ plausible number is worse than one that admits there is no data yet.
 
 from __future__ import annotations
 
+from app.sources.normalize import escape_like
+
 import datetime as dt
 from dataclasses import dataclass, field
 
@@ -604,7 +606,7 @@ def browse_articles(
     if source_id:
         conditions.append(Article.source_id == source_id)
     if search:
-        conditions.append(Article.title.ilike(f"%{search.strip()}%"))
+        conditions.append(Article.title.ilike(f"%{escape_like(search.strip())}%", escape="\\"))
 
     total = _count(db, select(func.count(Article.id)).where(*conditions))
     articles = list(

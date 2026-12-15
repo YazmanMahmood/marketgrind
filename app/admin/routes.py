@@ -97,7 +97,7 @@ async def login(request: Request, db: Session = Depends(get_db)):
 
     # `next` is only ever used to return somebody to a page inside the portal.
     # Anything else is an open redirect, so it is refused outright.
-    if not next_url.startswith("/admin"):
+    if next_url != "/admin" and not next_url.startswith("/admin/"):
         next_url = "/admin"
 
     response = RedirectResponse(next_url, status_code=303)
@@ -108,6 +108,12 @@ async def login(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/logout")
 async def logout(request: Request, db: Session = Depends(get_db)):
+    # Checked like every other form: a forged cross-site post that signs an
+    # admin out is a nuisance rather than a breach, but the token is already
+    # in the form and costs nothing to require.
+    form = await read_form(request)
+    if not csrf_ok(_session(request), str(form.get("csrf_token", ""))):
+        return RedirectResponse("/admin", status_code=303)
     response = RedirectResponse("/admin/login", status_code=303)
     end_session(request, response, db)
     return response

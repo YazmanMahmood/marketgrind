@@ -12,7 +12,7 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, percent, titleCase } from "@/lib/format";
+import { fullDate, percent, safeHttpUrl, titleCase } from "@/lib/format";
 import type {
   CompanyNotice,
   SocialEngagement,
@@ -119,7 +119,7 @@ export function SocialPanel({
               {data.posts.map((post) => (
                 <li key={post.id} className="py-2 first:pt-0 last:pb-0">
                   <a
-                    href={post.url}
+                    href={safeHttpUrl(post.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-sm hover:underline"
@@ -186,7 +186,7 @@ function NoticeList({
               <p className="mt-1 text-2xs text-ink-subtle">
                 In their words, on{" "}
                 <a
-                  href={notice.url}
+                  href={safeHttpUrl(notice.url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:underline"
@@ -233,7 +233,7 @@ function FindingRow({ finding }: { finding: SocialFinding }) {
       <p className="mt-1 text-2xs text-ink-subtle">
         They said this on{" "}
         <a
-          href={finding.postUrl}
+          href={safeHttpUrl(finding.postUrl)}
           target="_blank"
           rel="noopener noreferrer"
           className="hover:underline"
@@ -257,7 +257,7 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
       <div className="flex flex-wrap items-center gap-2">
         <Chip>{profile.platformLabel}</Chip>
         <a
-          href={profile.url}
+          href={safeHttpUrl(profile.url)}
           target="_blank"
           rel="noopener noreferrer"
           className="text-sm hover:underline"
@@ -292,7 +292,7 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
         <p className="mt-1 text-2xs text-ink-subtle">
           Verified from{" "}
           <a
-            href={profile.evidenceUrl}
+            href={safeHttpUrl(profile.evidenceUrl)}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline"
@@ -385,7 +385,7 @@ function EngagementRow({
           Their furthest-travelling post reached{" "}
           {engagement.bestPostViews?.toLocaleString()} views —{" "}
           <a
-            href={engagement.bestPostUrl}
+            href={safeHttpUrl(engagement.bestPostUrl)}
             target="_blank"
             rel="noopener noreferrer"
             className="underline hover:text-ink"

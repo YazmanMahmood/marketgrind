@@ -187,6 +187,21 @@ export function ago(value: string | null | undefined): string {
   return fullDate(value);
 }
 
+/**
+ * A URL that may go into `href`, or undefined. Only http and https: the
+ * addresses here come from scraped pages and model output, and React will
+ * happily render `javascript:` into an anchor.
+ */
+export function safeHttpUrl(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function titleCase(value: string | null | undefined): string {
   if (!value) return "";
   return value.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

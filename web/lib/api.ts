@@ -98,6 +98,9 @@ export class ApiError extends Error {
  * 403 so the next attempt re-reads it rather than failing forever.
  */
 let csrfToken: string | null = null;
+// The /me request in flight, so two mutations fired together share it
+// rather than each asking who we are.
+let csrfInFlight: Promise<string> | null = null;
 
 export function setCsrfToken(token: string | null): void {
   csrfToken = token;
@@ -105,9 +108,17 @@ export function setCsrfToken(token: string | null): void {
 
 async function ensureCsrfToken(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const me = await request<Me>("/api/v1/me");
-  csrfToken = me.csrfToken;
-  return csrfToken;
+  if (!csrfInFlight) {
+    csrfInFlight = request<Me>("/api/v1/me")
+      .then((me) => {
+        csrfToken = me.csrfToken;
+        return me.csrfToken;
+      })
+      .finally(() => {
+        csrfInFlight = null;
+      });
+  }
+  return csrfInFlight;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -122,8 +133,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
 
   if (!response.ok) {
-    if (response.status === 403) {
-      // Most likely a token from a session that has since been replaced.
+    if (response.status === 403 || response.status === 401) {
+      // A 403 is most likely a token from a session that has since been
+      // replaced; a 401 is a session that has ended. Either way the token
+      // belongs to nobody now, and whoever signs in next must not send it.
       csrfToken = null;
     }
     let message = response.statusText;

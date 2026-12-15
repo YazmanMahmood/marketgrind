@@ -12,6 +12,8 @@ that shows somebody else's alerts.
 
 from __future__ import annotations
 
+from app.sources.normalize import escape_like
+
 import datetime as dt
 from dataclasses import dataclass, field
 
@@ -247,8 +249,10 @@ def browse(
     if bookmarked_only:
         conditions.append(Match.bookmarked_at.is_not(None))
     if search and search.strip():
-        term = f"%{search.strip()}%"
-        conditions.append(Article.title.ilike(term) | Article.summary.ilike(term))
+        term = f"%{escape_like(search.strip())}%"
+        conditions.append(
+            Article.title.ilike(term, escape="\\") | Article.summary.ilike(term, escape="\\")
+        )
 
     total = (
         db.scalar(

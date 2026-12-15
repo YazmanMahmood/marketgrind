@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.logging import get_logger
@@ -83,11 +83,13 @@ def refresh_company_pages(db: Session, limit: int = 60) -> PassStats:
     # Filings the collector has already stored go straight on the timeline.
     listings.record_announcements(db)
 
+    # A random `limit` of them: ordered by id, the companies past the
+    # sixtieth were never refreshed, and the pass reported success.
     companies = list(
         db.scalars(
             select(TrackedCompany)
             .where(TrackedCompany.status == WatchStatus.CONFIRMED, TrackedCompany.enabled.is_(True))
-            .order_by(TrackedCompany.id)
+            .order_by(func.random())
             .limit(limit)
         )
     )

@@ -40,7 +40,8 @@ from app import countries
 from app.api.v1 import schemas, serialise
 # Re-exported on purpose: every route below depends on these, and they
 # live in their own module so app/api/v1/settings.py can use them too.
-from app.api.v1.deps import require_api_user, require_csrf
+from app import ratelimit
+from app.api.v1.deps import client_ip, require_api_user, require_csrf, require_llm_budget
 from app.db import get_db
 from app.logging import get_logger
 from app.models.user import User
@@ -127,6 +128,18 @@ def sign_in(
     which is why the hash runs even when there is nobody to check it against.
     """
     email = body.email.strip().lower()
+    # Counted before the hash runs: a locked-out address costs the attacker
+    # a round trip and costs us nothing. Both counters answer the same way,
+    # and neither says which one tripped.
+    ip = client_ip(request)
+    if not ratelimit.SIGN_IN_BY_IP.allow(f"ip:{ip}") or not ratelimit.SIGN_IN_ATTEMPTS.allow(
+        f"ip:{ip}:{email}"
+    ):
+        log.warning("sign-in throttled", extra={"email_domain": email.rpartition("@")[2]})
+        raise HTTPException(
+            status_code=429, detail="Too many attempts. Wait a few minutes and try again."
+        )
+
     user = db.scalars(select(User).where(User.email == email)).first()
 
     if user is None or not user.is_active:
@@ -146,6 +159,7 @@ def sign_in(
         log.info("sign-in refused", extra={"email_domain": email.rpartition("@")[2]})
         raise HTTPException(status_code=401, detail="Those details were not accepted.")
 
+    ratelimit.SIGN_IN_ATTEMPTS.clear(f"ip:{ip}:{email}")
     csrf = start_session(request, response, db, user)
     return schemas.SessionOut(csrf_token=csrf, next=_after_signing_in(user, body.next))
 
@@ -175,6 +189,12 @@ def register(
     email = body.email.strip().lower()
     company_name = (body.company_name or "").strip()
     phone = (body.phone or "").strip()
+
+    if not ratelimit.REGISTRATIONS_BY_IP.allow(f"ip:{client_ip(request)}"):
+        raise HTTPException(
+            status_code=429,
+            detail={"message": "Too many new accounts from here. Try again in an hour.", "fields": {}},
+        )
 
     errors: dict[str, str] = {}
     if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
@@ -422,7 +442,7 @@ def competitive_analysis(
 )
 def write_competitive_analysis(
     body: schemas.CompetitiveAnalysisIn,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_llm_budget),
     db: Session = Depends(get_db),
 ):
     """Write the brief. A POST because it spends money; cached a fortnight
@@ -685,7 +705,7 @@ def market_analysis(
 )
 def write_market_analysis(
     body: schemas.CompetitiveAnalysisIn,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_llm_budget),
     db: Session = Depends(get_db),
 ):
     """Write the market brief. A POST because it spends money; cached a
@@ -1192,7 +1212,7 @@ def decide_competitor(
     dependencies=[Depends(require_csrf)],
 )
 def suggest_competitors(
-    user: User = Depends(require_api_user), db: Session = Depends(get_db)
+    user: User = Depends(require_llm_budget), db: Session = Depends(get_db)
 ):
     from app.competitors import discovery
 
@@ -1484,7 +1504,7 @@ def save_onboarding(
 )
 def ask(
     body: schemas.AskIn,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_llm_budget),
     db: Session = Depends(get_db),
 ):
     """Answered from this user's own rows. See app/business/assistant.py."""

@@ -47,7 +47,11 @@ function SignInForm() {
       // every page behind it is about to ask `/me` who we are; letting the
       // browser start fresh is cheaper than invalidating a cache we are
       // leaving behind anyway.
-      window.location.assign(started.next);
+      // The server already refuses anything but a path of its own; checked
+      // again here, because this line is the one that leaves the page.
+      const next = started.next;
+      const safe = next.startsWith("/") && !next.startsWith("//") && !next.includes("\\");
+      window.location.assign(safe ? next : "/overview");
     },
   });
 

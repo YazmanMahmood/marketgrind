@@ -868,6 +868,13 @@ def _plausible_site(value: str | None) -> str | None:
     host = text.split("//", 1)[-1].split("/", 1)[0]
     if "." not in host or host.startswith(".") or host.endswith("."):
         return None
+    # The model names it and the worker fetches it, so the one check that
+    # matters is that it does not point inside our own network. By literal
+    # only: the fetch resolves the name and checks again.
+    from app.sources.http import literal_host_problem
+
+    if literal_host_problem(text):
+        return None
     return text[:300]
 
 

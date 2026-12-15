@@ -16,7 +16,7 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { ago, isSaving, percent, range, titleCase } from "@/lib/format";
+import { ago, isSaving, percent, range, safeHttpUrl, titleCase } from "@/lib/format";
 
 /**
  * One development in full.
@@ -99,7 +99,7 @@ export default function EventPage() {
 
         <div className="mt-4 flex flex-wrap gap-2">
           <a
-            href={data.url}
+            href={safeHttpUrl(data.url)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-3 py-1.5 text-sm hover:bg-ivory"
@@ -220,8 +220,8 @@ export default function EventPage() {
                       What we assumed
                     </p>
                     <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-ink-muted">
-                      {impact.assumptions.map((line) => (
-                        <li key={line}>{line}</li>
+                      {impact.assumptions.map((line, index) => (
+                        <li key={`${index}-${line}`}>{line}</li>
                       ))}
                     </ul>
                   </div>
@@ -231,8 +231,8 @@ export default function EventPage() {
                   <div className="mt-4">
                     <p className="text-sm font-medium">What you could do</p>
                     <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-sm text-ink-muted">
-                      {impact.actions.map((line) => (
-                        <li key={line}>{line}</li>
+                      {impact.actions.map((line, index) => (
+                        <li key={`${index}-${line}`}>{line}</li>
                       ))}
                     </ul>
                   </div>

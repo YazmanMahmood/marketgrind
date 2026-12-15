@@ -118,7 +118,7 @@ def client_for(task: str) -> Completer:
     without a Gemini key is a slightly less capable product rather than a
     broken one.
     """
-    from app.analysis.groq_client import GroqClient
+    from app.analysis.groq_client import get_client
 
     if task in DEEP_TASKS:
         from app.analysis.gemini_client import GeminiClient
@@ -128,7 +128,9 @@ def client_for(task: str) -> Completer:
             return gemini
         log.debug("gemini not configured, using groq", extra={"task": task})
 
-    return GroqClient()
+    # The shared client, so the pace gate and the model switch are one per
+    # process. A client per call also left an SDK connection pool per call.
+    return get_client()
 
 
 def complete(
@@ -158,7 +160,7 @@ def complete(
     if result.ok or not allow_fallback or task not in DEEP_TASKS:
         return result
 
-    from app.analysis.groq_client import GroqClient
+    from app.analysis.groq_client import GroqClient, get_client
 
     if isinstance(chosen, GroqClient):
         return result
@@ -167,7 +169,7 @@ def complete(
         "falling back to groq",
         extra={"task": task, "error": result.error, "model": chosen.model},
     )
-    fallback = GroqClient()
+    fallback = get_client()
     if not fallback.configured:
         return result
     answer = fallback.complete(
@@ -321,10 +323,10 @@ def invalidate(db: Session, user_id: int, task: str | None = None) -> int:
 def describe() -> dict[str, Any]:
     """Which providers this deployment has, for the admin page and the CLI."""
     from app.analysis.gemini_client import GeminiClient
-    from app.analysis.groq_client import GroqClient
+    from app.analysis.groq_client import get_client
 
     settings = get_settings()
-    groq = GroqClient()
+    groq = get_client()
     gemini = GeminiClient()
     return {
         "groq": {"configured": groq.configured, "model": settings.groq_model},

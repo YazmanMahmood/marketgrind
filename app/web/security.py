@@ -53,8 +53,13 @@ SCRYPT_P = 1
 SCRYPT_DKLEN = 32
 SALT_BYTES = 16
 
-#: How long a login lasts. Short, because the cookie cannot be revoked early.
-SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
+#: How long the signed cookie is honoured. The same fortnight as the session
+#: row's sliding lifetime in `app/web/sessions.py`, which is what actually
+#: bounds a login: the row is deleted on sign-out and on a password change,
+#: so the cookie outliving it costs nothing. It used to be twelve hours
+#: while the row promised fourteen days, and every reader was signed out
+#: at lunchtime on the second day with the page still saying they were in.
+SESSION_MAX_AGE_SECONDS = 14 * 24 * 60 * 60
 
 SESSION_COOKIE = "mg_session"
 CSRF_FIELD = "csrf_token"

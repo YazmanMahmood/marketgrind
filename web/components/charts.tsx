@@ -1,8 +1,16 @@
 "use client";
 
-import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
+import dynamic from "next/dynamic";
 import { useSyncExternalStore } from "react";
+
+// Loaded when the first chart renders, not with every page: echarts is the
+// largest thing in the bundle by a distance, and the feed, the settings and
+// the onboarding never draw one.
+const ReactECharts = dynamic(() => import("echarts-for-react"), {
+  ssr: false,
+  loading: () => <div className="h-full min-h-[6rem] w-full animate-pulse rounded-md bg-line/60" />,
+});
 
 import { fullDate, percent, shortDate, titleCase } from "@/lib/format";
 import { getResolvedTheme, getServerTheme, subscribeTheme } from "@/lib/theme";
@@ -33,6 +41,18 @@ import type { DependencyHistory, Indicator, SocialPost } from "@/lib/types";
  * again when the theme changes — the chart cannot inherit a CSS variable the
  * way a `<div>` can.
  */
+
+/**
+ * Text going into a tooltip. ECharts renders a formatter's string as HTML,
+ * and the headlines, labels and units here come from pages we scraped and
+ * from model output. Escaped, a headline with a tag in it is a headline
+ * with a tag in it; unescaped, it runs when the reader hovers.
+ */
+function esc(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) =>
+    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;"
+  );
+}
 
 interface Palette {
   ink: string;
@@ -170,9 +190,7 @@ export function IndicatorChart({
       formatter: (params: unknown) => {
         const points = params as Array<{ axisValue: string; data: number }>;
         const point = points[0];
-        return `${shortDate(point.axisValue)}<br/><strong>${point.data}</strong> ${
-          indicator.unit ?? ""
-        }`;
+        return `${shortDate(point.axisValue)}<br/><strong>${point.data}</strong> ${esc(indicator.unit ?? "")}`;
       },
     },
     series: [
@@ -297,7 +315,7 @@ export function ExposureChart({
       trigger: "item",
       formatter: (params: unknown) => {
         const point = params as { name: string; value: number };
-        return `${point.name}<br/><strong>${percent(point.value / 100)}</strong> of monthly cost`;
+        return `${esc(point.name)}<br/><strong>${percent(point.value / 100)}</strong> of monthly cost`;
       },
     },
     series: [
@@ -348,7 +366,7 @@ export function MonthlyImpactChart({
   if (months.length < 2) return null;
 
   const labels = months.map((row) =>
-    new Date(`${row.month}-01T00:00:00Z`).toLocaleDateString("en-GB", {
+    new Date(`${esc(row.month)}-01T00:00:00Z`).toLocaleDateString("en-GB", {
       month: "short",
       timeZone: "UTC",
     })
@@ -373,9 +391,9 @@ export function MonthlyImpactChart({
         const points = params as Array<{ dataIndex: number }>;
         const row = months[points[0]?.dataIndex ?? 0];
         if (!row) return "";
-        if (row.changes === 0) return `${row.month}<br/>nothing priced`;
+        if (row.changes === 0) return `${esc(row.month)}<br/>nothing priced`;
         const count = `${row.changes} priced change${row.changes === 1 ? "" : "s"}`;
-        return `${row.month}<br/><strong>${format(row.low)} – ${format(
+        return `${esc(row.month)}<br/><strong>${format(row.low)} – ${format(
           row.high
         )}</strong><br/>${count}`;
       },
@@ -517,7 +535,7 @@ export function PriceHistoryChart({
             ? `<br/><span style="color:${palette.subtle}">${point.corroborations} sources agree</span>`
             : "";
         return [
-          `<strong>${point.value.toLocaleString()}</strong> ${unit}`,
+          `<strong>${point.value.toLocaleString()}</strong> ${esc(unit)}`,
           `<span style="color:${palette.muted}">${fullDate(point.date)}</span>`,
           `<span style="color:${palette.subtle}">${point.sourceName}</span>${corroborated}`,
         ].join("<br/>");
@@ -590,7 +608,7 @@ export function TopicBreakdownChart({
         const row = ordered[points[0]?.dataIndex ?? 0];
         if (!row) return "";
         const urgent = row.urgent > 0 ? `<br/>${row.urgent} urgent` : "";
-        return `${row.label}<br/><strong>${row.count}</strong> item${
+        return `${esc(row.label)}<br/><strong>${row.count}</strong> item${
           row.count === 1 ? "" : "s"
         }${urgent}${onSelect ? `<br/><span style="color:${palette.subtle}">click to open in the feed</span>` : ""}`;
       },
@@ -782,7 +800,7 @@ export function ActivityStripChart({
             : "";
         return `${label}<strong>${titleCase(point.data.kind)}</strong> · ${fullDate(
           point.data.date
-        )}<br/>${point.data.headline}${
+        )}<br/>${esc(point.data.headline)}${
           onSelect ? `<br/><span style="color:${palette.subtle}">click to open the article</span>` : ""
         }`;
       },
@@ -894,7 +912,7 @@ export function BandByTopicChart({
         const points = params as Array<{ dataIndex: number }>;
         const row = ordered[points[0]?.dataIndex ?? 0];
         if (!row) return "";
-        return `${row.label}<br/><strong>${format(row.low)} – ${format(row.high)}</strong> a month<br/>${
+        return `${esc(row.label)}<br/><strong>${format(row.low)} – ${format(row.high)}</strong> a month<br/>${
           row.count
         } change${row.count === 1 ? "" : "s"}`;
       },
@@ -970,7 +988,7 @@ export function PostReachChart({ posts }: { posts: SocialPost[] }) {
         if (!post) return "";
         return `<strong>${post.viewCount!.toLocaleString()}</strong> views<br/><span style="color:${
           palette.muted
-        }">${post.title ?? post.url}</span><br/><span style="color:${palette.subtle}">${fullDate(
+        }">${esc(post.title ?? post.url)}</span><br/><span style="color:${palette.subtle}">${fullDate(
           post.publishedAt
         )}</span>`;
       },

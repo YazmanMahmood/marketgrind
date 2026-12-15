@@ -183,29 +183,56 @@ def test_the_real_sources_file_is_valid() -> None:
 
 
 class FakeResponse:
-    def __init__(self, url: str, text: str = "", status_code: int = 200) -> None:
+    def __init__(
+        self, url: str, text: str = "", status_code: int = 200, headers: dict | None = None
+    ) -> None:
         self.url = url
         self.text = text
         self.content = text.encode()
         self.status_code = status_code
-        self.headers = {"content-type": "text/plain"}
+        self.headers = {"content-type": "text/plain", **(headers or {})}
+
+    # What `PoliteClient._read` iterates: the body in pieces.
+    def iter_bytes(self):
+        for start in range(0, len(self.content), 1024):
+            yield self.content[start : start + 1024]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return None
 
 
 class FakeHttp:
     """Stands in for the httpx.Client inside a PoliteClient."""
 
-    def __init__(self, pages: dict[str, str] | None = None, forbid: bool = False) -> None:
+    def __init__(
+        self,
+        pages: dict[str, str] | None = None,
+        forbid: bool = False,
+        redirects: dict[str, str] | None = None,
+    ) -> None:
         self.pages = pages or {}
+        self.redirects = redirects or {}
         self.forbid = forbid
         self.asked: list[str] = []
 
-    def get(self, url: str, timeout=None):
+    def _answer(self, url: str) -> FakeResponse:
         if self.forbid:
             raise AssertionError(f"this client must not fetch anything, asked for {url}")
         self.asked.append(url)
+        if url in self.redirects:
+            return FakeResponse(url, status_code=302, headers={"location": self.redirects[url]})
         if url in self.pages:
             return FakeResponse(url, self.pages[url])
         return FakeResponse(url, status_code=404)
+
+    def get(self, url: str, timeout=None):
+        return self._answer(url)
+
+    def stream(self, method: str, url: str, timeout=None):
+        return self._answer(url)
 
     def close(self) -> None:
         return None
@@ -213,12 +240,14 @@ class FakeHttp:
 
 def _stubbed(fake: FakeHttp, **kwargs):
     """A PoliteClient whose network is `fake`. The real httpx client it built
-    is closed first so the test leaks nothing."""
+    is closed first so the test leaks nothing, and made-up hosts are not
+    looked up."""
     from app.sources import http
 
     client = http.PoliteClient(**kwargs)
     client._client.close()
     client._client = fake
+    client.resolve_hosts = False
     return client
 
 

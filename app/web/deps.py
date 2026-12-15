@@ -87,10 +87,17 @@ def start_session(request: Request, response, db: Session, user: User) -> str:
         user_agent=request.headers.get("user-agent"),
     )
     csrf = new_csrf_token()
+    # Secure whenever the request itself came over https, not only when the
+    # deployment remembered to say it is production: a cookie sent in clear
+    # once is a session somebody else can hold. `request.url.scheme` is
+    # what uvicorn derives from X-Forwarded-Proto behind a trusted proxy.
+    over_https = request.url.scheme == "https" or (
+        request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+    )
     response.set_cookie(
         SESSION_COOKIE,
         sign_session({"sid": record.id, "csrf": csrf}),
-        **session_cookie_kwargs(secure=settings.environment == "production"),
+        **session_cookie_kwargs(secure=settings.environment == "production" or over_https),
     )
     return csrf
 

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, moneyIn, percent, range, titleCase } from "@/lib/format";
+import { fullDate, moneyIn, percent, range, safeHttpUrl, titleCase } from "@/lib/format";
 import type { ImpactChange } from "@/lib/types";
 
 /**
@@ -312,7 +312,7 @@ function ChangeList({
             <li key={change.articleId} className="px-4 py-3">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <a
-                  href={change.url}
+                  href={safeHttpUrl(change.url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="min-w-0 flex-1 text-sm hover:underline"

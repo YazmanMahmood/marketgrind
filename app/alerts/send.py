@@ -275,6 +275,13 @@ def _deliver(
         # The claim stands: the articles were offered and declined, and
         # offering them again tomorrow would be declined again.
         notification.status = DeliveryStatus.SUPPRESSED
+    elif not result.retry:
+        # Either the provider may already have sent it (a timeout) or it has
+        # said no in a way it will say again (a bad address). The claim
+        # stands: giving the articles back would mean a duplicate in the
+        # first case and the same refusal every ten minutes in the second,
+        # with a new failed row each time.
+        notification.status = DeliveryStatus.FAILED
     else:
         # We tried and the provider could not deliver. The claim was written
         # before the send so a retry could not double up; left in place now
@@ -431,6 +438,10 @@ def run_digests(db: Session, provider: EmailProvider | None = None) -> SendStats
     log.info("digest run starting", extra={"users": len(users), "provider": provider.name})
 
     for user in users:
+        # Captured first: after a rollback the row is expired, and reading
+        # it inside the except would run a query on the connection that
+        # just failed.
+        who_id, who_email = user.id, user.email
         try:
             send_digest_to(db, user, provider, stats)
         except EmailError:
@@ -441,10 +452,10 @@ def run_digests(db: Session, provider: EmailProvider | None = None) -> SendStats
         except Exception as exc:
             db.rollback()
             stats.failed += 1
-            stats.errors.append((user.email, f"{type(exc).__name__}: {exc}"[:200]))
+            stats.errors.append((who_email, f"{type(exc).__name__}: {exc}"[:200]))
             log.error(
                 "digest failed for one user",
-                extra={"user_id": user.id, "detail": f"{type(exc).__name__}: {exc}"[:300]},
+                extra={"user_id": who_id, "detail": f"{type(exc).__name__}: {exc}"[:300]},
             )
 
     _record_event(db, stats, "digest")
@@ -489,6 +500,7 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
     log.info("immediate alerts starting", extra={"count": len(urgent)})
 
     for match, article, user in urgent:
+        who_id, who_email = user.id, user.email
         try:
             send_immediate_to(db, user, match, article, provider, stats)
         except EmailError:

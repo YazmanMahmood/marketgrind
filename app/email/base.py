@@ -103,6 +103,11 @@ class SendResult:
     #: unsubscribed user, a reserved domain. Counted separately, because a
     #: suppression is correct behaviour and a failure is not.
     suppressed: bool = False
+    #: Whether sending the same message again is the right response to this
+    #: failure. False for a timeout, where the provider may well have
+    #: accepted the message and a retry would send it twice; and for a 4xx
+    #: other than 429, where the provider has said no and will say no again.
+    retry: bool = True
 
     @property
     def status_word(self) -> str:

@@ -518,7 +518,9 @@ def refresh(db: Session, limit: int = 25) -> int:
     try:
         return run_extraction(db, limit=limit)
     except GroqNotConfigured:
-        log.info("development extraction skipped: no API key")
+        # A warning, not information: a deployment with no key reads no
+        # competitor news at all, and the job reporting success hid that.
+        log.warning("development extraction skipped: no API key")
         return 0
 
 

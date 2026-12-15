@@ -120,7 +120,9 @@ NOT_OPERATIONAL = (
 )
 
 _TAG = re.compile(r"<[^>]+>")
-_SCRIPTS = re.compile(r"<(script|style|noscript)\b.*?</\1>", re.S | re.I)
+# Bounded: an unclosed <script> on a large page made `.*?` scan to the end
+# of the document from every start tag, which is quadratic in a worker thread.
+_SCRIPTS = re.compile(r"<(script|style|noscript)\b.{0,200000}?</\1>", re.S | re.I)
 _SPACE = re.compile(r"\s+")
 
 #: Markup a developer switched off.
@@ -135,10 +137,10 @@ _SPACE = re.compile(r"\s+")
 #: Stripped *after* scripts and never before. `var open = "<!--";` inside a
 #: script would otherwise swallow every byte up to the page's next real
 #: comment -- taking any live banner between the two with it.
-_COMMENT = re.compile(r"<!--.*?-->", re.S)
+_COMMENT = re.compile(r"<!--.{0,50000}?-->", re.S)
 
 #: A link, and the words a reader clicks on.
-_ANCHOR = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.S | re.I)
+_ANCHOR = re.compile(r"<a\b([^>]*)>(.{0,5000}?)</a>", re.S | re.I)
 _HREF = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.I)
 
 #: A link that leads to where a company keeps its announcements.

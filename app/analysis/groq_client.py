@@ -51,6 +51,11 @@ DEFAULT_MIN_INTERVAL_SECONDS = pace.DEFAULT_MIN_INTERVAL_SECONDS
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 
+#: How long the fallback model stands in after a daily limit, before the
+#: primary is tried again. Groq's day resets within this.
+FALLBACK_HOURS = 8
+
+
 class GroqNotConfigured(RuntimeError):
     """No API key. Raised rather than returned: this is a deployment problem,
     not a call that failed, and it must not be recorded as one."""
@@ -190,6 +195,29 @@ class GroqClient:
         # own and paced nothing. See app/analysis/pace.py.
         self._pace = pace.for_provider("groq", min_interval_seconds)
         self._client: Any = None
+        # When the fallback model took over, and until when. The switch used
+        # to be for the life of the client, which for the shared worker
+        # client meant until the next deploy -- days after the allowance
+        # was back. Guarded, because the worker's threads share one client.
+        self._fallback_until: float | None = None
+        self._switch_lock = threading.Lock()
+
+    def _model_for_now(self) -> str:
+        """The model to ask, going back to the primary once its day is over."""
+        with self._switch_lock:
+            if (
+                self.fallback_model
+                and self.model == self.fallback_model
+                and self._fallback_until is not None
+                and time.monotonic() >= self._fallback_until
+            ):
+                log.info(
+                    "groq allowance should be back; returning to the primary model",
+                    extra={"model": self.primary_model},
+                )
+                self.model = self.primary_model
+                self._fallback_until = None
+            return self.model
 
     @property
     def configured(self) -> bool:
@@ -237,14 +265,15 @@ class GroqClient:
         )
 
         sdk = self._sdk()
+        model = self._model_for_now()
         result = LlmResult(
             purpose=purpose,
-            model=self.model,
+            model=model,
             started_at=dt.datetime.now(dt.UTC),
         )
 
         request: dict[str, Any] = {
-            "model": self.model,
+            "model": model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -284,11 +313,14 @@ class GroqClient:
                     request["model"] = self.fallback_model
                     result.model = self.fallback_model
                     result.attempts.append(f"switched to {self.fallback_model}")
-                    # For the rest of this client's life, not just this
-                    # call: the allowance will not be back for hours, and
-                    # every call that asked the first model again would
-                    # spend a request to be told so.
-                    self.model = self.fallback_model
+                    # For every caller of this client, not just this call:
+                    # the allowance will not be back for hours, and every
+                    # call that asked the first model again would spend a
+                    # request to be told so. Until the day turns, and then
+                    # the primary is tried again (see `_model_for_now`).
+                    with self._switch_lock:
+                        self.model = self.fallback_model
+                        self._fallback_until = time.monotonic() + FALLBACK_HOURS * 3600
                     continue
                 if attempt < self.max_retries:
                     time.sleep(_retry_after(exc) or _backoff(attempt))

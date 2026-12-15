@@ -220,3 +220,14 @@ def looks_like_same_story(title_a: str, title_b: str, threshold: float = 0.6) ->
     if key_a and key_a == key_b:
         return True
     return title_similarity(title_a, title_b) >= threshold
+
+
+def escape_like(term: str) -> str:
+    """A search term made literal for LIKE and ILIKE.
+
+    `%` and `_` are wildcards there. A reader searching for "100%" means the
+    characters, and an unescaped underscore matches any character, which
+    makes "a_b_c_d" a pattern that scans the whole table for very little.
+    Pass `escape="\\"` to the comparison alongside.
+    """
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

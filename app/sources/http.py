@@ -1,28 +1,36 @@
 """The polite HTTP client every fetch in MarketGrind goes through.
 
 Nothing in this project talks to the internet directly. Everything goes through
-PoliteClient, which guarantees four things that are easy to forget one at a
+PoliteClient, which guarantees five things that are easy to forget one at a
 time and embarrassing to get wrong at scale:
 
 1. **We say who we are.** A real User-Agent with a contact URL, from config.
    We never pretend to be a browser. If a publisher wants to block us they
    should be able to, and they should know who to contact.
-2. **robots.txt is checked and obeyed**, with the result cached per host so we
-   do not re-fetch it on every article.
+2. **robots.txt is checked and obeyed**, with the result cached per host for
+   a day so we do not re-fetch it on every article.
 3. **One request at a time per domain, with a gap between them.** A hundred
    sources collected in parallel must never become a hundred requests to one
    newspaper.
-4. **Timeouts and bounded retries**, so one slow government site cannot hold
-   up a collection run.
+4. **Timeouts, bounded retries and a bounded body**, so one slow government
+   site cannot hold up a collection run and one enormous page cannot hold
+   the worker's memory.
+5. **Only public addresses.** Some of the URLs this client is handed were
+   typed by a reader or named by a model -- a company's website, a link on a
+   page we fetched. A fetch of `http://169.254.169.254/` or `http://10.0.0.5/`
+   from inside the network would hand whoever supplied the address whatever
+   that host answers. Every hop, including each redirect, is checked.
 """
 
 from __future__ import annotations
 
+import ipaddress
+import socket
 import threading
 import time
 import urllib.robotparser
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -34,6 +42,19 @@ settings = get_settings()
 
 # Retrying these is worth it: they are transient by definition.
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
+#: The most of a body we will hold. A news page is tens of kilobytes and a
+#: tender PDF a few megabytes; anything past this is not something we read.
+MAX_BODY_BYTES = 8 * 1024 * 1024
+
+#: Redirect hops we follow by hand, each checked like a first request.
+MAX_REDIRECTS = 5
+
+#: How long a cached robots.txt is trusted, and how long a failure to read
+#: one stands before we try again. A failure used to be cached for the life
+#: of the process, which turned one timeout into "allow everything, forever".
+ROBOTS_TTL_SECONDS = 24 * 60 * 60
+ROBOTS_FAILURE_TTL_SECONDS = 60 * 60
 
 
 @dataclass(slots=True)
@@ -70,6 +91,88 @@ class FetchResult:
             except UnicodeDecodeError:
                 continue
         return self.content.decode("utf-8", errors="replace")
+
+
+# -- where we are willing to go ---------------------------------------------
+
+
+def _is_public_address(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        return _is_public_address(str(ip.ipv4_mapped))
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def literal_host_problem(url: str) -> str | None:
+    """What is wrong with a URL before any lookup: the scheme, a missing
+    host, a local name, or an address written as a private IP literal.
+
+    Enough for validating what a reader or a model typed, where resolving
+    the name would be a network call in the middle of a request. The fetch
+    itself goes through `public_host_problem`, which resolves as well.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return f"scheme {parsed.scheme or 'none'} is not fetched"
+    host = parsed.hostname
+    if not host:
+        return "no host"
+    if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
+        return "local host"
+    try:
+        parsed.port
+    except ValueError:
+        return "bad port"
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    return None if _is_public_address(host) else f"private address ({host})"
+
+
+def public_host_problem(url: str, *, resolve: bool = True) -> str | None:
+    """Why this URL must not be fetched, or None when it may be.
+
+    Resolves the host and refuses anything that lands on a private, loopback,
+    link-local or otherwise internal address. The check is per hop: a public
+    site that answers with a redirect to an internal one is caught when the
+    redirect is followed, because it comes back through here.
+    """
+    problem = literal_host_problem(url)
+    if problem or not resolve:
+        return problem
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        return f"does not resolve: {str(exc)[:80]}"
+    addresses = {info[4][0] for info in infos}
+    if not addresses:
+        return "does not resolve"
+    for address in addresses:
+        if not _is_public_address(address):
+            return f"resolves to a private address ({address})"
+    return None
+
+
+def is_public_url(url: str) -> bool:
+    """Whether a URL points somewhere this client would be willing to fetch."""
+    return public_host_problem(url) is None
+
+
+# -- politeness state, shared by every client in the process ----------------
 
 
 class _DomainThrottle:
@@ -121,11 +224,11 @@ class _DomainThrottle:
 #: job built the client.
 _throttle = _DomainThrottle()
 
-#: robots.txt, parsed, per "scheme://host", shared for the same reason as the
-#: throttle: a site's rules do not depend on which of our jobs is asking, and
-#: fetching the file once per client is one more request than it should be.
-#: None means we tried and could not read it.
-_robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+#: robots.txt, parsed, per "scheme://host", with the time it was read, shared
+#: for the same reason as the throttle: a site's rules do not depend on which
+#: of our jobs is asking. A parser of None means we tried and could not read
+#: it, which stands for an hour rather than for ever.
+_robots: dict[str, tuple[urllib.robotparser.RobotFileParser | None, float]] = {}
 _robots_guard = threading.Lock()
 
 
@@ -153,6 +256,7 @@ class PoliteClient:
         timeout: float | None = None,
         per_domain_delay: float | None = None,
         respect_robots: bool | None = None,
+        max_body_bytes: int = MAX_BODY_BYTES,
     ) -> None:
         self.user_agent = user_agent or settings.user_agent
         self.timeout = timeout if timeout is not None else settings.http_timeout_seconds
@@ -164,9 +268,15 @@ class PoliteClient:
             if per_domain_delay is not None
             else settings.per_domain_delay_seconds
         )
+        self.max_body_bytes = max_body_bytes
+        #: Whether a host is looked up before it is fetched. Off only in
+        #: tests, which fetch made-up names through a fake transport.
+        self.resolve_hosts = True
         self._client = httpx.Client(
             timeout=httpx.Timeout(self.timeout),
-            follow_redirects=True,
+            # Followed by hand in `get`, so that every hop is checked against
+            # robots.txt, the throttle and the private-address guard.
+            follow_redirects=False,
             headers={
                 "User-Agent": self.user_agent,
                 "Accept": "application/rss+xml, application/atom+xml, application/xml, "
@@ -182,28 +292,37 @@ class PoliteClient:
     def _robots_for(self, scheme: str, host: str):
         """Fetch and cache robots.txt for a host. None means we could not read it."""
         key = f"{scheme}://{host}"
+        now = time.monotonic()
         with _robots_guard:
-            if key in _robots:
-                return _robots[key]
+            cached = _robots.get(key)
+            if cached is not None:
+                parser, read_at = cached
+                ttl = ROBOTS_TTL_SECONDS if parser is not None else ROBOTS_FAILURE_TTL_SECONDS
+                if now - read_at < ttl:
+                    return parser
 
         parser: urllib.robotparser.RobotFileParser | None = None
         try:
             _throttle.wait(host, self.per_domain_delay)
-            response = self._client.get(f"{key}/robots.txt")
-            if response.status_code == 200:
+            response = self._read(f"{key}/robots.txt", timeout=self.timeout)
+            if response.status == 200 and response.content is not None:
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse(response.text.splitlines())
-            elif response.status_code in (401, 403):
+            elif response.status in (401, 403):
                 # A protected robots.txt is not permission to crawl. Treat it
                 # as unreadable, which means we do not assume we are welcome.
                 parser = None
+            elif response.status is None:
+                log.warning(
+                    "robots.txt unreadable", extra={"host": host, "detail": response.error}
+                )
             # 404 means no robots.txt, which conventionally means no
             # restrictions. parser stays None and is_allowed() permits.
         except Exception as exc:
-            log.debug("robots.txt unreadable", extra={"host": host, "detail": str(exc)[:120]})
+            log.warning("robots.txt unreadable", extra={"host": host, "detail": str(exc)[:120]})
 
         with _robots_guard:
-            _robots[key] = parser
+            _robots[key] = (parser, now)
         return parser
 
     def is_allowed(self, url: str) -> bool:
@@ -239,6 +358,61 @@ class PoliteClient:
 
     # -- fetching -----------------------------------------------------------
 
+    def _read(self, url: str, *, timeout: float) -> FetchResult:
+        """One request, streamed, bounded by size and by a deadline.
+
+        Never raises for an HTTP status; raises for a transport failure so
+        `get` can decide whether to retry. A redirect comes back as its
+        status with `content` None and the target in `url`.
+        """
+        started = time.monotonic()
+        deadline = started + timeout * 3
+        with self._client.stream("GET", url, timeout=httpx.Timeout(timeout)) as response:
+            status = response.status_code
+            content_type = response.headers.get("content-type")
+            elapsed = lambda: int((time.monotonic() - started) * 1000)  # noqa: E731
+            if 300 <= status < 400:
+                location = response.headers.get("location")
+                return FetchResult(
+                    url=urljoin(url, location) if location else url,
+                    ok=False, status=status, content_type=content_type,
+                    elapsed_ms=elapsed(), error=f"HTTP {status}",
+                )
+            declared = response.headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > self.max_body_bytes:
+                return FetchResult(
+                    url=url, ok=False, status=status, content_type=content_type,
+                    elapsed_ms=elapsed(),
+                    error=f"response too large ({int(declared) // 1024} KB)",
+                )
+            chunks: list[bytes] = []
+            size = 0
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > self.max_body_bytes:
+                    return FetchResult(
+                        url=url, ok=False, status=status, content_type=content_type,
+                        elapsed_ms=elapsed(),
+                        error=f"response too large (over {self.max_body_bytes // 1024} KB)",
+                    )
+                if time.monotonic() > deadline:
+                    return FetchResult(
+                        url=url, ok=False, status=status, content_type=content_type,
+                        elapsed_ms=elapsed(),
+                        error=f"gave up after {int(timeout * 3)}s of slow response",
+                    )
+                chunks.append(chunk)
+            ok = 200 <= status < 300
+            return FetchResult(
+                url=str(response.url),
+                ok=ok,
+                status=status,
+                content=b"".join(chunks) if ok else None,
+                content_type=content_type,
+                elapsed_ms=elapsed(),
+                error=None if ok else f"HTTP {status}",
+            )
+
     def get(
         self,
         url: str,
@@ -250,67 +424,83 @@ class PoliteClient:
     ) -> FetchResult:
         """Fetch a URL politely. Never raises."""
         started = time.monotonic()
-
-        if check_robots and not self.is_allowed(url):
-            log.info("skipped by robots.txt", extra={"url": url})
-            return FetchResult(
-                url=url, ok=False, disallowed=True, error="disallowed by robots.txt"
-            )
-
-        host = urlparse(url).netloc
-        # If the site publishes a Crawl-delay longer than ours, use theirs.
-        requested = self.crawl_delay(url) if check_robots else None
-        effective_delay = max(filter(None, [delay, requested])) if (delay or requested) else None
-
+        current = url
         last_error: str | None = None
         last_status: int | None = None
 
-        for attempt in range(max_retries + 1):
-            _throttle.wait(
-                host,
-                self.per_domain_delay if effective_delay is None else effective_delay,
-            )
-            try:
-                response = self._client.get(
-                    url, timeout=httpx.Timeout(timeout or self.timeout)
-                )
-                last_status = response.status_code
-
-                if response.status_code in RETRYABLE_STATUS and attempt < max_retries:
-                    # Back off, and give a 429 extra room: it is a request to
-                    # slow down, not a failure.
-                    backoff = (2**attempt) * (3 if response.status_code == 429 else 1)
-                    log.debug(
-                        "retrying",
-                        extra={"url": url, "status": response.status_code, "sleep": backoff},
-                    )
-                    time.sleep(backoff)
-                    continue
-
-                elapsed = int((time.monotonic() - started) * 1000)
-                ok = 200 <= response.status_code < 300
+        for _hop in range(MAX_REDIRECTS + 1):
+            problem = public_host_problem(current, resolve=self.resolve_hosts)
+            if problem:
+                log.info("refused to fetch", extra={"url": current[:200], "reason": problem})
                 return FetchResult(
-                    url=str(response.url),
-                    ok=ok,
-                    status=response.status_code,
-                    content=response.content if ok else None,
-                    content_type=response.headers.get("content-type"),
-                    elapsed_ms=elapsed,
-                    error=None if ok else f"HTTP {response.status_code}",
+                    url=current, ok=False,
+                    elapsed_ms=int((time.monotonic() - started) * 1000),
+                    error=f"refused: {problem}",
                 )
 
-            except Exception as exc:
-                last_error = f"{type(exc).__name__}: {str(exc)[:160]}"
-                if attempt < max_retries:
-                    time.sleep(2**attempt)
-                    continue
+            if check_robots and not self.is_allowed(current):
+                log.info("skipped by robots.txt", extra={"url": current})
+                return FetchResult(
+                    url=current, ok=False, disallowed=True, error="disallowed by robots.txt"
+                )
+
+            host = urlparse(current).netloc
+            # If the site publishes a Crawl-delay longer than ours, use theirs.
+            requested = self.crawl_delay(current) if check_robots else None
+            effective_delay = (
+                max(filter(None, [delay, requested])) if (delay or requested) else None
+            )
+
+            result: FetchResult | None = None
+            for attempt in range(max_retries + 1):
+                _throttle.wait(
+                    host,
+                    self.per_domain_delay if effective_delay is None else effective_delay,
+                )
+                try:
+                    result = self._read(current, timeout=timeout or self.timeout)
+                    last_status = result.status
+                    if result.status in RETRYABLE_STATUS and attempt < max_retries:
+                        # Back off, and give a 429 extra room: it is a request
+                        # to slow down, not a failure.
+                        backoff = (2**attempt) * (3 if result.status == 429 else 1)
+                        log.debug(
+                            "retrying",
+                            extra={"url": current, "status": result.status, "sleep": backoff},
+                        )
+                        time.sleep(backoff)
+                        result = None
+                        continue
+                    break
+                except Exception as exc:
+                    last_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+                    if attempt < max_retries:
+                        time.sleep(2**attempt)
+                        continue
+
+            if result is None:
+                break
+
+            if result.status is not None and 300 <= result.status < 400 and result.url != current:
+                # Followed by hand: the next hop starts the loop again and is
+                # checked like a first request.
+                current = result.url
+                continue
+
+            result.elapsed_ms = int((time.monotonic() - started) * 1000)
+            return result
 
         return FetchResult(
-            url=url,
+            url=current,
             ok=False,
             status=last_status,
             elapsed_ms=int((time.monotonic() - started) * 1000),
-            error=last_error or (f"HTTP {last_status}" if last_status else "unknown error"),
+            error=last_error
+            or (
+                "too many redirects"
+                if last_status is not None and 300 <= last_status < 400
+                else f"HTTP {last_status}" if last_status else "unknown error"
+            ),
         )
 
     def close(self) -> None:

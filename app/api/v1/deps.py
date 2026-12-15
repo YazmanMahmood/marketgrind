@@ -31,6 +31,36 @@ def require_api_user(user: User | None = Depends(current_user)) -> User:
     return user
 
 
+def client_ip(request: Request) -> str:
+    """Where the request came from, for counting.
+
+    `request.client.host` is the peer, which behind a reverse proxy is the
+    proxy. Uvicorn rewrites it from X-Forwarded-For when started with
+    `--proxy-headers` and a trusted proxy address, which the Dockerfile
+    does; the header is never read here directly, because a client can
+    write anything into it.
+    """
+    return request.client.host if request.client else "unknown"
+
+
+def require_llm_budget(user: User = Depends(require_api_user)) -> User:
+    """A route that spends a model call, counted per reader per day.
+
+    The providers' allowances are shared by every reader. One account
+    pressing a button in a loop would spend the day's quota for all of
+    them, and the routes behind this already cache their answers, so an
+    honest reader is nowhere near the ceiling.
+    """
+    from app import ratelimit
+
+    if not ratelimit.MODEL_CALLS_BY_USER.allow(f"user:{user.id}"):
+        raise HTTPException(
+            status_code=429,
+            detail="You have asked for as many analyses as one day allows. Try again tomorrow.",
+        )
+    return user
+
+
 def require_csrf(request: Request) -> None:
     """Every mutating route depends on this.
 

@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, titleCase } from "@/lib/format";
+import { fullDate, safeHttpUrl, titleCase } from "@/lib/format";
 import type { CompanyBrief, CompetitorRow, EvidenceItem } from "@/lib/types";
 
 const WINDOW_LABELS: Record<number, string> = {
@@ -395,7 +395,10 @@ function EvidenceLine({
   focused: boolean;
   dimmed: boolean;
 }) {
-  const external = item.url.startsWith("http");
+  // Only an http(s) address opens in a new tab and only a path of ours goes
+  // through the router; anything else is shown without a link.
+  const external = safeHttpUrl(item.url);
+  const internal = item.url.startsWith("/") && !item.url.startsWith("//");
   return (
     <li
       id={`evidence-${item.index}`}
@@ -428,13 +431,15 @@ function EvidenceLine({
       )}
       <p className="mt-1 text-2xs text-ink-subtle">
         {external ? (
-          <a href={item.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+          <a href={external} target="_blank" rel="noopener noreferrer" className="hover:underline">
             Open the source
           </a>
-        ) : (
+        ) : internal ? (
           <Link href={item.url} className="hover:underline">
             Open the article
           </Link>
+        ) : (
+          <span>Source address not usable</span>
         )}
       </p>
     </li>

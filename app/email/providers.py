@@ -133,7 +133,13 @@ class _HttpProvider(EmailProvider):
                 timeout=TIMEOUT_SECONDS,
             )
         except httpx.TimeoutException:
-            return SendResult(ok=False, provider=self.name, error=f"timed out after {TIMEOUT_SECONDS}s")
+            # The provider may have taken the message and been slow to say
+            # so. Not retried: a reader is better served by one missing
+            # email than by two copies of every alert on a slow afternoon.
+            return SendResult(
+                ok=False, provider=self.name, retry=False,
+                error=f"timed out after {TIMEOUT_SECONDS}s; not retried, it may have been sent",
+            )
         except httpx.HTTPError as exc:
             # str(exc) on an httpx error is the request line, never a header,
             # so the API key cannot travel in it.
@@ -147,6 +153,9 @@ class _HttpProvider(EmailProvider):
                 provider=self.name,
                 status_code=response.status_code,
                 error=f"HTTP {response.status_code}: {response.text[:300]}",
+                # A refused address or payload is refused again ten minutes
+                # later; only a rate limit or a server fault is worth it.
+                retry=response.status_code == 429 or response.status_code >= 500,
             )
 
         try:
