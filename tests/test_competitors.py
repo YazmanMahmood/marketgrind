@@ -30,6 +30,7 @@ from app.models.enums import (
     AnalysisStatus,
     BusinessType,
     CompanyRelationship,
+    CompetitorScale,
     CompetitorType,
     EvidenceLevel,
     DevelopmentKind,
@@ -954,3 +955,105 @@ def test_why_nothing_yet_counts_articles_by_normalised_name() -> None:
     assert "article_companies.normalized_name IN" in sql
     assert "lower(" not in sql
     assert message.startswith("3 article(s) name them")
+
+
+# -- the companies a reader typed -------------------------------------------
+
+
+def _reader() -> User:
+    return User(id=7, email="a@b.pk", full_name="Imran", password_hash="x")
+
+
+class _NamedDb:
+    """Enough of a session for `classify_named`: the rows it would select,
+    and a record of whether it committed."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.committed = 0
+        self.logged = 0
+
+    def scalars(self, statement):
+        return list(self.rows)
+
+    def add_all(self, rows):
+        self.logged += len(rows)
+
+    def commit(self):
+        self.committed += 1
+
+
+class _NamedClient:
+    def __init__(self, data=None, ok=True, forbid=False):
+        self.data, self.ok, self.forbid = data, ok, forbid
+        self.asked = 0
+
+    def complete(self, **kwargs):
+        if self.forbid:
+            raise AssertionError("no model call was expected")
+        self.asked += 1
+
+        class R:
+            ok = self.ok
+            data = self.data
+            error = None if self.ok else "the provider refused"
+
+            def log_rows(self, article_id=None):
+                return []
+
+        return R()
+
+
+def _typed(name, psx=None, sector=None):
+    from app.models.enums import WatchStatus
+
+    return TrackedCompany(
+        id=hash(name) % 1000, user_id=7, name=name, normalized_name=name.lower(),
+        psx_symbol=psx, sector=sector, status=WatchStatus.CONFIRMED, enabled=True,
+        scale=CompetitorScale.UNKNOWN, competitor_type=CompetitorType.UNKNOWN,
+    )
+
+
+def test_a_listed_company_is_a_market_leader_without_asking() -> None:
+    """A stock exchange symbol settles it: a listed group is nobody's peer."""
+    rows = [_typed("Nishat Mills", psx="NML"), _typed("Gul Ahmed", psx="GATM")]
+    db = _NamedDb(rows)
+    changed = discovery.classify_named(db, _reader(), client=_NamedClient(forbid=True))
+    assert changed == 2
+    assert all(row.scale is CompetitorScale.MAJOR for row in rows)
+    assert db.committed == 1
+
+
+def test_the_rest_are_described_by_the_model_and_only_once_each() -> None:
+    rows = [_typed("Nishat Mills", psx="NML"), _typed("Chenab Weaving"), _typed("Sapphire")]
+    client = _NamedClient(
+        data={"matches": [
+            {"index": 1, "scale": "peer", "type": "direct", "sector": "weaving"},
+            {"index": 1, "scale": "major"},               # a repeat is ignored
+            {"index": 2, "scale": "major", "type": "frenemy", "sector": ""},
+            {"index": 9, "scale": "peer"},                # off the list
+        ]}
+    )
+    changed = discovery.classify_named(_NamedDb(rows), _reader(), client=client)
+
+    assert client.asked == 1
+    assert changed == 3
+    assert rows[0].scale is CompetitorScale.MAJOR            # by rule
+    assert rows[1].scale is CompetitorScale.PEER
+    assert rows[1].competitor_type is CompetitorType.DIRECT
+    assert rows[1].sector == "weaving"
+    assert rows[2].scale is CompetitorScale.MAJOR
+    assert rows[2].competitor_type is CompetitorType.UNKNOWN  # "frenemy" is not a type
+
+
+def test_a_failed_or_empty_reply_leaves_the_typed_names_alone() -> None:
+    rows = [_typed("Chenab Weaving")]
+    changed = discovery.classify_named(_NamedDb(rows), _reader(), client=_NamedClient(ok=False))
+    assert changed == 0
+    assert rows[0].scale is CompetitorScale.UNKNOWN
+    changed = discovery.classify_named(_NamedDb(rows), _reader(), client=_NamedClient(data={"matches": "no"}))
+    assert changed == 0
+
+
+def test_nothing_to_classify_asks_nothing() -> None:
+    assert discovery.classify_named(_NamedDb([]), _reader(), client=_NamedClient(forbid=True)) == 0

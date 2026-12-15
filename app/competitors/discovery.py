@@ -132,6 +132,27 @@ Return JSON exactly:
 {"suggestions": [{"name": "...", "sector": "...", "type": "direct|indirect|emerging|substitute", "scale": "peer|major", "relationship": "competitor|customer|supplier", "reason": "...", "website": "..."}]}"""
 
 
+#: The ask for companies the reader typed. They arrive as bare names, and the
+#: page then shows "Not classified" beside every one: the reader knows who
+#: they are, and the product looks as if it does not. Nothing is chosen or
+#: dropped here; every name gets a description.
+NAMED_TASK = """Your task: describe the companies the business below has told us it watches, so the page can say what each is to them.
+
+These names were typed by the reader. Every one of them is real to the reader. Describe every one; do not drop any and do not add any.
+
+Rules for this task specifically:
+- "index" is the number from the list. Return every index exactly once.
+- "scale" is whether the reader is in the same fight:
+    "peer"  = roughly this business's size, competing for the same work in the same cities.
+    "major" = a market leader, national brand or listed group that sets the prices others bid under.
+  Read the size and the cities above before deciding. A listed group is always "major".
+- "type" is how they compete: direct (same product, same market), indirect (adjacent product, overlapping customer), emerging (new entrant, not yet at scale), substitute (a different answer to the same need), or "unknown" if the name and sector do not tell you.
+- "sector" is two or three words for what the company does, or "" if you do not know.
+- Say nothing about revenue, market share, pricing or recent activity. You have no evidence for any of it.
+
+Return JSON exactly:
+{"matches": [{"index": 1, "scale": "peer|major", "type": "direct|indirect|emerging|substitute|unknown", "sector": "..."}]}"""
+
 #: The second ask, when the first came back short of peers. Nothing about
 #: market leaders is wanted here; the reader already knows them.
 PEERS_TASK = """Your task: name companies in Pakistan of about the same size as the business below, in the same cities, that it would realistically win or lose work against.
@@ -723,10 +744,163 @@ def refresh(db: Session, user: User) -> int:
     """
     try:
         find_websites(db, user)
+        classify_named(db, user)
         return store(db, user, suggest(db, user))
     except GroqNotConfigured:
         log.info("competitor discovery skipped: no API key")
         return 0
+
+
+def classify_named(db: Session, user: User, client: GroqClient | None = None) -> int:
+    """Say what the companies the reader typed are to them.
+
+    A typed name arrives with no scale and no type, and the competitors page
+    then shows "Not classified" beside it for ever. Two steps. By rule
+    first: a company with a stock exchange symbol is listed, and a listed
+    group is a market leader to any business signing up here, so it is
+    "major" without a model call. Then one call per reader for the rest,
+    cached on the names, so the same question is not paid for twice.
+    Returns how many rows changed.
+    """
+    from app.analysis import llm
+
+    rows = list(
+        db.scalars(
+            select(TrackedCompany).where(
+                TrackedCompany.user_id == user.id,
+                TrackedCompany.status == WatchStatus.CONFIRMED,
+                TrackedCompany.enabled.is_(True),
+                TrackedCompany.scale == CompetitorScale.UNKNOWN,
+            ).order_by(TrackedCompany.id)
+        )
+    )
+    if not rows:
+        return 0
+
+    changed = 0
+    pending: list[TrackedCompany] = []
+    for row in rows:
+        if (row.psx_symbol or "").strip():
+            row.scale = CompetitorScale.MAJOR
+            changed += 1
+        else:
+            pending.append(row)
+
+    if pending:
+        listed = "\n".join(
+            f"[{index}] {row.name}" + (f" — {row.sector}" if row.sector else "")
+            for index, row in enumerate(pending, start=1)
+        )
+        system = system_prompt(NAMED_TASK)
+        prompt = (
+            f"The business:\n\n{_profile_brief(user)}\n\n"
+            f"Companies the reader watches:\n{listed}\n\nDescribe every one."
+        )
+
+        def ask():
+            if client is not None:
+                answer = client.complete(
+                    system=system, user=prompt,
+                    purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+                )
+            else:
+                answer = llm.complete(
+                    "competitor_named",
+                    system=system, user=prompt,
+                    purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+                )
+            db.add_all(answer.log_rows())
+            if not answer.ok:
+                log.warning(
+                    "named competitor classification failed",
+                    extra={"user_id": user.id, "detail": (answer.error or "")[:200]},
+                )
+            return answer
+
+        if client is not None:
+            result = ask()
+            data = result.data if result.ok else None
+        else:
+            data = llm.cached(
+                db, user.id, "competitor_named",
+                llm.prompt_key("competitor_named", prompt),
+                ask,
+            )
+
+        seen: set[int] = set()
+        matches = data.get("matches") if isinstance(data, dict) else None
+        for raw in matches if isinstance(matches, list) else []:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                index = int(raw.get("index"))
+            except (TypeError, ValueError):
+                continue
+            if index < 1 or index > len(pending) or index in seen:
+                continue
+            seen.add(index)
+            row = pending[index - 1]
+            touched = False
+            scale = _scale_of(raw.get("scale"))
+            if scale is not CompetitorScale.UNKNOWN:
+                row.scale = scale
+                touched = True
+            if row.competitor_type is CompetitorType.UNKNOWN:
+                try:
+                    kind = CompetitorType(str(raw.get("type") or "unknown").strip().lower())
+                except ValueError:
+                    kind = CompetitorType.UNKNOWN
+                if kind is not CompetitorType.UNKNOWN:
+                    row.competitor_type = kind
+                    touched = True
+            sector = str(raw.get("sector") or "").strip()
+            if sector and not row.sector:
+                row.sector = sector[:120]
+                touched = True
+            if touched:
+                changed += 1
+
+    if changed:
+        db.commit()
+        log.info("named competitors classified", extra={"user_id": user.id, "count": changed})
+    return changed
+
+
+def classify_named_all(db: Session, limit: int = 20) -> int:
+    """The daily sweep: every reader with a typed company still unclassified.
+
+    Bounded by readers, not rows, because the cost is one call per reader.
+    A missing key classifies by rule alone and stops there.
+    """
+    user_ids = list(
+        db.scalars(
+            select(TrackedCompany.user_id)
+            .where(
+                TrackedCompany.status == WatchStatus.CONFIRMED,
+                TrackedCompany.enabled.is_(True),
+                TrackedCompany.scale == CompetitorScale.UNKNOWN,
+            )
+            .distinct()
+            .limit(limit)
+        )
+    )
+    changed = 0
+    for user_id in user_ids:
+        user = db.get(User, user_id)
+        if user is None:
+            continue
+        try:
+            changed += classify_named(db, user)
+        except GroqNotConfigured:
+            log.info("named competitor classification: no API key, rule only")
+            break
+        except Exception as exc:
+            db.rollback()
+            log.warning(
+                "named competitor classification failed for one reader",
+                extra={"user_id": user_id, "detail": f"{type(exc).__name__}: {exc}"[:200]},
+            )
+    return changed
 
 
 def find_websites(db: Session, user: User, client: GroqClient | None = None) -> int:

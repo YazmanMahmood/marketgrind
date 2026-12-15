@@ -47,6 +47,8 @@ class PassStats:
     social_accounts: int = 0
     notices_new: int = 0
     companies: int = 0
+    #: Typed companies given a scale, a type or a sector this pass.
+    classified: int = 0
     skipped: list[str] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -64,6 +66,7 @@ class PassStats:
         return (
             f"{self.companies} companies: {self.websites} homepages, "
             f"{self.symbols} PSX symbols, {self.psx_sources} PSX sources, "
+            f"{self.classified} classified, "
             f"{self.newsrooms} newsrooms, {self.social_accounts} social accounts, "
             f"{self.notices_new} new notices, {len(self.skipped)} skipped"
         )
@@ -80,6 +83,9 @@ def refresh_company_pages(db: Session, limit: int = 60) -> PassStats:
 
     stats.websites = discovery.fill_missing_websites(db)
     stats.symbols, stats.psx_sources = listings.refresh_all(db)
+    # After the symbols: a company found on the exchange is a market leader
+    # by rule, and the model is only asked about the rest.
+    stats.classified = discovery.classify_named_all(db)
     # Filings the collector has already stored go straight on the timeline.
     listings.record_announcements(db)
 
