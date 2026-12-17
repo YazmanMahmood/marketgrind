@@ -46,6 +46,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.analysis import refresh
 from app.logging import get_logger
 from app.models.content import (
     Article,
@@ -99,6 +100,9 @@ class MatchStats:
     matches_created: int = 0
     already_matched: int = 0
     by_reason: dict[str, int] = field(default_factory=dict)
+    #: Readers whose cached briefs were dropped because an urgent story
+    #: landed on their companies or materials (app/analysis/refresh.py).
+    briefs_invalidated: int = 0
 
     def record(self, reason: MatchReason) -> None:
         self.matches_created += 1
@@ -477,6 +481,8 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
     stats.articles_considered = len(articles)
     stats.users_considered = len(interests)
     market_of = dict(db.execute(select(Source.id, Source.country)).all())
+    # Readers for whom this pass is a reason to rewrite their briefs.
+    stale_briefs: set[int] = set()
 
     for article in articles:
         # An article is marked attempted whatever happens below, including
@@ -522,8 +528,14 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
             ).scalar()
             if inserted is not None:
                 stats.record(reason)
+                if refresh.should_invalidate(article, reason):
+                    stale_briefs.add(item.user_id)
             else:
                 stats.already_matched += 1
+
+    # After the loop, once per reader, under the six-hour rule.
+    if stale_briefs:
+        stats.briefs_invalidated = refresh.invalidate_for(db, sorted(stale_briefs), now)
 
     db.add(
         PipelineEvent(
@@ -536,6 +548,7 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
                 "users": stats.users_considered,
                 "already_matched": stats.already_matched,
                 "by_reason": stats.by_reason,
+                "briefs_invalidated": stats.briefs_invalidated,
             },
         )
     )

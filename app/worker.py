@@ -330,6 +330,15 @@ def company_pages() -> None:
     _job("company_pages", lambda db: refresh_company_pages(db).total)
 
 
+def detect_incidents() -> None:
+    """Is anything broken: a source failing for a day, the day's model
+    allowance spent, the worker itself silent. Written to the incidents
+    table once per condition and cleared when it ends."""
+    from app.incidents import run
+
+    _job("detect_incidents", lambda db: len(run(db).opened))
+
+
 def implications() -> None:
     """Why the stories that reached somebody matter to their kind of
     business. One call per (story, segment); capped per pass."""
@@ -510,6 +519,16 @@ def build_scheduler() -> BlockingScheduler:
         # Someone who asked for 8 am and whose digest was built at 8:59 has
         # still had it that morning. An hour late is not worth sending twice.
         misfire_grace_time=1800,
+    )
+    scheduler.add_job(
+        detect_incidents,
+        trigger="interval",
+        minutes=10,
+        id="detect_incidents",
+        name="Detect incidents",
+        coalesce=True,
+        max_instances=1,
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=12),
     )
     scheduler.add_job(
         implications,

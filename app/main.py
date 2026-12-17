@@ -165,6 +165,14 @@ def health() -> JSONResponse:
     """
     db_ok, _ = check_connection()
     status = "healthy" if db_ok else "down"
+    if db_ok:
+        # The one process that keeps answering when the worker has stopped
+        # is this one, so the detector for a silent worker runs from here:
+        # at most once in five minutes, and never in a way that fails the
+        # health check itself.
+        from app.incidents import run_from_health_check
+
+        run_from_health_check()
     body = {
         "status": status,
         "checks": {"database": "ok" if db_ok else "failing"},

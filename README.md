@@ -999,7 +999,7 @@ These are not optional and they are built into the code, not just written down:
 | 6 | Matching, alerts and email | **Done** |
 | 7 | User pages and the dashboard | **Done** |
 | 8 | Business Impact Estimator | **Done** |
-| 9 | Incident detection, admin email alerts, log viewer | **Partly.** The table and the admin page exist; nothing writes an incident yet |
+| 9 | Incident detection, admin email alerts, log viewer | **Done.** `app/incidents.py` opens an incident for a source failing for a day, the day's model allowance spent, or a silent worker; clears it when the condition ends; emails `ADMIN_ALERT_EMAIL` once per incident |
 | 10 | Test suite | **Done.** 1,070 tests |
 | 11 | Saved searches, bookmarks, weekly email, team accounts | **Bookmarks done**; the rest not started |
 | 12 | AWS deployment guide | |

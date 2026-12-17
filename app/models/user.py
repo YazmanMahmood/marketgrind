@@ -61,6 +61,10 @@ class User(TimestampMixin, Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     email_verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    #: When the matcher last dropped this reader's cached briefs because a
+    #: high-urgency story landed on their companies or materials. At most
+    #: once in six hours; see app/analysis/refresh.py.
+    briefs_invalidated_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     # -- delivery preferences ----------------------------------------------
     # Hour of the day, Pakistan time, when the digest is sent.
