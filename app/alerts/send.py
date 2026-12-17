@@ -47,6 +47,7 @@ from app.email import EmailError, EmailProvider, SendResult, get_provider
 from app.logging import get_logger
 from app.models.content import Article
 from app.models.enums import (
+    SourceMethod,
     DeliveryStatus,
     NotificationChannel,
     NotificationKind,
@@ -463,6 +464,23 @@ def run_digests(db: Session, provider: EmailProvider | None = None) -> SendStats
     return stats
 
 
+def worth_an_immediate(article: Article) -> bool:
+    """High urgency, relevant, and from somewhere we can vouch for.
+
+    An article whose only source is a GDELT search row came from a domain
+    nobody here configured -- a search index found it, and nothing else
+    speaks for it. It reaches the feed and the digest, labelled; it does
+    not interrupt a reader's morning on its own. The same story from a
+    configured publisher is filed under that publisher and qualifies.
+    """
+    if article.effective_urgency != Urgency.HIGH or not article.effective_relevant:
+        return False
+    source = getattr(article, "source", None)
+    if source is not None and source.method == SourceMethod.GDELT:
+        return False
+    return True
+
+
 def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> SendStats:
     """Email every high-urgency match that has not gone out yet."""
     stats = SendStats()
@@ -490,7 +508,7 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
     urgent = [
         (match, article, user)
         for match, article, user in rows
-        if article.effective_urgency == Urgency.HIGH and article.effective_relevant
+        if worth_an_immediate(article)
     ]
 
     stats.considered = len(urgent)

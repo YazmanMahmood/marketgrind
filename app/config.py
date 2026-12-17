@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     # says; this is only how often the question is asked.
     collect_interval_minutes: int = Field(default=15, ge=1, le=1440)
 
+    # -- GDELT ----------------------------------------------------------------
+    # A free, keyless search over the world's news (app/sources/gdelt.py).
+    # One request every five seconds is what GDELT asks, so a pass is
+    # rationed: at most this many searches, the rest next pass.
+    gdelt_collection: bool = True
+    gdelt_max_queries_per_pass: int = Field(default=20, ge=1, le=200)
+
     # -- Ports --------------------------------------------------------------
     app_port: int = 8000
     # Where links in emails point. An email is read outside the application,

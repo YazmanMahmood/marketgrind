@@ -515,9 +515,12 @@ def parse_psx_company_page(
     return company, symbol, rows
 
 
+from app.sources.gdelt import GdeltSource  # noqa: E402 -- registered below, after the classes it sits beside
+
 HANDLERS: dict[SourceMethod, SourceType] = {
     SourceMethod.RSS: RssSource(),
     SourceMethod.HTML: HtmlSource(),
     SourceMethod.PDF: PdfSource(),
     SourceMethod.PSX: PsxSource(),
+    SourceMethod.GDELT: GdeltSource(),
 }

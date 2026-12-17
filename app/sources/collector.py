@@ -20,6 +20,7 @@ import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.logging import get_logger
 from app.models.content import Article, ArticleCompany, ArticleContent, Story
 from app.models.enums import (
@@ -33,6 +34,7 @@ from app.models.enums import (
 )
 from app.models.monitoring import PipelineEvent
 from app.models.source import Source, SourceFetchLog
+from app.sources import gdelt
 from app.sources.handlers import HANDLERS
 from app.sources.http import PoliteClient
 from app.sources.normalize import (
@@ -161,6 +163,10 @@ def sync_sources(db: Session, path: Path = SOURCES_FILE) -> tuple[int, int]:
             )
 
     db.flush()
+    # The search sources are not in the file: they follow the watchlists and
+    # the launched markets, and are refreshed here so a company confirmed
+    # an hour ago is searched for on the next pass.
+    gdelt.sync(db)
     return created, updated
 
 
@@ -183,6 +189,30 @@ def due_sources(db: Session, now: dt.datetime | None = None) -> list[Source]:
 
 
 # -- storing what was collected ----------------------------------------------
+
+
+def publisher_for(db: Session, source: Source, item: RawItem) -> Source:
+    """The source an item is stored under.
+
+    Normally the one that fetched it. For a search hit (`publisher_domain`
+    in the item's extra) it is the configured source for that domain when
+    there is one, so a Dawn story found through GDELT is a Dawn story; a
+    domain nobody configured keeps the search source. Only a source that
+    is itself a search is ever re-homed, so a feed's own items are never
+    moved by this.
+    """
+    if source.method != SourceMethod.GDELT:
+        return source
+    domain = ((item.extra or {}).get("publisher_domain") or "").lower().removeprefix("www.")
+    if not domain:
+        return source
+    publisher = db.scalar(
+        select(Source).where(
+            Source.domain.in_((domain, f"www.{domain}")),
+            Source.method != SourceMethod.GDELT,
+        ).order_by(Source.tier_rank, Source.credibility.desc()).limit(1)
+    )
+    return publisher or source
 
 
 def _assign_story(db: Session, article: Article, now: dt.datetime) -> str:
@@ -245,6 +275,13 @@ def store_item(db: Session, source: Source, item: RawItem, stats: RunStats) -> A
         stats.duplicates_url += 1
         return None
 
+    # A search hit is filed under the publisher when the publisher is one
+    # of ours: the article then carries that source's tier and credibility
+    # and sits beside the copy its own feed would have brought, instead of
+    # under the search's low-credibility row. An unknown domain stays with
+    # the search source, which is what "low tier" means in practice.
+    source = publisher_for(db, source, item)
+
     body = item.body
     body_hash = content_hash(body) if body else None
     if body_hash and db.scalar(
@@ -296,13 +333,16 @@ def store_item(db: Session, source: Source, item: RawItem, stats: RunStats) -> A
     # here so the "you track Interloop" rule and the competitor timeline
     # see it at once, rather than only once a model has read the body and
     # found the name the handler put there. The analyser rewrites this
-    # table when it does read the article, from the same text.
-    symbol = (item.extra or {}).get("psx_symbol")
-    if symbol:
+    # table when it does read the article, from the same text. A GDELT
+    # company search names its company the same way (`company_name`).
+    extra = item.extra or {}
+    company = extra.get("company_name") or ""
+    symbol = extra.get("psx_symbol")
+    if symbol and not company:
         company = (item.title or "").split(f"({symbol})", 1)[0].strip(" :")
-        key = normalize_company(company) if company else ""
-        if key:
-            db.add(ArticleCompany(article_id=article.id, name=company[:200], normalized_name=key[:200]))
+    key = normalize_company(company) if company else ""
+    if key:
+        db.add(ArticleCompany(article_id=article.id, name=company[:200], normalized_name=key[:200]))
 
     outcome = _assign_story(db, article, now)
     if outcome == "created":
@@ -459,6 +499,10 @@ def run_collection(db: Session, limit: int | None = None) -> RunStats:
     started = dt.datetime.now(dt.UTC)
 
     sources = due_sources(db)
+    # The search sources sort last (tier 6) and are rationed per pass:
+    # GDELT asks for one request every five seconds, and a hundred of them
+    # would hold the pass for eight minutes. The rest are due next time.
+    sources = gdelt.cap_per_pass(sources, get_settings().gdelt_max_queries_per_pass)
     if limit:
         sources = sources[:limit]
 

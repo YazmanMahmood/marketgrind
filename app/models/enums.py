@@ -118,6 +118,10 @@ class SourceMethod(StrEnum):
     #: where every material announcement it is obliged to make is posted
     #: with a date and a title. First-party and dated; see `PsxSource`.
     PSX = "psx"
+    #: A saved search over GDELT's index of the world's news: a company by
+    #: its names, or a market's industry topics in that country's outlets.
+    #: Metadata only, read from the publisher afterwards; see `app/sources/gdelt.py`.
+    GDELT = "gdelt"
 
 
 class SourceStatus(StrEnum):
