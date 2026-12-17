@@ -12,7 +12,7 @@
 
 {% block content %}
 
-<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 mb-6">
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 mb-6">
   {{ stat('Configured', counts.total) }}
   {{ stat('Enabled', counts.enabled) }}
   {{ stat('Healthy', counts.by_status.get('ok', 0), tone='good') }}
@@ -21,6 +21,9 @@
           tone='bad' if (counts.by_status.get('failing', 0) + counts.by_status.get('blocked', 0)) else 'plain') }}
   {{ stat('Silent', counts.silent, 'reachable, nothing new',
           'warn' if counts.silent else 'plain') }}
+  {{ stat('Unchanged on refetch', counts.unchanged_share ~ '%',
+          counts.unchanged_24h ~ ' of ' ~ counts.fetches_24h ~ ' fetches, last 24 h, answered 304',
+          'good' if counts.unchanged_24h else 'plain') }}
 </div>
 
 {% if not sources %}
@@ -64,7 +67,10 @@
               {{ pill(source.status.value, tone_for.get(source.status.value, 'plain')) }}
             </td>
             <td class="px-3 py-2 text-slate-500 whitespace-nowrap"
-                title="{{ source.last_attempt_at | local }}">{{ source.last_attempt_at | ago }}</td>
+                title="{{ source.last_attempt_at | local }}">{{ source.last_attempt_at | ago }}
+              {% if source.last_http_status == 304 %}
+                {{ pill('304 unchanged', 'plain') }}
+              {% endif %}</td>
             <td class="px-3 py-2 text-slate-500 whitespace-nowrap">{{ source.last_new_item_at | ago }}</td>
             <td class="px-3 py-2 text-right tabular-nums
                        {% if source.consecutive_failures %}text-rose-600 font-medium{% endif %}">

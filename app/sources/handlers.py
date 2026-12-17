@@ -21,7 +21,7 @@ import feedparser
 from app.logging import get_logger
 from app.models.enums import SourceMethod
 from app.sources.http import PoliteClient
-from app.sources.schema import FetchOutcome, RawItem, SourceDef, SourceType
+from app.sources.schema import FetchOutcome, RawItem, SourceDef, SourceType, Validators
 
 log = get_logger("collector")
 
@@ -58,7 +58,9 @@ class RssSource(SourceType):
 
     method = SourceMethod.RSS
 
-    def fetch(self, source: SourceDef, client: PoliteClient) -> FetchOutcome:
+    def fetch(
+        self, source: SourceDef, client: PoliteClient, validators: Validators | None = None
+    ) -> FetchOutcome:
         if not source.feed_url:
             return FetchOutcome(items=[], ok=False, error="no feed_url configured")
 
@@ -67,7 +69,17 @@ class RssSource(SourceType):
             timeout=source.timeout_seconds,
             max_retries=source.max_retries,
             delay=source.polite_delay_seconds,
+            etag=validators.etag if validators else None,
+            last_modified=validators.last_modified if validators else None,
         )
+        if result.not_modified:
+            # The feed is the one we read last time. Nothing to parse, and
+            # nothing wrong: this is the cheapest answer a publisher can
+            # give and the one the conditional request was asking for.
+            return FetchOutcome(
+                items=[], ok=True, status=result.status,
+                elapsed_ms=result.elapsed_ms, not_modified=True,
+            )
         if not result.ok or not result.content:
             return FetchOutcome(
                 items=[],
@@ -106,7 +118,8 @@ class RssSource(SourceType):
             )
 
         return FetchOutcome(
-            items=items, ok=True, status=result.status, elapsed_ms=result.elapsed_ms
+            items=items, ok=True, status=result.status, elapsed_ms=result.elapsed_ms,
+            etag=result.etag, last_modified=result.last_modified,
         )
 
 
@@ -119,7 +132,9 @@ class HtmlSource(SourceType):
 
     method = SourceMethod.HTML
 
-    def fetch(self, source: SourceDef, client: PoliteClient) -> FetchOutcome:
+    def fetch(
+        self, source: SourceDef, client: PoliteClient, validators: Validators | None = None
+    ) -> FetchOutcome:
         if not source.page_url:
             return FetchOutcome(items=[], ok=False, error="no page_url configured")
 
@@ -206,7 +221,9 @@ class PdfSource(SourceType):
 
     method = SourceMethod.PDF
 
-    def fetch(self, source: SourceDef, client: PoliteClient) -> FetchOutcome:
+    def fetch(
+        self, source: SourceDef, client: PoliteClient, validators: Validators | None = None
+    ) -> FetchOutcome:
         if not source.page_url:
             return FetchOutcome(items=[], ok=False, error="no page_url configured")
 
@@ -362,7 +379,9 @@ class PsxSource(SourceType):
 
     method = SourceMethod.PSX
 
-    def fetch(self, source: SourceDef, client: PoliteClient) -> FetchOutcome:
+    def fetch(
+        self, source: SourceDef, client: PoliteClient, validators: Validators | None = None
+    ) -> FetchOutcome:
         if not source.page_url:
             return FetchOutcome(items=[], ok=False, error="no page_url configured")
 

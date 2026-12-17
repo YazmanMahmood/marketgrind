@@ -191,10 +191,15 @@ class SavepointSession:
 
 
 class FakeHandler:
-    def __init__(self, items) -> None:
+    def __init__(self, items, outcome: FetchOutcome | None = None) -> None:
         self.items = items
+        self.outcome = outcome
+        self.validators_seen: list = []
 
-    def fetch(self, definition, client):
+    def fetch(self, definition, client, validators=None):
+        self.validators_seen.append(validators)
+        if self.outcome is not None:
+            return self.outcome
         return FetchOutcome(items=self.items, ok=True, status=200, elapsed_ms=120)
 
 
@@ -231,3 +236,84 @@ def test_one_bad_item_undoes_itself_and_nothing_else(monkeypatch) -> None:
     assert isinstance(entry, SourceFetchLog)
     assert entry.ok is True
     assert entry.items_found == 3 and entry.items_new == 2
+
+
+# -- conditional requests -------------------------------------------------------
+
+
+def _collect_with(monkeypatch, source: Source, outcome: FetchOutcome):
+    from app.sources import collector
+
+    handler = FakeHandler(outcome.items, outcome=outcome)
+    monkeypatch.setitem(collector.HANDLERS, SourceMethod.RSS, handler)
+    monkeypatch.setattr(collector, "store_item", lambda db, source, item, stats: object())
+    db = SavepointSession()
+    stats = RunStats(run_id="run-304")
+    collector.collect_source(db, source, None, stats)
+    return db, stats, handler
+
+
+def test_a_304_stores_nothing_new_and_is_not_an_error(monkeypatch) -> None:
+    """The feed is the one we read last time. That is a success that cost
+    the publisher nothing; it must not count as a failure, must not clear
+    the "silent" clock, and must be visible as a 304 in the log."""
+    before = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
+    source = make_source(
+        category=Category.OTHER, consecutive_failures=2, status=SourceStatus.FAILING,
+        last_new_item_at=before, etag='"abc"',
+    )
+
+    db, stats, handler = _collect_with(
+        monkeypatch, source,
+        FetchOutcome(items=[], ok=True, status=304, elapsed_ms=40, not_modified=True),
+    )
+
+    entry = db.added[0]
+    assert isinstance(entry, SourceFetchLog)
+    assert entry.ok is True and entry.not_modified is True and entry.http_status == 304
+    assert entry.items_found == 0 and entry.items_new == 0 and entry.error is None
+    assert stats.sources_ok == 1 and stats.sources_failed == 0
+    assert stats.sources_not_modified == 1 and stats.items_new == 0
+    assert source.consecutive_failures == 0 and source.status == SourceStatus.OK
+    assert source.last_new_item_at == before, "a 304 is not new content"
+    assert source.etag == '"abc"', "a 304 carries no validators and must not erase ours"
+
+
+def test_the_handler_is_handed_what_the_source_answered_last_time(monkeypatch) -> None:
+    source = make_source(
+        category=Category.OTHER, etag='"abc"', last_modified="Wed, 17 Dec 2026 06:00:00 GMT"
+    )
+
+    _, _, handler = _collect_with(
+        monkeypatch, source, FetchOutcome(items=[], ok=True, status=200, elapsed_ms=40)
+    )
+
+    (seen,) = handler.validators_seen
+    assert seen.etag == '"abc"'
+    assert seen.last_modified == "Wed, 17 Dec 2026 06:00:00 GMT"
+
+
+def test_a_changed_etag_is_saved_and_a_missing_one_keeps_the_old(monkeypatch) -> None:
+    source = make_source(category=Category.OTHER, etag='"v1"', last_modified="old")
+
+    _collect_with(
+        monkeypatch, source,
+        FetchOutcome(items=[], ok=True, status=200, elapsed_ms=40, etag='"v2"'),
+    )
+    assert source.etag == '"v2"'
+    assert source.last_modified == "old", "a 200 without Last-Modified keeps the previous one"
+
+    _collect_with(
+        monkeypatch, source, FetchOutcome(items=[], ok=True, status=200, elapsed_ms=40)
+    )
+    assert source.etag == '"v2"', "a 200 without ETag keeps the previous one"
+
+
+def test_a_failed_fetch_keeps_the_validators_too(monkeypatch) -> None:
+    source = make_source(category=Category.OTHER, etag='"v1"')
+
+    _collect_with(
+        monkeypatch, source,
+        FetchOutcome(items=[], ok=False, status=503, elapsed_ms=40, error="HTTP 503"),
+    )
+    assert source.etag == '"v1"'

@@ -146,6 +146,23 @@ class FetchOutcome:
     status: int | None = None
     elapsed_ms: int = 0
     error: str | None = None
+    #: A 304: nothing changed since the validators we sent. `ok` is True
+    #: and `items` is empty, and neither is a problem.
+    not_modified: bool = False
+    #: What the server sent with a 200, for the next conditional request.
+    etag: str | None = None
+    last_modified: str | None = None
+
+
+@dataclass(frozen=True)
+class Validators:
+    """What a source answered last time, so the next request can ask
+    "has this changed?" rather than "give me this". Kept on the source row
+    by the collector and handed to the handler at fetch time, rather than
+    put on SourceDef, because they are state and SourceDef is the file."""
+
+    etag: str | None = None
+    last_modified: str | None = None
 
 
 class SourceType(ABC):
@@ -160,10 +177,16 @@ class SourceType(ABC):
     method: SourceMethod
 
     @abstractmethod
-    def fetch(self, source: SourceDef, client) -> FetchOutcome:
+    def fetch(
+        self, source: SourceDef, client, validators: Validators | None = None
+    ) -> FetchOutcome:
         """Collect what is currently available from this source.
 
         Must not raise. One source failing has to be a recorded failure, never
         an exception that ends the run for the other hundred.
+
+        `validators` is what the source answered last time; a handler that
+        can make a conditional request uses them, and one that cannot
+        ignores them.
         """
         raise NotImplementedError

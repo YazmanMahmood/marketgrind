@@ -185,12 +185,31 @@ class SourceCounts:
     enabled: int = 0
     by_status: dict[str, int] = field(default_factory=dict)
     silent: int = 0
+    #: Fetches in the last day, and how many of them the server answered
+    #: 304 to. The share is what conditional requests are saving.
+    fetches_24h: int = 0
+    unchanged_24h: int = 0
+
+    @property
+    def unchanged_share(self) -> int:
+        """Whole-number percentage; 0 when nothing was fetched."""
+        return round(100 * self.unchanged_24h / self.fetches_24h) if self.fetches_24h else 0
 
 
 def source_counts(db: Session) -> SourceCounts:
     counts = SourceCounts(
         total=_count(db, select(func.count(Source.id))),
         enabled=_count(db, select(func.count(Source.id)).where(_collecting())),
+    )
+    since = dt.datetime.now(dt.UTC) - dt.timedelta(hours=24)
+    counts.fetches_24h = _count(
+        db, select(func.count(SourceFetchLog.id)).where(SourceFetchLog.started_at >= since)
+    )
+    counts.unchanged_24h = _count(
+        db,
+        select(func.count(SourceFetchLog.id)).where(
+            SourceFetchLog.started_at >= since, SourceFetchLog.not_modified.is_(True)
+        ),
     )
     rows = db.execute(
         select(Source.status, func.count(Source.id)).group_by(Source.status)

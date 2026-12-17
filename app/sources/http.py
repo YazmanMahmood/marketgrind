@@ -77,6 +77,13 @@ class FetchResult:
     # True when robots.txt told us not to fetch this. Distinct from a failure:
     # nothing is broken and retrying will not help.
     disallowed: bool = False
+    # True for a 304: the document is the one we already have. `ok` is True
+    # and `content` is None, because nothing failed and nothing was sent.
+    not_modified: bool = False
+    # The validators a 200 came with, to send back next time so the server
+    # can answer 304. Either may be absent; many sites send neither.
+    etag: str | None = None
+    last_modified: str | None = None
 
     @property
     def text(self) -> str:
@@ -362,19 +369,32 @@ class PoliteClient:
 
     # -- fetching -----------------------------------------------------------
 
-    def _read(self, url: str, *, timeout: float) -> FetchResult:
+    def _read(
+        self, url: str, *, timeout: float, headers: dict[str, str] | None = None
+    ) -> FetchResult:
         """One request, streamed, bounded by size and by a deadline.
 
         Never raises for an HTTP status; raises for a transport failure so
         `get` can decide whether to retry. A redirect comes back as its
-        status with `content` None and the target in `url`.
+        status with `content` None and the target in `url`. A 304 comes
+        back as a success with no content and `not_modified` set.
         """
         started = time.monotonic()
         deadline = started + timeout * 3
-        with self._client.stream("GET", url, timeout=httpx.Timeout(timeout)) as response:
+        # The per-request headers are passed only when there are any, so a
+        # client stub that knows nothing of them keeps working.
+        extra = {"headers": headers} if headers else {}
+        with self._client.stream("GET", url, timeout=httpx.Timeout(timeout), **extra) as response:
             status = response.status_code
             content_type = response.headers.get("content-type")
             elapsed = lambda: int((time.monotonic() - started) * 1000)  # noqa: E731
+            if status == 304:
+                # Checked before the redirect branch, which 304 would
+                # otherwise fall into by number.
+                return FetchResult(
+                    url=url, ok=True, status=status, content_type=content_type,
+                    elapsed_ms=elapsed(), not_modified=True,
+                )
             if 300 <= status < 400:
                 location = response.headers.get("location")
                 return FetchResult(
@@ -423,6 +443,8 @@ class PoliteClient:
                 content_type=content_type,
                 elapsed_ms=elapsed(),
                 error=None if ok else f"HTTP {status}",
+                etag=(response.headers.get("etag") or None) if ok else None,
+                last_modified=(response.headers.get("last-modified") or None) if ok else None,
             )
 
     def get(
@@ -433,9 +455,22 @@ class PoliteClient:
         max_retries: int = 2,
         delay: float | None = None,
         check_robots: bool = True,
+        etag: str | None = None,
+        last_modified: str | None = None,
     ) -> FetchResult:
-        """Fetch a URL politely. Never raises."""
+        """Fetch a URL politely. Never raises.
+
+        `etag` and `last_modified` are what the server sent last time. When
+        either is given the request is conditional, and an unchanged
+        document comes back as a 304 with no body -- which is what makes
+        polling sixty feeds every quarter hour cheap for the publisher.
+        """
         started = time.monotonic()
+        conditional: dict[str, str] = {}
+        if etag:
+            conditional["If-None-Match"] = etag
+        if last_modified:
+            conditional["If-Modified-Since"] = last_modified
         current = url
         last_error: str | None = None
         last_status: int | None = None
@@ -470,7 +505,9 @@ class PoliteClient:
                     self.per_domain_delay if effective_delay is None else effective_delay,
                 )
                 try:
-                    result = self._read(current, timeout=timeout or self.timeout)
+                    result = self._read(
+                        current, timeout=timeout or self.timeout, headers=conditional or None
+                    )
                     last_status = result.status
                     if result.status in RETRYABLE_STATUS and attempt < max_retries:
                         # Back off, and give a 429 extra room: it is a request

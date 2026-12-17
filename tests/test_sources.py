@@ -190,6 +190,7 @@ class FakeResponse:
         self.text = text
         self.content = text.encode()
         self.status_code = status_code
+        # Lower-case keys, as httpx's case-insensitive headers answer them.
         self.headers = {"content-type": "text/plain", **(headers or {})}
 
     # What `PoliteClient._read` iterates: the body in pieces.
@@ -212,27 +213,40 @@ class FakeHttp:
         pages: dict[str, str] | None = None,
         forbid: bool = False,
         redirects: dict[str, str] | None = None,
+        validators: dict[str, dict[str, str]] | None = None,
+        unchanged: set[str] | None = None,
     ) -> None:
         self.pages = pages or {}
         self.redirects = redirects or {}
         self.forbid = forbid
         self.asked: list[str] = []
+        #: Headers sent with each request, in order, so a test can see what
+        #: a conditional fetch asked.
+        self.sent_headers: list[dict[str, str]] = []
+        #: Response headers (etag, last-modified) a page answers with.
+        self.validators = validators or {}
+        #: Pages that answer 304 when asked conditionally.
+        self.unchanged = unchanged or set()
 
-    def _answer(self, url: str) -> FakeResponse:
+    def _answer(self, url: str, headers: dict[str, str] | None = None) -> FakeResponse:
         if self.forbid:
             raise AssertionError(f"this client must not fetch anything, asked for {url}")
         self.asked.append(url)
+        self.sent_headers.append(dict(headers or {}))
         if url in self.redirects:
             return FakeResponse(url, status_code=302, headers={"location": self.redirects[url]})
+        conditional = headers and ("If-None-Match" in headers or "If-Modified-Since" in headers)
+        if url in self.unchanged and conditional:
+            return FakeResponse(url, status_code=304)
         if url in self.pages:
-            return FakeResponse(url, self.pages[url])
+            return FakeResponse(url, self.pages[url], headers=self.validators.get(url))
         return FakeResponse(url, status_code=404)
 
-    def get(self, url: str, timeout=None):
-        return self._answer(url)
+    def get(self, url: str, timeout=None, headers=None):
+        return self._answer(url, headers)
 
-    def stream(self, method: str, url: str, timeout=None):
-        return self._answer(url)
+    def stream(self, method: str, url: str, timeout=None, headers=None):
+        return self._answer(url, headers)
 
     def close(self) -> None:
         return None
@@ -304,3 +318,99 @@ def test_the_polite_client_closes_itself_as_a_context_manager() -> None:
     with http.PoliteClient() as client:
         assert not client._client.is_closed
     assert client._client.is_closed
+
+
+# -- conditional requests -------------------------------------------------------
+
+
+FEED = "https://example.com/feed.xml"
+
+
+def _feed_definition():
+    from app.sources.schema import SourceDef
+
+    return SourceDef(
+        slug="example", name="Example", domain="example.com", tier="2",
+        category="economy", language="en", method="rss", feed_url=FEED, enabled=True,
+    )
+
+
+def test_a_plain_fetch_sends_no_conditional_headers(clean_http) -> None:
+    fake = FakeHttp(pages={FEED: "<rss/>"})
+    client = _stubbed(fake, respect_robots=False, per_domain_delay=0)
+
+    result = client.get(FEED, max_retries=0)
+
+    assert result.ok and result.status == 200 and not result.not_modified
+    assert "If-None-Match" not in fake.sent_headers[-1]
+    assert "If-Modified-Since" not in fake.sent_headers[-1]
+
+
+def test_a_200_carries_the_validators_the_server_sent(clean_http) -> None:
+    fake = FakeHttp(
+        pages={FEED: "<rss/>"},
+        validators={FEED: {"etag": '"abc"', "last-modified": "Wed, 17 Dec 2026 06:00:00 GMT"}},
+    )
+    client = _stubbed(fake, respect_robots=False, per_domain_delay=0)
+
+    result = client.get(FEED, max_retries=0)
+
+    assert result.etag == '"abc"'
+    assert result.last_modified == "Wed, 17 Dec 2026 06:00:00 GMT"
+
+
+def test_known_validators_make_the_request_conditional(clean_http) -> None:
+    fake = FakeHttp(pages={FEED: "<rss/>"})
+    client = _stubbed(fake, respect_robots=False, per_domain_delay=0)
+
+    client.get(FEED, max_retries=0, etag='"abc"', last_modified="Wed, 17 Dec 2026 06:00:00 GMT")
+
+    sent = fake.sent_headers[-1]
+    assert sent["If-None-Match"] == '"abc"'
+    assert sent["If-Modified-Since"] == "Wed, 17 Dec 2026 06:00:00 GMT"
+
+
+def test_a_304_is_a_success_with_nothing_in_it(clean_http) -> None:
+    """Not a failure, not a redirect (which 304 is by number alone), and
+    not a body: the document is the one we already have."""
+    fake = FakeHttp(pages={FEED: "<rss/>"}, unchanged={FEED})
+    client = _stubbed(fake, respect_robots=False, per_domain_delay=0)
+
+    result = client.get(FEED, max_retries=0, etag='"abc"')
+
+    assert result.ok is True
+    assert result.status == 304
+    assert result.not_modified is True
+    assert result.content is None
+    assert result.error is None
+    # robots.txt is read first, as always; the feed itself is asked once.
+    assert fake.asked.count(FEED) == 1, "a 304 must not be followed as a redirect"
+
+
+def test_the_rss_handler_reports_an_unchanged_feed_as_unchanged(clean_http) -> None:
+    from app.sources.handlers import RssSource
+    from app.sources.schema import Validators
+
+    fake = FakeHttp(pages={FEED: "<rss/>"}, unchanged={FEED})
+    client = _stubbed(fake, respect_robots=False, per_domain_delay=0)
+
+    outcome = RssSource().fetch(_feed_definition(), client, validators=Validators(etag='"abc"'))
+
+    assert outcome.ok and outcome.not_modified and outcome.items == []
+    assert outcome.status == 304 and outcome.error is None
+
+
+def test_the_rss_handler_hands_back_new_validators(clean_http) -> None:
+    from app.sources.handlers import RssSource
+
+    feed = (
+        "<rss><channel><item><title>A story</title>"
+        "<link>https://example.com/a</link></item></channel></rss>"
+    )
+    fake = FakeHttp(pages={FEED: feed}, validators={FEED: {"etag": '"v2"'}})
+    client = _stubbed(fake, respect_robots=False, per_domain_delay=0)
+
+    outcome = RssSource().fetch(_feed_definition(), client)
+
+    assert outcome.ok and len(outcome.items) == 1
+    assert outcome.etag == '"v2"' and outcome.last_modified is None

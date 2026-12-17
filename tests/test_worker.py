@@ -117,3 +117,14 @@ def test_nothing_on_the_schedule_stores_grounded_search_results() -> None:
     scheduler = worker.build_scheduler()
     assert "social_search" not in {job.id for job in scheduler.get_jobs()}
     assert "social.search" not in inspect.getsource(worker)
+
+
+def test_the_collection_interval_comes_from_settings() -> None:
+    """COLLECT_INTERVAL_MINUTES in .env, not a constant. Each source still
+    has its own fetch_interval_minutes on top of it."""
+    from app.config import get_settings
+
+    scheduler = worker.build_scheduler()
+    collect = next(job for job in scheduler.get_jobs() if job.id == "collect")
+    assert collect.trigger.interval.total_seconds() == get_settings().collect_interval_minutes * 60
+    assert worker.COLLECT_INTERVAL_MINUTES == get_settings().collect_interval_minutes

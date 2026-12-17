@@ -34,7 +34,8 @@ HEARTBEAT_INTERVAL_SECONDS = 60
 # How often a collection pass runs. Each individual source has its own interval
 # on top of this (a regulator every two hours, a newspaper every thirty
 # minutes), so this is just how often we check whether anything is due.
-COLLECT_INTERVAL_MINUTES = 15
+# Read from COLLECT_INTERVAL_MINUTES in .env; the default is fifteen.
+COLLECT_INTERVAL_MINUTES = settings.collect_interval_minutes
 
 # How often article bodies are fetched. Between collection and analysis,
 # because analysis holds back any article whose body is still on the way --

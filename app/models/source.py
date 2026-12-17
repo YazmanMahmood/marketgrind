@@ -82,6 +82,11 @@ class Source(TimestampMixin, Base):
     consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     robots_allowed: Mapped[bool | None] = mapped_column(Boolean)
     robots_checked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the feed answered last time, sent back as If-None-Match and
+    # If-Modified-Since so an unchanged feed costs the publisher a 304 and
+    # us nothing. Raw header values, kept as the server wrote them.
+    etag: Mapped[str | None] = mapped_column(String(255))
+    last_modified: Mapped[str | None] = mapped_column(String(64))
 
     fetch_logs: Mapped[list["SourceFetchLog"]] = relationship(
         back_populates="source", cascade="all, delete-orphan"
@@ -132,6 +137,12 @@ class SourceFetchLog(Base):
     items_found: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     items_new: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+    # A 304: the fetch succeeded and the document had not changed. Counted
+    # apart from other successes so the admin page can say how much of the
+    # polling the conditional request is saving.
+    not_modified: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     source: Mapped[Source] = relationship(back_populates="fetch_logs")
 

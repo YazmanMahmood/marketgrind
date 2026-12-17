@@ -43,7 +43,7 @@ from app.sources.normalize import (
     title_key,
     url_hash,
 )
-from app.sources.schema import RawItem, SourceDef, SourceFile
+from app.sources.schema import RawItem, SourceDef, SourceFile, Validators
 
 log = get_logger("collector")
 
@@ -74,6 +74,9 @@ class RunStats:
     sources_attempted: int = 0
     sources_ok: int = 0
     sources_failed: int = 0
+    #: Answered 304: counted in `sources_ok` too, and here on their own, so
+    #: the report can say how much of a pass cost the publishers nothing.
+    sources_not_modified: int = 0
     items_found: int = 0
     items_new: int = 0
     duplicates_url: int = 0
@@ -348,7 +351,10 @@ def collect_source(
             max_retries=source.max_retries,
             polite_delay_seconds=source.polite_delay_seconds,
         )
-        outcome = handler.fetch(definition, client)
+        outcome = handler.fetch(
+            definition, client,
+            validators=Validators(etag=source.etag, last_modified=source.last_modified),
+        )
 
         entry.finished_at = dt.datetime.now(dt.UTC)
         entry.http_status = outcome.status
@@ -356,6 +362,7 @@ def collect_source(
         entry.items_found = len(outcome.items)
         entry.ok = outcome.ok
         entry.error = outcome.error
+        entry.not_modified = outcome.not_modified
 
         stats.items_found += len(outcome.items)
 
@@ -393,12 +400,22 @@ def collect_source(
         entry.items_new = new_count
         stats.items_new += new_count
         stats.sources_ok += 1
+        if outcome.not_modified:
+            stats.sources_not_modified += 1
         _record_success(source, outcome, new_count)
+
+        # A 200 that carried validators replaces the ones we had; a 200
+        # without them keeps the old pair, since sending a stale validator
+        # costs nothing and the server may simply have omitted them once.
+        if outcome.etag:
+            source.etag = outcome.etag[:255]
+        if outcome.last_modified:
+            source.last_modified = outcome.last_modified[:64]
 
         log.info(
             "source collected",
             extra={"source": source.slug, "found": len(outcome.items), "new": new_count,
-                   "ms": outcome.elapsed_ms},
+                   "ms": outcome.elapsed_ms, "not_modified": outcome.not_modified},
         )
 
     except Exception as exc:
@@ -468,6 +485,7 @@ def run_collection(db: Session, limit: int | None = None) -> RunStats:
                 detail={
                     "sources_ok": stats.sources_ok,
                     "sources_failed": stats.sources_failed,
+                    "sources_not_modified": stats.sources_not_modified,
                     "duplicates_url": stats.duplicates_url,
                     "duplicates_content": stats.duplicates_content,
                 },
@@ -483,6 +501,7 @@ def run_collection(db: Session, limit: int | None = None) -> RunStats:
             "found": stats.items_found,
             "new": stats.items_new,
             "ok": stats.sources_ok,
+            "not_modified": stats.sources_not_modified,
             "failed": stats.sources_failed,
         },
     )

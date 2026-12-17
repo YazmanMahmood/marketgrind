@@ -106,6 +106,11 @@ class Settings(BaseSettings):
     http_timeout_seconds: float = Field(default=30.0, gt=0)
     per_domain_delay_seconds: float = Field(default=3.0, ge=0)
     respect_robots_txt: bool = True
+    # How often the worker looks for sources that are due. Each source has
+    # its own `fetch_interval_minutes` in sources.yaml on top of this, so a
+    # ministry page set to 180 is fetched every three hours whatever this
+    # says; this is only how often the question is asked.
+    collect_interval_minutes: int = Field(default=15, ge=1, le=1440)
 
     # -- Ports --------------------------------------------------------------
     app_port: int = 8000
