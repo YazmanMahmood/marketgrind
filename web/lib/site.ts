@@ -1,0 +1,82 @@
+/**
+ * Facts about this installation that the public pages, the crawler files
+ * and the social cards all need, kept in one place so they cannot disagree.
+ *
+ * `NEXT_PUBLIC_SITE_URL` is the public origin — the address a reader types,
+ * and the one search engines should treat as canonical. It is baked into
+ * the bundle at build time (the `NEXT_PUBLIC_` prefix is what allows that),
+ * so a production build has to be made with it set. Left unset, every
+ * absolute URL points at the development server, which is correct for a
+ * laptop and wrong for everything else; `docs/deployment.md` says so.
+ */
+
+export const SITE_NAME = "MarketGrind";
+
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(
+  /\/+$/,
+  ""
+);
+
+export const SITE_TAGLINE = "What moved in your market, and what it costs you.";
+
+export const SITE_DESCRIPTION =
+  "Market and competitive intelligence for businesses operating in Pakistan: " +
+  "a daily feed of developments from Pakistani news sources, the prices you buy, " +
+  "what each change may cost you, and what your competitors are doing.";
+
+/**
+ * Where a reader writes to about their data. The policies name it, so it
+ * has to be an address somebody reads. Set per installation.
+ */
+export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contact@marketgrind.pk";
+
+/**
+ * The pages a stranger may read, and the only ones a crawler is invited to.
+ *
+ * Everything else is behind a sign-in and answers 401 to a crawler anyway,
+ * but a 401 is still a URL a search engine will try, record and report as
+ * an error. Naming the private tree in robots.txt keeps it out of the
+ * index and out of the webmaster reports.
+ */
+export const PUBLIC_ROUTES = ["/", "/login", "/register", "/privacy", "/terms"] as const;
+
+/**
+ * Route prefixes that are private: the signed-in application, the JSON
+ * API, the two token-authenticated email pages, the admin portal and the
+ * framework's own internals. Each entry is a prefix.
+ */
+export const PRIVATE_PREFIXES = [
+  "/api/",
+  "/overview",
+  "/feed",
+  "/facts",
+  "/impact",
+  "/competitors",
+  "/markets",
+  "/opportunities",
+  "/ask",
+  "/companies",
+  "/dependencies",
+  "/analysis",
+  "/reports",
+  "/alerts",
+  "/newsletters",
+  "/sources",
+  "/settings",
+  "/monitoring",
+  "/onboarding",
+  "/unsubscribe",
+  "/admin",
+  "/_next/",
+] as const;
+
+/**
+ * The session cookie the Python application sets. Its presence, not its
+ * validity, is all the landing page needs: a stale one is bounced to
+ * sign-in by the app layout a moment later.
+ */
+export const SESSION_COOKIE = "mg_session";
+
+export function absoluteUrl(path: string): string {
+  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}

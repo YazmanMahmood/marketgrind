@@ -1,8 +1,9 @@
-# Everything MarketGrind needs, in three containers:
+# Everything MarketGrind needs, in four containers:
 #
 #   db      PostgreSQL
-#   app     the website and API
+#   app     the JSON API, the admin portal and the email pages
 #   worker  the scheduler that collects and analyses
+#   web     the customer frontend (Next), which proxies /api to app
 #
 # Start it all:   docker compose up
 # Run migrations: docker compose run --rm app alembic upgrade head
@@ -88,6 +89,31 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        # Baked into the bundle at build time; see web/Dockerfile.
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${NEXT_PUBLIC_CONTACT_EMAIL:-contact@marketgrind.pk}
+    environment:
+      # Where the /api rewrite goes: the app service, by name, on the
+      # compose network. Never a public address.
+      BACKEND_ORIGIN: http://app:8000
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      # Loopback only, like the API: the reverse proxy is the front door.
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/robots.txt"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     restart: unless-stopped
 
 volumes:

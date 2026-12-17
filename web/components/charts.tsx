@@ -69,7 +69,7 @@ interface Palette {
 const LIGHT: Palette = {
   ink: "#292b29",
   muted: "#5d615b",
-  subtle: "#8a8d86",
+  subtle: "#6b6f6b",
   line: "#e5e3dc",
   paper: "#ffffff",
   olive: "#78836a",
@@ -115,6 +115,12 @@ export function useChartPalette(): Palette {
 function base(palette: Palette): EChartsOption {
   return {
     backgroundColor: "transparent",
+    // ECharts writes a description of the series onto the canvas's
+    // container for assistive technology — which series, how many points,
+    // the extremes — from the same option it draws. Without it a chart is
+    // a blank region to a screen reader. The decal patterns it can also
+    // add are off: colour is never the only channel here already.
+    aria: { enabled: true, decal: { show: false } },
     animationDuration: 300,
     animationEasing: "cubicOut",
     textStyle: { fontFamily: "inherit", fontSize: 11, color: palette.muted },

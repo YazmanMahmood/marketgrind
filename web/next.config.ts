@@ -60,23 +60,23 @@ const nextConfig: NextConfig = {
     // and an escape hatch here would quietly make that untrue.
     ignoreBuildErrors: false,
   },
+  // The `X-Powered-By: Next.js` header names the framework and its version
+  // class to anyone who asks, which helps nobody who should be asking.
+  poweredByHeader: false,
+  // A self-contained build in .next/standalone: the server, the pages and
+  // only the node_modules they import. It is what the Dockerfile copies,
+  // and it is a fifth the size of shipping the whole install.
+  output: "standalone",
   // The same headers the API sends, on the pages this server serves. No
-  // framing, no sniffing, a referrer cut to the origin, and a script policy
-  // that permits this origin and the inline theme script and nothing else.
-  // Development needs 'unsafe-eval' for Turbopack's hot reload.
+  // framing, no sniffing, a referrer cut to the origin, and a window that
+  // no other origin can hold a handle to. The content-security policy is
+  // not here: it carries a per-request nonce, and a fixed header cannot,
+  // so it is set by `proxy.ts`. HSTS only in production, where there is a
+  // certificate to insist on; on localhost it would strand the browser on
+  // https. The reverse proxy in front of this should send it too, and two
+  // copies agree.
   async headers() {
-    const dev = process.env.NODE_ENV !== "production";
-    const csp = [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https:",
-      "font-src 'self' data:",
-      `connect-src 'self'${dev ? " ws: wss:" : ""}`,
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; ");
+    const production = process.env.NODE_ENV === "production";
     return [
       {
         source: "/(.*)",
@@ -85,7 +85,10 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-          { key: "Content-Security-Policy", value: csp },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          ...(production
+            ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
+            : []),
         ],
       },
     ];

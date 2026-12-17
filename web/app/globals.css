@@ -42,7 +42,10 @@
 
   --ink: #292b29;
   --ink-muted: #5d615b;
-  --ink-subtle: #8a8d86;
+  /* The quietest text. #8a8d86 read well and failed WCAG AA by a wide
+     margin (3.1:1 on ivory); this is the lightest grey that passes 4.5:1
+     on both grounds, and it is used for 11- and 12-pixel text everywhere. */
+  --ink-subtle: #6b6f6b;
 
   --olive: #78836a;
   --olive-soft: #eef0e9;
@@ -54,7 +57,7 @@
 
   --gold: #c5a35b;
   --gold-soft: #faf3e4;
-  --gold-ink: #8a6f33;
+  --gold-ink: #7d6429;
 
   --shadow-card: 0 1px 2px rgb(41 43 41 / 0.04);
   --shadow-pop: 0 4px 14px rgb(41 43 41 / 0.1);
@@ -72,7 +75,7 @@
 
   --ink: #e9e7df;
   --ink-muted: #aaa99f;
-  --ink-subtle: #7c7b72;
+  --ink-subtle: #95948b;
 
   --olive: #9aa68a;
   --olive-soft: #272b23;
@@ -103,7 +106,7 @@
 
     --ink: #e9e7df;
     --ink-muted: #aaa99f;
-    --ink-subtle: #7c7b72;
+    --ink-subtle: #95948b;
 
     --olive: #9aa68a;
     --olive-soft: #272b23;

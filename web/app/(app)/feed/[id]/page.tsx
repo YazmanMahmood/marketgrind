@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { ago, isSaving, percent, range, safeHttpUrl, titleCase } from "@/lib/format";
+import { usePageTitle } from "@/lib/page-title";
 
 /**
  * One development in full.
@@ -51,6 +52,10 @@ export default function EventPage() {
         queryClient.invalidateQueries({ queryKey: ["overview"] }),
       ]),
   });
+
+  // The headline names the tab, once there is one. Before that, and when
+  // there is nothing to show, the sidebar's name for this section does.
+  usePageTitle(data?.title ?? null);
 
   if (isLoading) return <Skeleton className="h-96" />;
   if (error || !data) {

@@ -85,6 +85,7 @@ export default function RegisterPage() {
         >
           <Field
             label="Email"
+            name="email"
             type="email"
             autoComplete="username"
             required
@@ -94,6 +95,7 @@ export default function RegisterPage() {
           />
           <Field
             label="Password"
+            name="password"
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             required

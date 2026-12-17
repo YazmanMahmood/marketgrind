@@ -77,6 +77,7 @@ function SignInForm() {
         >
           <Field
             label="Email"
+            name="email"
             type="email"
             autoComplete="username"
             autoFocus
@@ -85,6 +86,7 @@ function SignInForm() {
           />
           <Field
             label="Password"
+            name="password"
             type="password"
             autoComplete="current-password"
             value={password}

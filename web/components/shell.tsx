@@ -4,12 +4,13 @@ import { useMutation } from "@tanstack/react-query";
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { NAV, type NavItem } from "@/lib/nav";
+import { usePageTitle } from "@/lib/page-title";
 import {
   getSidebarCollapsed,
   getSidebarServerSnapshot,
@@ -44,6 +45,19 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
     getSidebarServerSnapshot
   );
   const [mobileOpen, setMobileOpen] = useState(false);
+  usePageTitle();
+
+  // Escape closes the slide-out, as it closes every other overlay. The
+  // listener exists only while the drawer is open, so a page with it shut
+  // pays nothing and a page's own Escape handling is not pre-empted.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   // Navigating closes the slide-out. This is the route changing, not an
   // external system to synchronise with, so React's documented pattern is to
@@ -166,6 +180,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
             onClick={() => setMobileOpen(true)}
             className="rounded-sm p-1 text-ink-muted hover:text-ink"
             aria-label="Open navigation"
+            aria-expanded={mobileOpen}
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -175,7 +190,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
           </Link>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           <div className="mx-auto w-full max-w-[1180px]">{children}</div>
         </main>
       </div>
