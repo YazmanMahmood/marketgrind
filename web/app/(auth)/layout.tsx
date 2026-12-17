@@ -18,21 +18,21 @@ import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
  */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative grid min-h-screen place-items-center bg-ivory px-4 py-10">
+    <div className="relative grid min-h-screen place-items-center bg-bg px-4 py-10">
       <ThemeToggle className="absolute top-4 right-4" />
       <main id="main" className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <Link href="/" className="font-serif text-xl tracking-tight">
+          <Link href="/" className="font-serif text-h2 tracking-tight">
             {SITE_NAME}
           </Link>
-          <p className="mt-1 text-xs text-ink-subtle">{SITE_TAGLINE}</p>
+          <p className="mt-1 text-small text-text-subtle">{SITE_TAGLINE}</p>
         </div>
         {children}
-        <nav aria-label="Legal" className="mt-6 flex justify-center gap-4 text-xs text-ink-subtle">
-          <Link href="/privacy" className="hover:text-ink">
+        <nav aria-label="Legal" className="mt-6 flex justify-center gap-4 text-small text-text-subtle">
+          <Link href="/privacy" className="hover:text-text">
             Privacy
           </Link>
-          <Link href="/terms" className="hover:text-ink">
+          <Link href="/terms" className="hover:text-text">
             Terms
           </Link>
         </nav>

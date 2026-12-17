@@ -120,28 +120,28 @@ function FactsPage() {
                     type="button"
                     onClick={() => update({ commodity: item.commodity })}
                     className={cn(
-                      "rounded-md border px-3 py-2 text-left transition-colors",
+                      "rounded-control border px-3 py-2 text-left transition-colors",
                       item.commodity === commodity
-                        ? "border-olive bg-olive-soft"
-                        : "border-line hover:border-line-strong"
+                        ? "border-positive bg-positive-soft"
+                        : "border-border hover:border-border-control"
                     )}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-medium">{titleCase(item.commodity)}</span>
+                      <span className="text-body font-medium">{titleCase(item.commodity)}</span>
                       <span
                         className={cn(
-                          "tabular text-sm font-semibold",
+                          "tabular text-body font-semibold",
                           item.change! > 0
-                            ? "text-terracotta-ink"
+                            ? "text-negative-text"
                             : item.change! < 0
-                              ? "text-olive-ink"
-                              : "text-ink-subtle"
+                              ? "text-positive-text"
+                              : "text-text-subtle"
                         )}
                       >
                         {item.change === 0 ? "unchanged" : percent(item.change, true)}
                       </span>
                     </div>
-                    <p className="tabular mt-0.5 text-xs text-ink-subtle">
+                    <p className="tabular mt-0.5 text-small text-text-subtle">
                       {item.latestValue?.toLocaleString()}{" "}
                       {unitLabel(item.unit)} · {item.count} reading{item.count === 1 ? "" : "s"}
                     </p>
@@ -191,9 +191,9 @@ function FactsPage() {
                 {selected.plottable ? (
                   <PriceHistoryChart history={asHistory(selected)} />
                 ) : (
-                  <p className="tabular py-4 text-center text-sm text-ink-muted">
+                  <p className="tabular py-4 text-center text-body text-text-muted">
                     {selected.latestValue?.toLocaleString()} {unitLabel(selected.unit)}
-                    <span className="text-ink-subtle"> on {fullDate(selected.latestDate)}</span>
+                    <span className="text-text-subtle"> on {fullDate(selected.latestDate)}</span>
                   </p>
                 )}
               </CardBody>
@@ -208,11 +208,11 @@ function FactsPage() {
             />
             <CardBody className="p-0">
               {data.items.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-ink-muted">
+                <p className="px-4 py-6 text-center text-body text-text-muted">
                   Nothing printed for this in the period.
                 </p>
               ) : (
-                <ul className="divide-y divide-line">
+                <ul className="divide-y divide-border">
                   {data.items.map((row) => (
                     <FactLine key={row.id} row={row} />
                   ))}
@@ -222,7 +222,7 @@ function FactsPage() {
           </Card>
 
           {data.total > PAGE && (
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center justify-between text-body">
               <Button
                 variant="secondary"
                 disabled={page <= 1}
@@ -230,7 +230,7 @@ function FactsPage() {
               >
                 Newer
               </Button>
-              <span className="tabular text-xs text-ink-subtle">
+              <span className="tabular text-small text-text-subtle">
                 {data.offset + 1}–{Math.min(data.offset + data.limit, data.total)} of {data.total}
               </span>
               <Button
@@ -254,7 +254,7 @@ function FactLine({ row }: { row: FactRow }) {
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">
+          <span className="text-body font-medium">
             {row.commodity ? titleCase(row.commodity) : "Figure"}
           </span>
           {row.direction && row.direction !== "unchanged" && (
@@ -262,10 +262,10 @@ function FactLine({ row }: { row: FactRow }) {
           )}
           {row.direction === "unchanged" && <Chip>unchanged</Chip>}
         </div>
-        <span className="tabular text-sm">
+        <span className="tabular text-body">
           {hasMove ? (
             <>
-              <span className="text-ink-subtle">{row.previousValue!.toLocaleString()} → </span>
+              <span className="text-text-subtle">{row.previousValue!.toLocaleString()} → </span>
               <strong>{row.newValue!.toLocaleString()}</strong>
             </>
           ) : row.newValue !== null ? (
@@ -273,17 +273,17 @@ function FactLine({ row }: { row: FactRow }) {
           ) : row.magnitude !== null ? (
             <strong>{row.magnitude.toLocaleString()}</strong>
           ) : (
-            <span className="text-ink-subtle">no figure</span>
+            <span className="text-text-subtle">no figure</span>
           )}
-          {row.unit && <span className="ml-1 text-xs text-ink-subtle">{unitLabel(row.unit)}</span>}
+          {row.unit && <span className="ml-1 text-small text-text-subtle">{unitLabel(row.unit)}</span>}
         </span>
       </div>
       {row.evidence && (
-        <blockquote className="mt-1 border-l-2 border-line pl-3 text-xs text-ink-muted italic">
+        <blockquote className="mt-1 border-l-2 border-border pl-3 text-small text-text-muted italic">
           “{row.evidence}”
         </blockquote>
       )}
-      <p className="mt-1 text-2xs text-ink-subtle">
+      <p className="mt-1 text-min text-text-subtle">
         <Link href={`/feed/${row.articleId}`} className="hover:underline">
           {row.sourceName ?? "source"}
           {row.articleTitle ? `: ${row.articleTitle}` : ""}
@@ -310,8 +310,8 @@ function FilterChip({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "rounded-md border px-2.5 py-1 text-xs transition-colors",
-        on ? "border-charcoal bg-charcoal text-ivory" : "border-line text-ink-muted hover:text-ink"
+        "rounded-control border px-2.5 py-1 text-small transition-colors",
+        on ? "border-primary bg-primary text-on-primary" : "border-border text-text-muted hover:text-text"
       )}
     >
       {children}

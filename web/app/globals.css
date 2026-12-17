@@ -3,230 +3,226 @@
 /*
  * MarketGrind's design tokens.
  *
- * The palette is warm and low-contrast on purpose. The brief rules out the
- * dark-navy-and-electric-blue look that every AI dashboard arrives in, and
- * the reason to avoid it is not fashion: this is a tool somebody opens in the
- * morning to find out what their costs did, and it should read like a
- * well-set document rather than a control room.
+ * One vocabulary, two modes. Every colour a component may name is a role
+ * -- "surface", "text-muted", "negative-soft" -- never a value, and the two
+ * blocks below give each role its value in light and in dark. Light sits on
+ * `:root`; dark on `.dark`, which the inline script in `app/layout.tsx` puts
+ * on `<html>` before first paint and `lib/theme.ts` keeps current.
  *
- * Ivory ground, charcoal text, hairline borders. Three accents, each with one
- * job and no decorative use:
+ * Colour means something. The page is neutral by default; colour appears
+ * only for bad-for-you (negative), good-for-you (positive), needs-your-
+ * input (attention) and the primary action. The base of each meaning
+ * (`negative`, `positive`, `attention`) is for dots, bars, borders and
+ * icons only -- never for small text, which always uses the `-text`
+ * variant, checked at 4.5:1 on `surface`, `bg` and its own `-soft` ground.
  *
- *   olive       something working in your favour, a saving
- *   terracotta  something that costs you, something urgent
- *   gold        a figure we are less sure of, an assessment rather than a quote
- *
- * No gradients, no glass, no glow, no coloured shadows. The only saturated
- * colour on a page should be a number that has moved.
- *
- * Two modes, one vocabulary. Every colour a component may name is a role
- * ("paper", "ink-muted", "terracotta-soft") rather than a value, and the
- * two blocks below give each role its value in light and in dark. Dark is
- * not an inversion: the ground stays warm (a brown-black, never navy), the
- * accents are lifted so they keep their contrast against it, and "charcoal"
- * — the colour of the one solid button on a page — becomes the light one,
- * so a primary button is still the highest-contrast thing in view.
- *
- * The attribute is set before first paint by the inline script in
- * `app/layout.tsx` and kept current by `lib/theme.ts`. The media query is
- * the fallback for a document where that script did not run.
+ * Every pair below is recomputed by `test/tokens.test.ts`, which fails the
+ * build below WCAG AA. Changing a value here means that test has to agree.
  */
 
 :root {
-  --ivory: #f5f4ef;
-  --paper: #ffffff;
-  --charcoal: #292b29;
-  --line: #e5e3dc;
-  --line-strong: #cfcdc4;
-  --scrim: rgb(41 43 41 / 0.2);
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --sunken: #f0eee8;
+  --border: #e6e3db;
+  --border-control: #8c887d;
 
-  --ink: #292b29;
-  --ink-muted: #5d615b;
-  /* The quietest text. #8a8d86 read well and failed WCAG AA by a wide
-     margin (3.1:1 on ivory); this is the lightest grey that passes 4.5:1
-     on both grounds, and it is used for 11- and 12-pixel text everywhere. */
-  --ink-subtle: #6b6f6b;
+  --text: #1f211f;
+  --text-muted: #555953;
+  --text-subtle: #696d67;
 
-  --olive: #78836a;
-  --olive-soft: #eef0e9;
-  --olive-ink: #4c5443;
+  --primary: #1f211f;
+  --on-primary: #ffffff;
 
-  --terracotta: #b87556;
-  --terracotta-soft: #f7ece6;
-  --terracotta-ink: #8c5540;
+  --negative: #b5603f;
+  --negative-text: #8e4a30;
+  --negative-soft: #f8ece5;
 
-  --gold: #c5a35b;
-  --gold-soft: #faf3e4;
-  --gold-ink: #7d6429;
+  --positive: #5f7a4e;
+  --positive-text: #43573a;
+  --positive-soft: #ecf1e7;
 
-  --shadow-card: 0 1px 2px rgb(41 43 41 / 0.04);
-  --shadow-pop: 0 4px 14px rgb(41 43 41 / 0.1);
+  --attention: #b8872e;
+  --attention-text: #765617;
+  --attention-soft: #f9f1df;
 
+  --chart-neutral: #8c887d;
+  --focus: #1f211f;
+
+  /* Only floating layers cast one: menus, popovers, dialogs. */
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.08);
+  --scrim: rgb(31 33 31 / 0.32);
+
+  /* Native controls and scrollbars follow the toggle, not the OS: set
+     here and on .dark, never as "light dark" on html. */
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
-  --ivory: #1b1b19;
-  --paper: #232321;
-  --charcoal: #e9e7df;
-  --line: #34342f;
-  --line-strong: #46463f;
-  --scrim: rgb(0 0 0 / 0.5);
+.dark {
+  --bg: #161715;
+  --surface: #1e1f1d;
+  --sunken: #121311;
+  --border: #2f312d;
+  --border-control: #6f726a;
 
-  --ink: #e9e7df;
-  --ink-muted: #aaa99f;
-  --ink-subtle: #95948b;
+  --text: #ecebe6;
+  --text-muted: #b4b3ab;
+  --text-subtle: #9a9990;
 
-  --olive: #9aa68a;
-  --olive-soft: #272b23;
-  --olive-ink: #bdc7ac;
+  --primary: #ecebe6;
+  --on-primary: #161715;
 
-  --terracotta: #d4957a;
-  --terracotta-soft: #372a24;
-  --terracotta-ink: #e4ae93;
+  --negative: #d98a6a;
+  --negative-text: #ebaa8f;
+  --negative-soft: #3a2720;
 
-  --gold: #d3b56e;
-  --gold-soft: #33301f;
-  --gold-ink: #dec585;
+  --positive: #9db58a;
+  --positive-text: #b9cca8;
+  --positive-soft: #243020;
 
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-pop: 0 6px 18px rgb(0 0 0 / 0.45);
+  --attention: #d9b26a;
+  --attention-text: #e8c98c;
+  --attention-soft: #362d1b;
+
+  --chart-neutral: #6f726a;
+  --focus: #ecebe6;
+
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.5);
+  --scrim: rgb(0 0 0 / 0.55);
 
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --ivory: #1b1b19;
-    --paper: #232321;
-    --charcoal: #e9e7df;
-    --line: #34342f;
-    --line-strong: #46463f;
-    --scrim: rgb(0 0 0 / 0.5);
-
-    --ink: #e9e7df;
-    --ink-muted: #aaa99f;
-    --ink-subtle: #95948b;
-
-    --olive: #9aa68a;
-    --olive-soft: #272b23;
-    --olive-ink: #bdc7ac;
-
-    --terracotta: #d4957a;
-    --terracotta-soft: #372a24;
-    --terracotta-ink: #e4ae93;
-
-    --gold: #d3b56e;
-    --gold-soft: #33301f;
-    --gold-ink: #dec585;
-
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
-    --shadow-pop: 0 6px 18px rgb(0 0 0 / 0.45);
-
-    color-scheme: dark;
-  }
-}
-
-/* `inline` so each utility carries the variable itself, and flips with the
-   attribute, rather than being compiled to whichever value was current. */
+/* `inline` so each utility carries the variable itself and flips with the
+   class, rather than being compiled to whichever value was current. The
+   utility names follow the tokens: bg-bg, bg-surface, text-text-muted,
+   border-border-control, bg-negative-soft, text-positive-text. */
 @theme inline {
-  --color-ivory: var(--ivory);
-  --color-paper: var(--paper);
-  --color-charcoal: var(--charcoal);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-border: var(--border);
+  --color-border-control: var(--border-control);
+
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+
+  --color-negative: var(--negative);
+  --color-negative-text: var(--negative-text);
+  --color-negative-soft: var(--negative-soft);
+
+  --color-positive: var(--positive);
+  --color-positive-text: var(--positive-text);
+  --color-positive-soft: var(--positive-soft);
+
+  --color-attention: var(--attention);
+  --color-attention-text: var(--attention-text);
+  --color-attention-soft: var(--attention-soft);
+
+  --color-chart-neutral: var(--chart-neutral);
+  --color-focus: var(--focus);
   --color-scrim: var(--scrim);
 
-  --color-ink: var(--ink);
-  --color-ink-muted: var(--ink-muted);
-  --color-ink-subtle: var(--ink-subtle);
-
-  --color-olive: var(--olive);
-  --color-olive-soft: var(--olive-soft);
-  --color-olive-ink: var(--olive-ink);
-
-  --color-terracotta: var(--terracotta);
-  --color-terracotta-soft: var(--terracotta-soft);
-  --color-terracotta-ink: var(--terracotta-ink);
-
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
-  --color-gold-ink: var(--gold-ink);
-
-  --shadow-card: var(--shadow-card);
-  --shadow-pop: var(--shadow-pop);
+  --shadow-float: var(--shadow-float);
 }
 
 @theme {
   /* -- type ------------------------------------------------------------- */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-  /* Page titles only. A serif on the one line that names the page, over a
-     sans everywhere else, is what separates a reading tool from an admin
-     panel — and it is a system face, so nothing is fetched. */
-  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino,
-    "Source Serif Pro", Georgia, "Times New Roman", serif;
+  /* The families are set on <html> by next/font (Inter, Source Serif 4)
+     through these variables, so nothing is fetched at runtime. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-serif: var(--font-source-serif), "Iowan Old Style", "Palatino Linotype",
+    Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
 
-  /* A restrained scale. Business reading, not a landing page. */
-  --text-2xs: 0.6875rem;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.0625rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-  --text-3xl: 2.125rem;
+  /* The scale, as size / line height. Roles, not steps: a page title is
+     --text-h1, body is --text-body, metadata is --text-small. Nothing goes
+     below 12px. */
+  --text-h1: 28px;
+  --text-h1--line-height: 36px;
+  --text-h1-mobile: 24px;
+  --text-h1-mobile--line-height: 32px;
+  --text-h2: 18px;
+  --text-h2--line-height: 26px;
+  --text-h3: 15px;
+  --text-h3--line-height: 22px;
+  --text-body: 14px;
+  --text-body--line-height: 22px;
+  --text-small: 12.5px;
+  --text-small--line-height: 18px;
+  --text-kpi: 28px;
+  --text-kpi--line-height: 32px;
+  --text-overline: 11px;
+  --text-overline--line-height: 16px;
+  --text-min: 12px;
+  --text-min--line-height: 16px;
 
-  --radius-sm: 3px;
-  --radius-md: 5px;
-  --radius-lg: 8px;
+  /* -- shape ------------------------------------------------------------ */
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-full: 9999px;
+
+  /* -- motion ----------------------------------------------------------- */
+  --ease-out-quiet: cubic-bezier(0.2, 0, 0, 1);
+  --duration-quiet: 150ms;
 }
 
 html {
-  background: var(--ivory);
+  background: var(--bg);
 }
 
 body {
-  background: var(--ivory);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-sans);
-  font-size: var(--text-base);
-  line-height: 1.55;
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  /* Inter's single-storey a and open digits, everywhere. */
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* Numbers line up in tables and beside each other in cards. Without this a
-   column of rupee figures is unreadable. */
-.tabular {
+/* The hook for Urdu: when it is loaded it is set here and nowhere else. */
+:lang(ur) {
+  font-family: "Noto Nastaliq Urdu", var(--font-sans);
+  line-height: 1.9;
+}
+
+/* Numbers line up: every figure, table and KPI. */
+.tabular,
+table,
+[data-numeric] {
   font-variant-numeric: tabular-nums;
 }
 
-/* The focus ring is never removed. It is the only way a keyboard user knows
-   where they are, and the palette has no colour bright enough to rely on. */
+/* The focus ring is never removed. 2px, offset 2px, in the one colour
+   that is highest-contrast on every ground. */
 :focus-visible {
-  outline: 2px solid var(--olive);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
-/* Native controls take the ground, not the browser's white. */
+/* Native controls take the sunken ground and the control border. */
 select,
 input,
 textarea {
-  background-color: var(--paper);
-  color: var(--ink);
+  background-color: var(--sunken);
+  color: var(--text);
 }
 
 ::selection {
-  background: var(--olive-soft);
-  color: var(--ink);
+  background: var(--sunken);
+  color: var(--text);
 }
 
-/* Something appearing — a panel opening, a row arriving — fades in over a
-   duration short enough to feel like the page settling, not animating. */
+/* Something appearing settles rather than animates: 150ms, out, once. */
 @keyframes mg-rise {
   from {
     opacity: 0;
@@ -239,21 +235,22 @@ textarea {
 }
 
 .rise {
-  animation: mg-rise 160ms ease-out both;
+  animation: mg-rise var(--duration-quiet) var(--ease-out-quiet) both;
 }
 
 /* Printing a report: the navigation, the header and every control go; the
    content keeps its borders and loses its shadows, on white, in black. */
 @media print {
   :root,
-  :root[data-theme="dark"] {
-    --ivory: #ffffff;
-    --paper: #ffffff;
-    --ink: #000000;
-    --ink-muted: #333333;
-    --ink-subtle: #555555;
-    --line: #cccccc;
-    --shadow-card: none;
+  .dark {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --sunken: #ffffff;
+    --text: #000000;
+    --text-muted: #333333;
+    --text-subtle: #555555;
+    --border: #cccccc;
+    --shadow-float: none;
   }
   aside,
   header.sticky,
@@ -276,5 +273,6 @@ textarea {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

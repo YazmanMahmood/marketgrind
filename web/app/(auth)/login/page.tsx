@@ -66,7 +66,7 @@ function SignInForm() {
   return (
     <Card>
       <CardBody className="px-5 py-5">
-        <h1 className="text-sm font-semibold tracking-tight">Sign in</h1>
+        <h1 className="text-body font-semibold tracking-tight">Sign in</h1>
 
         <form
           className="mt-4 space-y-3"
@@ -96,7 +96,7 @@ function SignInForm() {
           {message && (
             <p
               role="alert"
-              className="rounded-md border border-terracotta/20 bg-terracotta-soft px-3 py-2 text-xs text-terracotta-ink"
+              className="rounded-control border border-negative/20 bg-negative-soft px-3 py-2 text-small text-negative-text"
             >
               {message}
             </p>
@@ -113,9 +113,9 @@ function SignInForm() {
           </Button>
         </form>
 
-        <p className="mt-4 text-xs text-ink-subtle">
+        <p className="mt-4 text-small text-text-subtle">
           No account yet?{" "}
-          <Link href="/register" className="text-ink underline underline-offset-2">
+          <Link href="/register" className="text-text underline underline-offset-2">
             Create one
           </Link>
           .
@@ -137,13 +137,13 @@ function Field({
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
     <label className="block">
-      <span className="text-xs font-medium text-ink-muted">{label}</span>
+      <span className="text-small font-medium text-text-muted">{label}</span>
       <input
         {...props}
         required
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+        className="mt-1 w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
       />
     </label>
   );

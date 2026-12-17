@@ -49,7 +49,7 @@ export function AppGate({ children }: { children: React.ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="grid min-h-screen place-items-center text-sm text-ink-subtle"
+        className="grid min-h-screen place-items-center text-body text-text-subtle"
       >
         Loading…
       </div>
@@ -60,12 +60,12 @@ export function AppGate({ children }: { children: React.ReactNode }) {
     return (
       <main id="main" className="grid min-h-screen place-items-center px-6 text-center">
         <div role="alert">
-          <p className="text-sm font-medium">The backend is not answering.</p>
-          <p className="mt-1 text-xs text-ink-subtle">{(error as Error).message}</p>
+          <p className="text-body font-medium">The backend is not answering.</p>
+          <p className="mt-1 text-small text-text-subtle">{(error as Error).message}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 rounded-md border border-line bg-paper px-3 py-1.5 text-sm hover:bg-ivory"
+            className="mt-4 rounded-control border border-border bg-surface px-3 py-1.5 text-body hover:bg-sunken"
           >
             Try again
           </button>

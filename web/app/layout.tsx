@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
 import { Providers } from "@/components/providers";
@@ -38,15 +39,29 @@ export const metadata: Metadata = {
 /** The browser chrome matches the ground in either mode. */
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f4ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#1b1b19" },
+    { media: "(prefers-color-scheme: light)", color: "#f7f6f2" },
+    { media: "(prefers-color-scheme: dark)", color: "#161715" },
   ],
 };
 
 /**
- * `suppressHydrationWarning` on `<html>` because the boot script sets
- * `data-theme` before React sees the document, and the server did not know
- * which value to write. That is the one attribute allowed to differ, and the
+ * The two faces, self-hosted at build time by next/font: Inter for the
+ * interface, Source Serif 4 (500 and 600 only) for page titles and the
+ * landing hero. Each is exposed as a CSS variable the stylesheet's
+ * `--font-sans` and `--font-serif` read, so nothing is fetched at runtime.
+ */
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-source-serif",
+  display: "swap",
+});
+
+/**
+ * `suppressHydrationWarning` on `<html>` because the boot script adds the
+ * `dark` class before React sees the document, and the server did not know
+ * whether to write it. That is the one attribute allowed to differ, and the
  * flag only covers this element, not its children.
  *
  * The boot script carries the request's nonce (see `proxy.ts`): it is the
@@ -64,14 +79,18 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="en" className="h-full" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`h-full ${inter.variable} ${sourceSerif.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-charcoal focus:px-3 focus:py-1.5 focus:text-sm focus:font-medium focus:text-ivory"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-control focus:bg-primary focus:px-3 focus:py-1.5 focus:text-body focus:font-medium focus:text-on-primary"
         >
           Skip to content
         </a>

@@ -94,15 +94,15 @@ function Feed() {
               formEvent.preventDefault();
               update({ q: draft.trim() || undefined });
             }}
-            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-md border border-line bg-paper px-2.5 py-1.5 focus-within:border-line-strong"
+            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-control border border-border bg-surface px-2.5 py-1.5 focus-within:border-border-control"
           >
-            <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+            <Search className="h-3.5 w-3.5 shrink-0 text-text-subtle" aria-hidden="true" />
             <input
               value={draft}
               onChange={(inputEvent) => setDraft(inputEvent.target.value)}
               placeholder="Search headlines and summaries"
               aria-label="Search"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-ink-subtle"
+              className="w-full bg-transparent text-body outline-none placeholder:text-text-subtle"
             />
             {draft && (
               <button
@@ -112,7 +112,7 @@ function Feed() {
                   setDraft("");
                   update({ q: undefined });
                 }}
-                className="text-ink-subtle hover:text-ink"
+                className="text-text-subtle hover:text-text"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -123,7 +123,7 @@ function Feed() {
             value={filters.topic ?? ""}
             onChange={(selectEvent) => update({ topic: selectEvent.target.value || undefined })}
             aria-label="Topic"
-            className="rounded-md border border-line px-2.5 py-1.5 text-sm"
+            className="rounded-control border border-border px-2.5 py-1.5 text-body"
           >
             <option value="">All topics</option>
             {TOPICS.map((topic) => (
@@ -154,7 +154,7 @@ function Feed() {
                 setDraft("");
                 router.replace(pathname, { scroll: false });
               }}
-              className="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline"
+              className="text-small text-text-subtle underline-offset-2 hover:text-text hover:underline"
             >
               Clear filters
             </button>
@@ -200,7 +200,7 @@ function Feed() {
             </CardBody>
           </Card>
 
-          <div className="flex items-center justify-between text-sm">
+          <div className="flex items-center justify-between text-body">
             <Button
               variant="secondary"
               disabled={page <= 1}
@@ -208,7 +208,7 @@ function Feed() {
             >
               Newer
             </Button>
-            <span className="tabular text-xs text-ink-subtle">
+            <span className="tabular text-small text-text-subtle">
               {data.offset + 1}–{Math.min(data.offset + data.limit, data.total)} of {data.total}
             </span>
             <Button
@@ -240,10 +240,10 @@ function Toggle({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+        "rounded-control border px-2.5 py-1 text-small font-medium transition-colors",
         on
-          ? "border-charcoal bg-charcoal text-ivory"
-          : "border-line text-ink-muted hover:text-ink"
+          ? "border-primary bg-primary text-on-primary"
+          : "border-border text-text-muted hover:text-text"
       )}
     >
       {children}

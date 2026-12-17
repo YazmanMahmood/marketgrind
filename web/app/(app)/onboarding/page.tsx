@@ -90,24 +90,24 @@ export default function OnboardingPage() {
       />
 
       {/* ------------------------------------------------------- progress */}
-      <ol className="flex flex-wrap items-center gap-1.5 text-2xs">
+      <ol className="flex flex-wrap items-center gap-1.5 text-min">
         {steps.map((label, index) => (
           <li key={label} className="flex items-center gap-1.5">
             <span
               className={cn(
-                "flex items-center gap-1.5 rounded-sm px-2 py-1",
+                "flex items-center gap-1.5 rounded-control px-2 py-1",
                 index === step
-                  ? "bg-charcoal text-ivory"
+                  ? "bg-primary text-on-primary"
                   : index < step
-                    ? "bg-olive-soft text-olive-ink"
-                    : "text-ink-subtle"
+                    ? "bg-positive-soft text-positive-text"
+                    : "text-text-subtle"
               )}
             >
               {index < step && <Check className="h-3 w-3" />}
               {label}
             </span>
             {index < steps.length - 1 && (
-              <ChevronRight className="h-3 w-3 text-ink-subtle" />
+              <ChevronRight className="h-3 w-3 text-text-subtle" />
             )}
           </li>
         ))}
@@ -263,7 +263,7 @@ export default function OnboardingPage() {
                   onChange={(next) => set("operatingRegions", next)}
                 />
                 {form.formState.errors.website && (
-                  <p className="text-xs text-terracotta-ink">
+                  <p className="text-small text-negative-text">
                     {String(form.formState.errors.website.message)}
                   </p>
                 )}
@@ -397,10 +397,10 @@ export default function OnboardingPage() {
                           )
                         }
                         className={cn(
-                          "rounded-md border px-2.5 py-1 text-xs transition-colors",
+                          "rounded-control border px-2.5 py-1 text-small transition-colors",
                           on
-                            ? "border-olive/30 bg-olive-soft text-olive-ink"
-                            : "border-line bg-paper text-ink-muted hover:bg-ivory"
+                            ? "border-positive/30 bg-positive-soft text-positive-text"
+                            : "border-border bg-surface text-text-muted hover:bg-sunken"
                         )}
                       >
                         {priority.label}
@@ -510,20 +510,20 @@ interface FieldProps {
 function Field({ label, name, register, error, hint, required, type = "text" }: FieldProps) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={name} className="block text-body font-medium">
         {label}
-        {required && <span className="ml-0.5 text-ink-subtle">*</span>}
+        {required && <span className="ml-0.5 text-text-subtle">*</span>}
       </label>
       <input
         id={name}
         type={type}
         {...register(name)}
-        className="mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none"
+        className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none"
       />
       {error ? (
-        <p className="mt-1 text-xs text-terracotta-ink">{error}</p>
+        <p className="mt-1 text-small text-negative-text">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-xs text-ink-subtle">{hint}</p>
+        <p className="mt-1 text-small text-text-subtle">{hint}</p>
       ) : null}
     </div>
   );
@@ -532,19 +532,19 @@ function Field({ label, name, register, error, hint, required, type = "text" }: 
 function Area({ label, name, register, error, hint }: FieldProps) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={name} className="block text-body font-medium">
         {label}
       </label>
       <textarea
         id={name}
         rows={2}
         {...register(name)}
-        className="mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none"
+        className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none"
       />
       {error ? (
-        <p className="mt-1 text-xs text-terracotta-ink">{error}</p>
+        <p className="mt-1 text-small text-negative-text">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-xs text-ink-subtle">{hint}</p>
+        <p className="mt-1 text-small text-text-subtle">{hint}</p>
       ) : null}
     </div>
   );
@@ -561,14 +561,14 @@ function Select({
 }: FieldProps & { options: Array<{ value: string; label: string }> }) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={name} className="block text-body font-medium">
         {label}
-        {required && <span className="ml-0.5 text-ink-subtle">*</span>}
+        {required && <span className="ml-0.5 text-text-subtle">*</span>}
       </label>
       <select
         id={name}
         {...register(name)}
-        className="mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none"
+        className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none"
       >
         <option value="">Choose…</option>
         {options.map((option) => (
@@ -578,9 +578,9 @@ function Select({
         ))}
       </select>
       {error ? (
-        <p className="mt-1 text-xs text-terracotta-ink">{error}</p>
+        <p className="mt-1 text-small text-negative-text">{error}</p>
       ) : hint ? (
-        <p className="mt-1 text-xs text-ink-subtle">{hint}</p>
+        <p className="mt-1 text-small text-text-subtle">{hint}</p>
       ) : null}
     </div>
   );
@@ -672,20 +672,20 @@ function DiscoveryStep({
       />
       <CardBody className="space-y-4">
         {discovery.pending && (
-          <p className="flex items-center gap-2 text-sm text-ink-muted">
+          <p className="flex items-center gap-2 text-body text-text-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
             Still reading what we have collected…
           </p>
         )}
 
         {discovery.done && !stored.data && (
-          <p className="text-sm">
+          <p className="text-body">
             {discovery.message || "Nothing to suggest just yet."}
           </p>
         )}
 
         {discovery.done && stored.data && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-body">
             {watched.length > 0 && (
               <p>
                 Watching the {watched.length} you named:{" "}
@@ -700,7 +700,7 @@ function DiscoveryStep({
                 </p>
                 <ul className="space-y-2">
                   {suggested.map((company) => (
-                    <li key={company.id} className="rounded-md border border-line px-3 py-2">
+                    <li key={company.id} className="rounded-control border border-border px-3 py-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{company.name}</span>
                         {company.evidenceLevel === "unverified" && (
@@ -708,14 +708,14 @@ function DiscoveryStep({
                         )}
                       </div>
                       {company.suggestionNote && (
-                        <p className="mt-1 text-xs text-ink-muted">{company.suggestionNote}</p>
+                        <p className="mt-1 text-small text-text-muted">{company.suggestionNote}</p>
                       )}
                     </li>
                   ))}
                 </ul>
               </>
             ) : (
-              <p className="text-ink-muted">
+              <p className="text-text-muted">
                 {watched.length > 0
                   ? "Nothing else to suggest just yet. Ask again from the competitors page once more reporting has been collected."
                   : "Nothing to suggest just yet. You can ask again from the competitors page."}
@@ -725,20 +725,20 @@ function DiscoveryStep({
         )}
 
         {discovery.failed && (
-          <p className="text-sm text-ink-muted">
+          <p className="text-body text-text-muted">
             We could not look for competitors just now. Nothing is lost — your
             answers are saved, and you can ask again from the competitors page.
           </p>
         )}
 
         {!discovery.started && (
-          <p className="text-sm text-ink-muted">
+          <p className="text-body text-text-muted">
             We will look through the Pakistani business reporting we have
             collected for companies in your sector.
           </p>
         )}
 
-        <p className="text-xs text-ink-subtle">
+        <p className="text-small text-text-subtle">
           Nothing is watched until you say so. Each suggestion carries the
           article that named it, so you can check before agreeing — and where
           we had no articles for your sector, the name came from the model&rsquo;s
@@ -768,11 +768,11 @@ function DiscoveryStep({
  * not a limit. Somebody who buys something we have never heard of should be
  * able to say so, and what they add is kept exactly as they wrote it.
  */
-const CHIP_ON = "rounded-md border px-2.5 py-1 text-xs transition-colors border-charcoal bg-charcoal text-ivory";
+const CHIP_ON = "rounded-control border px-2.5 py-1 text-small transition-colors border-primary bg-primary text-on-primary";
 const CHIP_OFF =
-  "rounded-md border px-2.5 py-1 text-xs transition-colors border-line bg-paper text-ink-muted hover:bg-ivory";
+  "rounded-control border px-2.5 py-1 text-small transition-colors border-border bg-surface text-text-muted hover:bg-sunken";
 const INPUT =
-  "mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none";
+  "mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none";
 
 /** Split a comma-separated form value into its items, trimmed and non-empty. */
 function items(value: string): string[] {
@@ -808,7 +808,7 @@ function ChoiceOrOther({
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-body font-medium">
         {label}
       </label>
       <select
@@ -842,7 +842,7 @@ function ChoiceOrOther({
           className={INPUT}
         />
       )}
-      {hint && <p className="mt-1 text-xs text-ink-subtle">{hint}</p>}
+      {hint && <p className="mt-1 text-small text-text-subtle">{hint}</p>}
     </div>
   );
 }
@@ -879,7 +879,7 @@ function PickMany({
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-body font-medium">
         {label}
       </label>
       <select
@@ -915,7 +915,7 @@ function PickMany({
           ))}
         </div>
       )}
-      {hint && <p className="mt-1 text-xs text-ink-subtle">{hint}</p>}
+      {hint && <p className="mt-1 text-small text-text-subtle">{hint}</p>}
     </div>
   );
 }
@@ -951,8 +951,8 @@ function ChipsField({
   };
   return (
     <div>
-      <span className="text-xs font-medium text-ink-muted">{label}</span>
-      {hint && <p className="mt-0.5 text-2xs text-ink-subtle">{hint}</p>}
+      <span className="text-small font-medium text-text-muted">{label}</span>
+      {hint && <p className="mt-0.5 text-min text-text-subtle">{hint}</p>}
       {options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {options.map((item) => (
@@ -990,7 +990,7 @@ function ChipsField({
               }
             }}
             placeholder="Something else"
-            className="w-full rounded-md border border-line bg-paper px-2.5 py-1 text-xs outline-none"
+            className="w-full rounded-control border border-border bg-surface px-2.5 py-1 text-small outline-none"
           />
           <Button type="button" variant="ghost" onClick={add}>
             Add
@@ -1040,8 +1040,8 @@ function CommodityPicker({
 
   return (
     <div>
-      <span className="text-xs font-medium text-ink-muted">What you buy</span>
-      <p className="mt-0.5 text-2xs text-ink-subtle">
+      <span className="text-small font-medium text-text-muted">What you buy</span>
+      <p className="mt-0.5 text-min text-text-subtle">
         We only price a commodity move when the commodity is one you picked.
       </p>
 
@@ -1054,10 +1054,10 @@ function CommodityPicker({
               aria-pressed={chosen.includes(item)}
               onClick={() => toggle(item)}
               className={
-                "rounded-md border px-2.5 py-1 text-xs transition-colors " +
+                "rounded-control border px-2.5 py-1 text-small transition-colors " +
                 (chosen.includes(item)
-                  ? "border-charcoal bg-charcoal text-ivory"
-                  : "border-line bg-paper text-ink-muted hover:bg-ivory")
+                  ? "border-primary bg-primary text-on-primary"
+                  : "border-border bg-surface text-text-muted hover:bg-sunken")
               }
             >
               {item}
@@ -1065,7 +1065,7 @@ function CommodityPicker({
           ))}
         </div>
       ) : (
-        <p className="mt-2 text-2xs text-ink-subtle">
+        <p className="mt-2 text-min text-text-subtle">
           Pick an industry on the previous step and we will offer what it
           usually buys.
         </p>
@@ -1079,7 +1079,7 @@ function CommodityPicker({
               type="button"
               title="Remove"
               onClick={() => toggle(item)}
-              className="rounded-md border border-charcoal bg-charcoal px-2.5 py-1 text-xs text-ivory"
+              className="rounded-control border border-primary bg-primary px-2.5 py-1 text-small text-on-primary"
             >
               {item} ×
             </button>
@@ -1098,7 +1098,7 @@ function CommodityPicker({
           }}
           aria-label="Something else you buy"
           placeholder="Something else you buy"
-          className="w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+          className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
         />
         <Button type="button" onClick={add}>
           Add

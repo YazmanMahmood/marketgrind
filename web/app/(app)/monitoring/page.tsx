@@ -147,10 +147,10 @@ function MonitoringPage() {
 
 function Fired({ rule }: { rule: MonitoringRule }) {
   if (rule.matched === 0) {
-    return <span className="text-2xs text-ink-subtle">did not fire</span>;
+    return <span className="text-min text-text-subtle">did not fire</span>;
   }
   return (
-    <span className="text-2xs text-ink-subtle">
+    <span className="text-min text-text-subtle">
       fired {rule.matched} time{rule.matched === 1 ? "" : "s"}
       {rule.top.length > 0 && (
         <>
@@ -170,7 +170,7 @@ function Fired({ rule }: { rule: MonitoringRule }) {
 function Terms({ rule }: { rule: MonitoringRule }) {
   const copy = RULES[rule.reason];
   if (rule.terms.length === 0 && rule.defaultTerms.length === 0) {
-    return <p className="text-sm text-ink-muted">{copy?.nothing ?? "Nothing set."}</p>;
+    return <p className="text-body text-text-muted">{copy?.nothing ?? "Nothing set."}</p>;
   }
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -196,7 +196,7 @@ function RuleCard({ rule, index }: { rule: MonitoringRule; index: number }) {
           hint={copy.what}
           action={
             rule.editAt && (
-              <Link href={rule.editAt} className="shrink-0 text-xs text-ink-subtle hover:text-ink">
+              <Link href={rule.editAt} className="shrink-0 text-small text-text-subtle hover:text-text">
                 Change →
               </Link>
             )
@@ -205,7 +205,7 @@ function RuleCard({ rule, index }: { rule: MonitoringRule; index: number }) {
         <CardBody className="space-y-2">
           <Terms rule={rule} />
           {rule.defaultTerms.length > 0 && (
-            <p className="text-2xs text-ink-subtle">
+            <p className="text-min text-text-subtle">
               Plain chips come from your industry; you did not type them, but they reach you.
             </p>
           )}
@@ -248,32 +248,32 @@ function KeywordsCard({ rule, index, initial }: { rule: MonitoringRule; index: n
         <CardHeader title={`${index}. ${copy.title}`} hint={copy.what} />
         <CardBody className="space-y-2">
           <label className="block">
-            <span className="text-xs font-medium text-ink-muted">Terms to watch for</span>
+            <span className="text-small font-medium text-text-muted">Terms to watch for</span>
             <textarea
               value={draft}
               onChange={(inputEvent) => setDraft(inputEvent.target.value)}
               rows={3}
               placeholder="One per line or comma-separated: tender notice, CPEC, ring road"
-              className="mt-1 w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none focus:border-line-strong"
+              className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none focus:border-border-control"
             />
-            <span className="mt-0.5 block text-2xs text-ink-subtle">
+            <span className="mt-0.5 block text-min text-text-subtle">
               Matched against headlines, whatever the case. Terms under three letters are dropped.
             </span>
           </label>
           <Fired rule={rule} />
-          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
             <Button variant="primary" onClick={() => save.mutate(draft)} disabled={save.isPending}>
               {save.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Save terms
             </Button>
             {save.isSuccess && !save.error && (
-              <span className="inline-flex items-center gap-1 text-xs text-olive-ink">
+              <span className="inline-flex items-center gap-1 text-small text-positive-text">
                 <Check className="h-3.5 w-3.5" />
                 {save.data.message}
               </span>
             )}
             {message && (
-              <span role="alert" className="text-xs text-terracotta-ink">
+              <span role="alert" className="text-small text-negative-text">
                 {message}
               </span>
             )}

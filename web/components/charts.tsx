@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 // the onboarding never draw one.
 const ReactECharts = dynamic(() => import("echarts-for-react"), {
   ssr: false,
-  loading: () => <div className="h-full min-h-[6rem] w-full animate-pulse rounded-md bg-line/60" />,
+  loading: () => <div className="h-full min-h-[6rem] w-full animate-pulse rounded-control bg-border/60" />,
 });
 
 import { fullDate, percent, shortDate, titleCase } from "@/lib/format";
@@ -67,25 +67,27 @@ interface Palette {
 
 /** Light values, for the server and for a document with no stylesheet. */
 const LIGHT: Palette = {
-  ink: "#292b29",
-  muted: "#5d615b",
-  subtle: "#6b6f6b",
-  line: "#e5e3dc",
+  ink: "#1f211f",
+  muted: "#555953",
+  subtle: "#696d67",
+  line: "#e6e3db",
   paper: "#ffffff",
-  olive: "#78836a",
-  terracotta: "#b87556",
-  gold: "#c5a35b",
+  olive: "#5f7a4e",
+  terracotta: "#b5603f",
+  gold: "#b8872e",
 };
 
+// The palette keys keep their old names inside this file for now (Stage 3
+// rebuilds the chart theme); the variables they read are the new tokens.
 const VARIABLES: Record<keyof Palette, string> = {
-  ink: "--ink",
-  muted: "--ink-muted",
-  subtle: "--ink-subtle",
-  line: "--line",
-  paper: "--paper",
-  olive: "--olive",
-  terracotta: "--terracotta",
-  gold: "--gold",
+  ink: "--text",
+  muted: "--text-muted",
+  subtle: "--text-subtle",
+  line: "--border",
+  paper: "--surface",
+  olive: "--positive",
+  terracotta: "--negative",
+  gold: "--attention",
 };
 
 function readPalette(): Palette {
@@ -166,7 +168,7 @@ export function IndicatorChart({
 
   if (!indicator.plottable) {
     return (
-      <p className="py-6 text-center text-xs text-ink-subtle">
+      <p className="py-6 text-center text-small text-text-subtle">
         One reading so far — not enough for a trend.
       </p>
     );

@@ -38,46 +38,46 @@ export function EventCard({ event, compact = false }: { event: MarketEvent; comp
   ].filter((part): part is string => Boolean(part));
 
   return (
-    <article className="flex items-start gap-3 border-b border-line py-3 last:border-b-0">
+    <article className="flex items-start gap-3 border-b border-border py-3 last:border-b-0">
       <span
         aria-hidden="true"
         className={cn(
           "mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full",
-          urgent ? "bg-terracotta" : "bg-line-strong"
+          urgent ? "bg-negative" : "bg-border-control"
         )}
       />
       <div className="min-w-0 flex-1">
-        <h3 className="text-sm leading-snug font-medium">
+        <h3 className="text-body leading-snug font-medium">
           <Link href={`/feed/${event.id}`} className="hover:underline">
             {event.title}
           </Link>
         </h3>
         {event.implication && (
-          <p className="mt-0.5 text-xs text-ink-muted">
+          <p className="mt-0.5 text-small text-text-muted">
             {event.implication.whyItMatters.split(/(?<=[.!?])\s/)[0]}{" "}
-            <span className="text-2xs text-ink-subtle">({event.implication.label})</span>
+            <span className="text-min text-text-subtle">({event.implication.label})</span>
           </p>
         )}
         {!compact && event.summary && (
-          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+          <p className="mt-1 line-clamp-2 text-small leading-relaxed text-text-muted">
             {event.summary}
           </p>
         )}
-        <p className="mt-1 text-2xs text-ink-subtle">
-          {urgent && <span className="font-medium text-terracotta-ink">Urgent · </span>}
+        <p className="mt-1 text-min text-text-subtle">
+          {urgent && <span className="font-medium text-negative-text">Urgent · </span>}
           {parts.join(" · ")}
         </p>
       </div>
       {priced && (
         <span
           className={cn(
-            "tabular shrink-0 text-right text-xs font-semibold whitespace-nowrap",
-            saving ? "text-olive-ink" : "text-terracotta-ink"
+            "tabular shrink-0 text-right text-small font-semibold whitespace-nowrap",
+            saving ? "text-positive-text" : "text-negative-text"
           )}
         >
           {saving ? "saves " : ""}
           {range(impact!.pctLow, impact!.pctHigh, percent)}
-          <span className="block text-2xs font-normal text-ink-subtle">of monthly cost</span>
+          <span className="block text-min font-normal text-text-subtle">of monthly cost</span>
         </span>
       )}
     </article>

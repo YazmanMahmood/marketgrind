@@ -151,11 +151,11 @@ export default function CompetitorsPage() {
             {data.suggested.map((company) => (
               <div
                 key={company.id}
-                className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3 last:border-b-0 last:pb-0"
+                className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3 last:border-b-0 last:pb-0"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">{company.name}</span>
+                    <span className="text-body font-medium">{company.name}</span>
                     {company.competitorType !== "unknown" && (
                       <Chip>{titleCase(company.competitorType)}</Chip>
                     )}
@@ -180,40 +180,40 @@ export default function CompetitorsPage() {
                       <Chip tone="caution">unverified</Chip>
                     )}
                     {company.confidence !== null && (
-                      <span className="tabular text-2xs text-ink-subtle">
+                      <span className="tabular text-min text-text-subtle">
                         {Math.round(company.confidence * 100)}% overlap
                       </span>
                     )}
                   </div>
                   {company.suggestionNote && (
-                    <p className="mt-0.5 text-xs text-ink-muted">
+                    <p className="mt-0.5 text-small text-text-muted">
                       {company.suggestionNote}
                     </p>
                   )}
                   {company.evidenceLevel === "observed" && company.evidenceArticleId ? (
-                    <p className="mt-1 text-2xs text-ink-subtle">
+                    <p className="mt-1 text-min text-text-subtle">
                       Named in{" "}
                       <Link
                         href={`/feed/${company.evidenceArticleId}`}
-                        className="underline hover:text-ink"
+                        className="underline hover:text-text"
                       >
                         {company.evidenceSnippet ?? "an article we collected"}
                       </Link>
                     </p>
                   ) : company.evidenceLevel === "verified" && company.evidenceUrl ? (
-                    <p className="mt-1 text-2xs text-ink-subtle">
+                    <p className="mt-1 text-min text-text-subtle">
                       Found by a web search; their own site names them:{" "}
                       <a
                         href={company.evidenceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline hover:text-ink"
+                        className="underline hover:text-text"
                       >
                         {company.evidenceSnippet ?? company.evidenceUrl}
                       </a>
                     </p>
                   ) : (
-                    <p className="mt-1 text-2xs text-ink-subtle">
+                    <p className="mt-1 text-min text-text-subtle">
                       Not verified: suggested from the model&rsquo;s general knowledge. We
                       have no article and no website of theirs. Check it before watching it.
                     </p>
@@ -237,14 +237,14 @@ export default function CompetitorsPage() {
                 </div>
               </div>
             ))}
-            <p className="text-2xs leading-relaxed text-ink-subtle">
+            <p className="text-min leading-relaxed text-text-subtle">
               Ones marked <Chip>Your size</Chip> are companies you realistically win
               or lose work against. <Chip tone="caution">Market leader</Chip> means a
               company worth knowing about — their pricing sets the ceiling and their
               service failures are your opportunity — but not somebody you are bidding
               against. Both are suggestions until you confirm them.
             </p>
-            <p className="text-2xs leading-relaxed text-ink-subtle">
+            <p className="text-min leading-relaxed text-text-subtle">
               Candidates marked <em>seen in our sources</em> were named in articles we
               collected, and the link shows which. Ones marked{" "}
               <em>verified on their website</em> were found by a web search and their
@@ -271,15 +271,15 @@ export default function CompetitorsPage() {
             help="Only what an article has actually said. Nothing inferred. Click a row to narrow the timeline below to that company."
           />
           <CardBody className="overflow-x-auto p-0">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id} className="border-b border-line">
+                  <tr key={headerGroup.id} className="border-b border-border">
                     {headerGroup.headers.map((header) => (
                       <th
                         key={header.id}
                         onClick={header.column.getToggleSortingHandler()}
-                        className="cursor-pointer px-4 py-2 text-left text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle select-none hover:text-ink"
+                        className="cursor-pointer px-4 py-2 text-left text-min font-medium uppercase tracking-[0.07em] text-text-subtle select-none hover:text-text"
                       >
                         {flexRender(
                           header.column.columnDef.header,
@@ -309,8 +309,8 @@ export default function CompetitorsPage() {
                         }
                       }}
                       className={cn(
-                        "cursor-pointer border-b border-line transition-colors last:border-b-0",
-                        selected ? "bg-olive-soft" : "hover:bg-ivory"
+                        "cursor-pointer border-b border-border transition-colors last:border-b-0",
+                        selected ? "bg-positive-soft" : "hover:bg-sunken"
                       )}
                     >
                       {row.getAllCells().map((cell) => (
@@ -323,7 +323,7 @@ export default function CompetitorsPage() {
                 })}
               </tbody>
             </table>
-            <p className="px-4 py-3 text-2xs text-ink-subtle">
+            <p className="px-4 py-3 text-min text-text-subtle">
               There is no revenue, market share or pricing column because we have no
               evidence for them. We would rather leave a column out than fill it with
               a figure nobody published.
@@ -402,9 +402,9 @@ export default function CompetitorsPage() {
             </div>
           }
         />
-        <CardBody className="divide-y divide-line">
+        <CardBody className="divide-y divide-border">
           {onlyName && (
-            <p className="flex flex-wrap items-center gap-2 pb-3 text-xs text-ink-muted">
+            <p className="flex flex-wrap items-center gap-2 pb-3 text-small text-text-muted">
               <Chip tone="saving">{onlyName} only</Chip>
               <span>
                 {shown.length} of {data.developments.length} in this period
@@ -412,19 +412,19 @@ export default function CompetitorsPage() {
               <button
                 type="button"
                 onClick={() => setOnly(null)}
-                className="underline-offset-2 hover:text-ink hover:underline"
+                className="underline-offset-2 hover:text-text hover:underline"
               >
                 Show everyone
               </button>
             </p>
           )}
           {data.developments.length === 0 ? (
-            <p className="text-sm text-ink-muted">
+            <p className="text-body text-text-muted">
               {data.developmentsLimitation ||
                 "Nothing reported in this period."}
             </p>
           ) : shown.length === 0 ? (
-            <p className="pt-3 text-sm text-ink-muted">
+            <p className="pt-3 text-body text-text-muted">
               Nothing reported about {onlyName} in this period.
             </p>
           ) : (
@@ -432,23 +432,23 @@ export default function CompetitorsPage() {
               <div key={development.id} className="rise py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
                   {only === null && development.companyName && (
-                    <span className="text-sm font-medium">{development.companyName}</span>
+                    <span className="text-body font-medium">{development.companyName}</span>
                   )}
                   <Chip>{titleCase(development.kind)}</Chip>
                   {development.verification === "assessed" && (
                     <Chip tone="caution">our reading, not a quote</Chip>
                   )}
-                  <span className="text-2xs text-ink-subtle">
+                  <span className="text-min text-text-subtle">
                     {fullDate(development.occurredOn)}
                   </span>
                 </div>
-                <p className="mt-1 text-sm">{development.headline}</p>
+                <p className="mt-1 text-body">{development.headline}</p>
                 {development.evidence && (
-                  <p className="mt-1 border-l-2 border-line pl-3 text-xs italic text-ink-muted">
+                  <p className="mt-1 border-l-2 border-border pl-3 text-small italic text-text-muted">
                     “{development.evidence}”
                   </p>
                 )}
-                <p className="mt-1 text-2xs text-ink-subtle">
+                <p className="mt-1 text-min text-text-subtle">
                   <Link
                     href={`/feed/${development.articleId}`}
                     className="hover:underline"
@@ -500,7 +500,7 @@ function useColumns() {
             beside the name, and nothing is removed on the strength of it.
           */}
           {(info.row.original.flags ?? []).length > 0 && (
-            <span className="mt-0.5 block text-2xs text-terracotta-ink">
+            <span className="mt-0.5 block text-min text-negative-text">
               {info.row.original.flags.join(" · ")}
             </span>
           )}
@@ -510,7 +510,7 @@ function useColumns() {
     helper.accessor("relationship", {
       header: "Relationship",
       cell: (info) => (
-        <span className="text-ink-muted">{titleCase(info.getValue())}</span>
+        <span className="text-text-muted">{titleCase(info.getValue())}</span>
       ),
     }),
     // Whether the reader is actually in this fight. A separate question from
@@ -525,13 +525,13 @@ function useColumns() {
         ) : info.getValue() === "major" ? (
           <Chip tone="caution">Market leader</Chip>
         ) : (
-          <span className="text-ink-subtle">Not classified</span>
+          <span className="text-text-subtle">Not classified</span>
         ),
     }),
     helper.accessor("sector", {
       header: "Sector",
       cell: (info) =>
-        info.getValue() ?? <span className="text-ink-subtle">Not recorded</span>,
+        info.getValue() ?? <span className="text-text-subtle">Not recorded</span>,
     }),
     helper.accessor("mentions", {
       header: "Mentions",
@@ -546,11 +546,11 @@ function useColumns() {
       enableSorting: false,
       cell: (info) => {
         const latest = info.getValue();
-        if (!latest) return <span className="text-ink-subtle">Nothing reported</span>;
+        if (!latest) return <span className="text-text-subtle">Nothing reported</span>;
         return (
           <span>
             {latest.headline}
-            <span className="ml-1.5 text-2xs text-ink-subtle">
+            <span className="ml-1.5 text-min text-text-subtle">
               {fullDate(latest.occurredOn)}
             </span>
           </span>

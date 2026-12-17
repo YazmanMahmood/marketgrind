@@ -19,17 +19,17 @@ import { cn } from "@/lib/cn";
 export type Tone = "neutral" | "cost" | "saving" | "caution";
 
 const TONE_TEXT: Record<Tone, string> = {
-  neutral: "text-ink",
-  cost: "text-terracotta-ink",
-  saving: "text-olive-ink",
-  caution: "text-gold-ink",
+  neutral: "text-text",
+  cost: "text-negative-text",
+  saving: "text-positive-text",
+  caution: "text-attention-text",
 };
 
 const TONE_CHIP: Record<Tone, string> = {
-  neutral: "bg-ivory text-ink-muted border-line",
-  cost: "bg-terracotta-soft text-terracotta-ink border-terracotta/20",
-  saving: "bg-olive-soft text-olive-ink border-olive/20",
-  caution: "bg-gold-soft text-gold-ink border-gold/25",
+  neutral: "bg-bg text-text-muted border-border",
+  cost: "bg-negative-soft text-negative-text border-negative/20",
+  saving: "bg-positive-soft text-positive-text border-positive/20",
+  caution: "bg-attention-soft text-attention-text border-attention/25",
 };
 
 export function Card({
@@ -40,7 +40,7 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("rounded-lg border border-line bg-paper", className)}>
+    <section className={cn("rounded-card border border-border bg-surface", className)}>
       {children}
     </section>
   );
@@ -63,18 +63,18 @@ export function CardHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
+    <header className="flex items-center justify-between gap-4 border-b border-border px-5 py-3">
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold tracking-tight">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-ink-subtle">{hint}</p>}
+          <h2 className="truncate text-body font-semibold tracking-tight">{title}</h2>
+          {hint && <p className="mt-0.5 text-small text-text-subtle">{hint}</p>}
         </div>
         {help && (
           <span
             role="img"
             aria-label={help}
             title={help}
-            className="grid shrink-0 cursor-help text-ink-subtle/70 hover:text-ink-muted"
+            className="grid shrink-0 cursor-help text-text-subtle/70 hover:text-text-muted"
           >
             <Info className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
@@ -105,7 +105,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-sm border px-1.5 py-0.5 text-2xs font-medium whitespace-nowrap",
+        "inline-flex items-center rounded-control border px-1.5 py-0.5 text-min font-medium whitespace-nowrap",
         TONE_CHIP[tone]
       )}
     >
@@ -140,16 +140,16 @@ export function Stat({
 }) {
   const body = (
     <>
-      <p className="text-2xs font-medium tracking-[0.1em] text-ink-subtle uppercase">{label}</p>
-      <p className={cn("tabular mt-2 font-serif text-3xl leading-none", TONE_TEXT[tone])}>
+      <p className="text-min font-medium tracking-[0.1em] text-text-subtle uppercase">{label}</p>
+      <p className={cn("tabular mt-2 font-serif text-h1 leading-none", TONE_TEXT[tone])}>
         {value}
       </p>
-      {hint && <p className="mt-2 text-xs text-ink-subtle">{hint}</p>}
+      {hint && <p className="mt-2 text-small text-text-subtle">{hint}</p>}
     </>
   );
   const frame = flush
     ? "block px-5 py-4"
-    : "block rounded-lg border border-line bg-paper px-5 py-4";
+    : "block rounded-card border border-border bg-surface px-5 py-4";
 
   if (href) {
     return (
@@ -158,7 +158,7 @@ export function Stat({
         className={cn(
           frame,
           "transition-colors",
-          flush ? "hover:bg-ivory/60" : "hover:border-line-strong"
+          flush ? "hover:bg-sunken/60" : "hover:border-border-control"
         )}
       >
         {body}
@@ -185,8 +185,8 @@ export function PageHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="font-serif text-3xl leading-tight tracking-tight">{title}</h1>
-        {lede && <p className="mt-1.5 max-w-xl text-sm text-ink-subtle">{lede}</p>}
+        <h1 className="font-serif text-h1 leading-tight tracking-tight">{title}</h1>
+        {lede && <p className="mt-1.5 max-w-xl text-body text-text-subtle">{lede}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </header>
@@ -217,7 +217,7 @@ export function Segmented<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex items-center rounded-md border border-line bg-paper p-0.5"
+      className="inline-flex items-center rounded-control border border-border bg-surface p-0.5"
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -229,9 +229,9 @@ export function Segmented<T extends string | number>({
             aria-checked={selected}
             onClick={() => onChange(option.value)}
             className={cn(
-              "rounded-sm px-2.5 font-medium whitespace-nowrap transition-colors",
-              size === "sm" ? "py-1 text-xs" : "py-0.5 text-2xs",
-              selected ? "bg-charcoal text-ivory" : "text-ink-muted hover:text-ink"
+              "rounded-control px-2.5 font-medium whitespace-nowrap transition-colors",
+              size === "sm" ? "py-1 text-small" : "py-0.5 text-min",
+              selected ? "bg-primary text-on-primary" : "text-text-muted hover:text-text"
             )}
           >
             {option.label}
@@ -252,9 +252,9 @@ export function Empty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-line bg-paper/60 px-6 py-10 text-center">
-      <p className="text-sm font-medium">{title}</p>
-      {hint && <p className="mx-auto mt-1 max-w-prose text-xs text-ink-subtle">{hint}</p>}
+    <div className="rounded-card border border-dashed border-border bg-surface/60 px-6 py-10 text-center">
+      <p className="text-body font-medium">{title}</p>
+      {hint && <p className="mx-auto mt-1 max-w-prose text-small text-text-subtle">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -271,12 +271,12 @@ export function Button({
     <button
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium",
+        "inline-flex items-center justify-center gap-1.5 rounded-control px-3 py-1.5 text-body font-medium",
         "transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-        variant === "primary" && "bg-charcoal text-ivory hover:bg-charcoal/90",
+        variant === "primary" && "bg-primary text-on-primary hover:bg-primary/90",
         variant === "secondary" &&
-          "border border-line bg-paper text-ink hover:bg-ivory",
-        variant === "ghost" && "text-ink-muted hover:bg-ivory hover:text-ink",
+          "border border-border bg-surface text-text hover:bg-sunken",
+        variant === "ghost" && "text-text-muted hover:bg-sunken hover:text-text",
         className
       )}
     />
@@ -291,7 +291,7 @@ export function Button({
  */
 export function EstimateFootnote({ children }: { children?: React.ReactNode }) {
   return (
-    <p className="text-2xs leading-relaxed text-ink-subtle">
+    <p className="text-min leading-relaxed text-text-subtle">
       {children ?? (
         <>Estimates are based on your profile and public figures, not financial advice.</>
       )}
@@ -300,5 +300,5 @@ export function EstimateFootnote({ children }: { children?: React.ReactNode }) {
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-line/60", className)} />;
+  return <div className={cn("animate-pulse rounded-control bg-border/60", className)} />;
 }

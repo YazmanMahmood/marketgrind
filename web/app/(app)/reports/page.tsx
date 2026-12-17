@@ -112,7 +112,7 @@ function ReportsPage() {
       />
 
       <div className="space-y-5">
-        <p className="text-xs text-ink-subtle">
+        <p className="text-small text-text-subtle">
           {fullDate(since.toISOString())} to {fullDate(today.toISOString())} · prepared{" "}
           {fullDate(today.toISOString())}
         </p>
@@ -165,15 +165,15 @@ function ReportsPage() {
               />
             </dl>
             {impact.data.costs.length + impact.data.savings.length > 0 && (
-              <ul className="mt-3 divide-y divide-line border-t border-line">
+              <ul className="mt-3 divide-y divide-border border-t border-border">
                 {[...impact.data.costs, ...impact.data.savings].slice(0, 10).map((change) => (
                   <li
                     key={change.articleId}
-                    className="flex items-baseline justify-between gap-3 py-1.5 text-sm"
+                    className="flex items-baseline justify-between gap-3 py-1.5 text-body"
                   >
                     <span className="min-w-0 flex-1 truncate">{change.title}</span>
                     <span
-                      className={`tabular whitespace-nowrap ${change.isSaving ? "text-olive-ink" : "text-terracotta-ink"}`}
+                      className={`tabular whitespace-nowrap ${change.isSaving ? "text-positive-text" : "text-negative-text"}`}
                     >
                       {change.isSaving ? "saves " : ""}
                       {range(change.amountLow, change.amountHigh, money)}
@@ -183,7 +183,7 @@ function ReportsPage() {
               </ul>
             )}
             {!impact.data.canPrice && (
-              <p className="mt-2 text-xs text-ink-subtle">
+              <p className="mt-2 text-small text-text-subtle">
                 Nothing can be priced until the cost profile in settings is filled in.
               </p>
             )}
@@ -199,24 +199,24 @@ function ReportsPage() {
           />
           <CardBody className="p-0">
             {moved.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-ink-muted">
+              <p className="px-4 py-4 text-body text-text-muted">
                 No commodity was printed twice in the period.
               </p>
             ) : (
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-border">
                 {moved.map((item) => (
                   <li
                     key={item.commodity}
-                    className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm"
+                    className="flex items-baseline justify-between gap-3 px-4 py-2 text-body"
                   >
                     <span>{titleCase(item.commodity)}</span>
                     <span className="tabular">
                       {item.latestValue?.toLocaleString()}{" "}
-                      <span className="text-xs text-ink-subtle">
+                      <span className="text-small text-text-subtle">
                         {(item.unit ?? "").replace(/_/g, " ")}
                       </span>
                       <span
-                        className={`ml-3 text-xs font-medium ${item.change! > 0 ? "text-terracotta-ink" : item.change! < 0 ? "text-olive-ink" : "text-ink-subtle"}`}
+                        className={`ml-3 text-small font-medium ${item.change! > 0 ? "text-negative-text" : item.change! < 0 ? "text-positive-text" : "text-text-subtle"}`}
                       >
                         {item.change === 0 ? "unchanged" : percent(item.change, true)}
                       </span>
@@ -237,23 +237,23 @@ function ReportsPage() {
           />
           <CardBody className="p-0">
             {activeRows.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-ink-muted">
+              <p className="px-4 py-4 text-body text-text-muted">
                 Nothing was recorded about the companies you watch in this period.
               </p>
             ) : (
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-border">
                 {activeRows.map((row) => (
                   <li
                     key={row.companyId}
-                    className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2 text-sm"
+                    className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2 text-body"
                   >
                     <span>
                       {row.name}
-                      <span className="ml-2 text-2xs text-ink-subtle">
+                      <span className="ml-2 text-min text-text-subtle">
                         {titleCase(row.relationship)}
                       </span>
                     </span>
-                    <span className="tabular text-xs text-ink-muted">
+                    <span className="tabular text-small text-text-muted">
                       {row.developments} reported · {row.findings} announced · {row.notices}{" "}
                       notice{row.notices === 1 ? "" : "s"}
                     </span>
@@ -262,13 +262,13 @@ function ReportsPage() {
               </ul>
             )}
             {competitive.data.written && (
-              <div className="border-t border-line px-4 py-3">
-                <p className="text-sm">{competitive.data.overall}</p>
+              <div className="border-t border-border px-4 py-3">
+                <p className="text-body">{competitive.data.overall}</p>
                 <ul className="mt-2 space-y-1">
                   {competitive.data.briefs
                     .filter((b) => b.pressure)
                     .map((b) => (
-                      <li key={b.name} className="text-sm">
+                      <li key={b.name} className="text-body">
                         <Chip
                           tone={
                             b.pressure === "high"
@@ -284,7 +284,7 @@ function ReportsPage() {
                       </li>
                     ))}
                 </ul>
-                <p className="mt-2 text-2xs text-ink-subtle">
+                <p className="mt-2 text-min text-text-subtle">
                   From the competitive brief, which cites its evidence on its own page.
                 </p>
               </div>
@@ -297,9 +297,9 @@ function ReportsPage() {
           <Card>
             <CardHeader title="The market, in brief" action={<Back href="/analysis/market" />} />
             <CardBody className="space-y-3">
-              {market.data.overall && <p className="text-sm">{market.data.overall}</p>}
+              {market.data.overall && <p className="text-body">{market.data.overall}</p>}
               {market.data.themes.length > 0 && (
-                <ul className="space-y-1 text-sm">
+                <ul className="space-y-1 text-body">
                   {market.data.themes.map((t, i) => (
                     <li key={i}>
                       <span className="font-medium">{t.title}.</span> {t.text}
@@ -309,17 +309,17 @@ function ReportsPage() {
               )}
               {market.data.effects.length > 0 && (
                 <div>
-                  <p className="mb-1 text-2xs tracking-wide text-ink-subtle uppercase">
+                  <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">
                     What it means for you
                   </p>
-                  <ul className="list-disc space-y-0.5 pl-4 text-sm">
+                  <ul className="list-disc space-y-0.5 pl-4 text-body">
                     {market.data.effects.map((e, i) => (
                       <li key={i}>{e.text}</li>
                     ))}
                   </ul>
                 </div>
               )}
-              <p className="text-2xs text-ink-subtle">
+              <p className="text-min text-text-subtle">
                 From the market brief, which cites its evidence on its own page.
               </p>
             </CardBody>
@@ -332,14 +332,14 @@ function ReportsPage() {
             <CardHeader title="Working in your favour" action={<Back href="/opportunities" />} />
             <CardBody className="space-y-2">
               {opportunities.data.disruptions.map((d) => (
-                <p key={d.notice.id} className="text-sm">
+                <p key={d.notice.id} className="text-body">
                   <span className="font-medium">{d.companyName}</span> says on its website: “
                   {d.notice.text}”
                 </p>
               ))}
               {opportunities.data.tenders.slice(0, 5).map((t) => (
-                <p key={t.id} className="text-sm">
-                  <span className="text-ink-subtle">Tender · </span>
+                <p key={t.id} className="text-body">
+                  <span className="text-text-subtle">Tender · </span>
                   {t.title}
                 </p>
               ))}
@@ -355,7 +355,7 @@ function ReportsPage() {
 
 function Back({ href }: { href: string }) {
   return (
-    <Link href={href} className="text-xs text-ink-subtle hover:text-ink print:hidden">
+    <Link href={href} className="text-small text-text-subtle hover:text-text print:hidden">
       Open the page
     </Link>
   );
@@ -374,15 +374,15 @@ function Figure({
 }) {
   return (
     <div>
-      <dt className="text-2xs font-medium tracking-[0.07em] text-ink-subtle uppercase">{label}</dt>
+      <dt className="text-min font-medium tracking-[0.07em] text-text-subtle uppercase">{label}</dt>
       <dd
-        className={`tabular mt-1 text-xl font-semibold ${
-          tone === "cost" ? "text-terracotta-ink" : tone === "saving" ? "text-olive-ink" : ""
+        className={`tabular mt-1 text-h2 font-semibold ${
+          tone === "cost" ? "text-negative-text" : tone === "saving" ? "text-positive-text" : ""
         }`}
       >
         {value}
       </dd>
-      {hint && <dd className="text-xs text-ink-subtle">{hint}</dd>}
+      {hint && <dd className="text-small text-text-subtle">{hint}</dd>}
     </div>
   );
 }

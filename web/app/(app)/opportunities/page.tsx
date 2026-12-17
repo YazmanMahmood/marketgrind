@@ -125,20 +125,20 @@ function OpportunitiesPage() {
             help="In their own words, on their own website, still showing. A competitor's suspended service is work looking for a supplier."
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.disruptions.map((row) => (
                 <li key={row.notice.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">{row.companyName}</span>
+                    <span className="text-body font-medium">{row.companyName}</span>
                     <Chip tone="cost">showing now</Chip>
-                    <span className="text-2xs text-ink-subtle">
+                    <span className="text-min text-text-subtle">
                       since {fullDate(row.notice.firstSeenAt)}
                     </span>
                   </div>
-                  <blockquote className="mt-1 border-l-2 border-line pl-3 text-sm text-ink">
+                  <blockquote className="mt-1 border-l-2 border-border pl-3 text-body text-text">
                     “{row.notice.text}”
                   </blockquote>
-                  <p className="mt-1 text-2xs text-ink-subtle">
+                  <p className="mt-1 text-min text-text-subtle">
                     <a
                       href={safeHttpUrl(row.notice.url)}
                       target="_blank"
@@ -161,27 +161,27 @@ function OpportunitiesPage() {
             title="What saved you money"
             help="Each is a range, never netted against a cost. The smaller end is the more cautious figure."
             action={
-              <Link href="/impact" className="text-xs text-ink-subtle hover:text-ink">
+              <Link href="/impact" className="text-small text-text-subtle hover:text-text">
                 How each was worked out
               </Link>
             }
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.savings.map((change) => (
                 <li key={change.articleId} className="px-4 py-3">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <Link
                       href={`/feed/${change.articleId}`}
-                      className="min-w-0 flex-1 text-sm hover:underline"
+                      className="min-w-0 flex-1 text-body hover:underline"
                     >
                       {change.title}
                     </Link>
-                    <span className="tabular text-sm font-medium whitespace-nowrap text-olive-ink">
+                    <span className="tabular text-body font-medium whitespace-nowrap text-positive-text">
                       saves {range(change.amountLow, change.amountHigh, format)}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-min text-text-subtle">
                     {change.topic && <Chip>{titleCase(change.topic)}</Chip>}
                     {change.pctLow !== null && change.pctHigh !== null && (
                       <span>{range(change.pctLow, change.pctHigh, percent)} of monthly cost</span>
@@ -201,7 +201,7 @@ function OpportunitiesPage() {
             title="Tenders and new projects"
             help="Reporting on the tenders topic that reached your business. Each item says why."
             action={
-              <Link href="/feed?topic=tenders" className="text-xs text-ink-subtle hover:text-ink">
+              <Link href="/feed?topic=tenders" className="text-small text-text-subtle hover:text-text">
                 All {data.tendersTotal}
               </Link>
             }

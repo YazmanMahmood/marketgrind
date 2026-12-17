@@ -66,7 +66,7 @@ export default function AskPage() {
               rows={2}
               maxLength={500}
               placeholder="How are fuel prices affecting my business?"
-              className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm outline-none placeholder:text-ink-subtle"
+              className="w-full rounded-control border border-border bg-surface px-3 py-2 text-body outline-none placeholder:text-text-subtle"
             />
             <Button variant="primary" type="submit" disabled={ask.isPending}>
               {ask.isPending ? "Thinking…" : "Ask"}
@@ -80,7 +80,7 @@ export default function AskPage() {
       {answer && !answer.ok && (
         <Card>
           <CardBody>
-            <p className="rounded-md bg-gold-soft px-3 py-2 text-sm text-gold-ink">
+            <p className="rounded-control bg-attention-soft px-3 py-2 text-body text-attention-text">
               {answer.error}
             </p>
           </CardBody>
@@ -92,7 +92,7 @@ export default function AskPage() {
           <CardHeader title="Answer" />
           <CardBody>
             {!answer.confident && (
-              <p className="mb-3 rounded-md bg-gold-soft px-3 py-2 text-xs text-gold-ink">
+              <p className="mb-3 rounded-control bg-attention-soft px-3 py-2 text-small text-attention-text">
                 Answered from thin material — treat it as a steer rather than a
                 finding.
               </p>
@@ -101,10 +101,10 @@ export default function AskPage() {
 
             {answer.sources.length > 0 ? (
               <div className="mt-4">
-                <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+                <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
                   What this used
                 </p>
-                <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm">
+                <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-body">
                   {answer.sources.map((source) => (
                     <li key={source.articleId}>
                       <Link
@@ -113,7 +113,7 @@ export default function AskPage() {
                       >
                         {source.title}
                       </Link>
-                      <span className="ml-1.5 text-2xs text-ink-subtle">
+                      <span className="ml-1.5 text-min text-text-subtle">
                         {source.sourceName} · {shortDate(source.publishedAt)}
                       </span>
                     </li>
@@ -121,12 +121,12 @@ export default function AskPage() {
                 </ol>
               </div>
             ) : (
-              <p className="mt-3 text-2xs text-ink-subtle">
+              <p className="mt-3 text-min text-text-subtle">
                 No specific item was cited for this answer.
               </p>
             )}
 
-            <p className="mt-4 border-t border-line pt-2.5 text-2xs text-ink-subtle">
+            <p className="mt-4 border-t border-border pt-2.5 text-min text-text-subtle">
               Answered only from your own data. Any figure quoted was calculated by
               MarketGrind, not by the model. Not financial advice.
             </p>
@@ -143,7 +143,7 @@ export default function AskPage() {
                 key={suggestion}
                 type="button"
                 onClick={() => submit(suggestion)}
-                className="rounded-md px-2 py-1 text-left text-sm text-ink-muted hover:bg-ivory hover:text-ink"
+                className="rounded-control px-2 py-1 text-left text-body text-text-muted hover:bg-sunken hover:text-text"
               >
                 {suggestion}
               </button>

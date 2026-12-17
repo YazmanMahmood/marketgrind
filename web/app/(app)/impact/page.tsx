@@ -127,7 +127,7 @@ export default function ImpactPage() {
         A reader who understands the two ends once does not need telling
         eleven more times, and a caveat repeated is a caveat ignored.
       */}
-      <p className="text-2xs text-ink-subtle">
+      <p className="text-min text-text-subtle">
         Ranges, not point estimates: the smaller end is the better outcome for you.
       </p>
 
@@ -212,9 +212,9 @@ export default function ImpactPage() {
           <CardBody>
             <ul className="space-y-2">
               {data.unpricedReasons.map((row) => (
-                <li key={row.reason} className="flex gap-3 text-sm">
-                  <span className="tabular-nums text-ink-subtle">{row.count}</span>
-                  <span className="text-ink-muted">{row.reason}</span>
+                <li key={row.reason} className="flex gap-3 text-body">
+                  <span className="tabular-nums text-text-subtle">{row.count}</span>
+                  <span className="text-text-muted">{row.reason}</span>
                 </li>
               ))}
             </ul>
@@ -271,16 +271,16 @@ function TotalCard({
   return (
     <Card>
       <CardBody>
-        <p className="text-2xs font-medium tracking-[0.1em] text-ink-subtle uppercase">{label}</p>
+        <p className="text-min font-medium tracking-[0.1em] text-text-subtle uppercase">{label}</p>
         <p
           className={cn(
-            "tabular mt-2 font-serif text-3xl leading-none",
-            tone === "cost" ? "text-terracotta-ink" : "text-olive-ink"
+            "tabular mt-2 font-serif text-h1 leading-none",
+            tone === "cost" ? "text-negative-text" : "text-positive-text"
           )}
         >
           {count === 0 || high === 0 ? "—" : range(low, high, moneyIn(currency))}
         </p>
-        <p className="mt-2 text-xs text-ink-subtle">
+        <p className="mt-2 text-small text-text-subtle">
           {count === 0 || high === 0
             ? "nothing in this period"
             : `a month, across ${count} change${count === 1 ? "" : "s"}`}
@@ -307,7 +307,7 @@ function ChangeList({
     <Card>
       <CardHeader title={title} />
       <CardBody className="p-0">
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-border">
           {changes.map((change) => (
             <li key={change.articleId} className="px-4 py-3">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -315,21 +315,21 @@ function ChangeList({
                   href={safeHttpUrl(change.url)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-w-0 flex-1 text-sm hover:underline"
+                  className="min-w-0 flex-1 text-body hover:underline"
                 >
                   {change.title}
                 </a>
                 <span
                   className={cn(
-                    "whitespace-nowrap text-sm font-medium tabular-nums",
-                    change.isSaving ? "text-olive-ink" : "text-terracotta-ink"
+                    "whitespace-nowrap text-body font-medium tabular-nums",
+                    change.isSaving ? "text-positive-text" : "text-negative-text"
                   )}
                 >
                   {range(change.amountLow, change.amountHigh, moneyIn(currency))}
                 </span>
               </div>
 
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-min text-text-subtle">
                 {change.topic && <Chip>{titleCase(change.topic)}</Chip>}
                 {change.pctLow !== null && change.pctHigh !== null && (
                   <span>
@@ -341,7 +341,7 @@ function ChangeList({
                 <button
                   type="button"
                   onClick={() => onToggle(change.articleId)}
-                  className="ml-auto text-ink-muted underline-offset-2 hover:underline"
+                  className="ml-auto text-text-muted underline-offset-2 hover:underline"
                 >
                   {open === change.articleId
                     ? "Hide working"
@@ -384,17 +384,17 @@ function Working({ articleId }: { articleId: number }) {
   if (error || !data) return null;
 
   return (
-    <div className="mt-2 space-y-3 rounded-md border border-line bg-paper/60 p-3">
-      {data.explanation && <p className="text-xs text-ink-muted">{data.explanation}</p>}
+    <div className="mt-2 space-y-3 rounded-control border border-border bg-surface/60 p-3">
+      {data.explanation && <p className="text-small text-text-muted">{data.explanation}</p>}
 
       <Section title="Read from the article">
         {data.facts.length === 0 ? (
-          <p className="text-xs text-ink-subtle">No figures were recorded.</p>
+          <p className="text-small text-text-subtle">No figures were recorded.</p>
         ) : (
           <ul className="space-y-1">
             {data.facts.map((fact, index) => (
-              <li key={index} className="text-xs">
-                <span className="text-ink">
+              <li key={index} className="text-small">
+                <span className="text-text">
                   {fact.commodity ?? "—"}
                   {fact.previousValue !== null && fact.newValue !== null && (
                     <>
@@ -402,10 +402,10 @@ function Working({ articleId }: { articleId: number }) {
                       {fact.previousValue} → {fact.newValue}
                     </>
                   )}
-                  {fact.unit && <span className="text-ink-subtle"> {fact.unit}</span>}
+                  {fact.unit && <span className="text-text-subtle"> {fact.unit}</span>}
                 </span>
                 {fact.evidence && (
-                  <blockquote className="mt-0.5 border-l-2 border-line pl-2 text-ink-subtle">
+                  <blockquote className="mt-0.5 border-l-2 border-border pl-2 text-text-subtle">
                     “{fact.evidence}”
                   </blockquote>
                 )}
@@ -417,7 +417,7 @@ function Working({ articleId }: { articleId: number }) {
 
       {data.assumptions.length > 0 && (
         <Section title="Assumed, not measured">
-          <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-muted">
+          <ul className="list-disc space-y-0.5 pl-4 text-small text-text-muted">
             {data.assumptions.map((line, index) => (
               <li key={index}>{line}</li>
             ))}
@@ -427,10 +427,10 @@ function Working({ articleId }: { articleId: number }) {
 
       {data.coefficients.length > 0 && (
         <Section title="Multiplied by">
-          <ul className="space-y-0.5 text-xs text-ink-muted">
+          <ul className="space-y-0.5 text-small text-text-muted">
             {data.coefficients.map((dial) => (
               <li key={dial.key} className="flex items-baseline gap-2">
-                <span className="text-ink">{dial.key.replace(/_/g, " ")}</span>
+                <span className="text-text">{dial.key.replace(/_/g, " ")}</span>
                 <span className="tabular-nums">
                   {dial.low} – {dial.high}
                 </span>
@@ -443,7 +443,7 @@ function Working({ articleId }: { articleId: number }) {
 
       {data.actions.length > 0 && (
         <Section title="What you could do">
-          <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-muted">
+          <ul className="list-disc space-y-0.5 pl-4 text-small text-text-muted">
             {data.actions.map((line, index) => (
               <li key={index}>{line}</li>
             ))}
@@ -451,7 +451,7 @@ function Working({ articleId }: { articleId: number }) {
         </Section>
       )}
 
-      <p className="text-2xs text-ink-subtle">
+      <p className="text-min text-text-subtle">
         Worked out {fullDate(data.computedAt)}
         {data.formulaVersion && <> · formula v{data.formulaVersion}</>}
         {data.confidence && <> · {data.confidence} confidence</>}
@@ -463,7 +463,7 @@ function Working({ articleId }: { articleId: number }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-1 text-2xs uppercase tracking-wide text-ink-subtle">{title}</p>
+      <p className="mb-1 text-min uppercase tracking-wide text-text-subtle">{title}</p>
       {children}
     </div>
   );

@@ -96,7 +96,7 @@ function MarketsPage() {
             help="The bar is how much reporting reached the industry's topics, against the busiest."
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.items.map((item) => {
                 const on = item.slug === chosenSlug;
                 return (
@@ -107,28 +107,28 @@ function MarketsPage() {
                       onClick={() => update({ industry: item.slug })}
                       className={cn(
                         "block w-full px-4 py-2.5 text-left transition-colors",
-                        on ? "bg-olive-soft" : "hover:bg-ivory"
+                        on ? "bg-positive-soft" : "hover:bg-sunken"
                       )}
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className={cn("truncate text-sm", on && "font-medium")}>
+                        <span className={cn("truncate text-body", on && "font-medium")}>
                           {item.label}
                         </span>
-                        <span className="tabular shrink-0 text-xs text-ink-subtle">
+                        <span className="tabular shrink-0 text-small text-text-subtle">
                           {item.articleCount}
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1 w-full rounded-sm bg-line">
+                      <div className="mt-1.5 h-1 w-full rounded-control bg-border">
                         <div
                           className={cn(
-                            "h-1 rounded-sm",
-                            item.urgentCount > 0 ? "bg-terracotta" : "bg-ink-subtle"
+                            "h-1 rounded-control",
+                            item.urgentCount > 0 ? "bg-negative" : "bg-text-subtle"
                           )}
                           style={{ width: `${Math.round((item.articleCount / busiest) * 100)}%` }}
                         />
                       </div>
                       {item.mine && (
-                        <span className="mt-1 inline-block text-2xs text-olive-ink">yours</span>
+                        <span className="mt-1 inline-block text-min text-positive-text">yours</span>
                       )}
                     </button>
                   </li>
@@ -197,7 +197,7 @@ function MarketDetail({ market }: { market: Market }) {
             help="The latest figure an article printed for each input, and how far it moved from the first reading in the period. One reading has no move."
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {market.commodities.map((item) => (
                 <li
                   key={item.commodity}
@@ -205,30 +205,30 @@ function MarketDetail({ market }: { market: Market }) {
                 >
                   <Link
                     href={`/facts?commodity=${encodeURIComponent(item.commodity)}`}
-                    className="text-sm hover:underline"
+                    className="text-body hover:underline"
                   >
                     {titleCase(item.commodity)}
                   </Link>
-                  <span className="tabular text-sm">
+                  <span className="tabular text-body">
                     {item.latestValue !== null ? item.latestValue.toLocaleString() : "—"}
-                    <span className="ml-1 text-xs text-ink-subtle">
+                    <span className="ml-1 text-small text-text-subtle">
                       {(item.unit ?? "").replace(/_/g, " ")}
                     </span>
                     {item.change !== null ? (
                       <span
                         className={cn(
-                          "ml-3 text-xs font-medium",
+                          "ml-3 text-small font-medium",
                           item.change > 0
-                            ? "text-terracotta-ink"
+                            ? "text-negative-text"
                             : item.change < 0
-                              ? "text-olive-ink"
-                              : "text-ink-subtle"
+                              ? "text-positive-text"
+                              : "text-text-subtle"
                         )}
                       >
                         {item.change === 0 ? "unchanged" : percent(item.change, true)}
                       </span>
                     ) : (
-                      <span className="ml-3 text-2xs text-ink-subtle">{item.count} reading</span>
+                      <span className="ml-3 text-min text-text-subtle">{item.count} reading</span>
                     )}
                   </span>
                 </li>
@@ -242,10 +242,10 @@ function MarketDetail({ market }: { market: Market }) {
         <Card>
           <CardHeader title="Latest" help="The most recent reporting on this industry's topics." />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {market.latest.map((item) => (
                 <li key={item.articleId} className="px-4 py-2.5">
-                  <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+                  <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
                     {item.urgency === "high" && <Chip tone="cost">urgent</Chip>}
                     {item.topic && <Chip>{titleCase(item.topic)}</Chip>}
                     <span>{item.sourceName}</span>
@@ -254,7 +254,7 @@ function MarketDetail({ market }: { market: Market }) {
                   </div>
                   <Link
                     href={`/feed/${item.articleId}`}
-                    className="mt-1 block text-sm hover:underline"
+                    className="mt-1 block text-body hover:underline"
                   >
                     {item.title}
                   </Link>
@@ -280,17 +280,17 @@ function Tile({
   tone?: "cost";
 }) {
   return (
-    <div className="rounded-lg border border-line bg-paper px-4 py-3">
-      <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">{label}</p>
+    <div className="rounded-card border border-border bg-surface px-4 py-3">
+      <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">{label}</p>
       <p
         className={cn(
-          "tabular mt-1.5 text-2xl leading-none font-semibold",
-          tone === "cost" && value > 0 ? "text-terracotta-ink" : "text-ink"
+          "tabular mt-1.5 text-kpi leading-none font-semibold",
+          tone === "cost" && value > 0 ? "text-negative-text" : "text-text"
         )}
       >
         {value}
       </p>
-      <p className="mt-1.5 text-xs text-ink-subtle">{hint}</p>
+      <p className="mt-1.5 text-small text-text-subtle">{hint}</p>
     </div>
   );
 }

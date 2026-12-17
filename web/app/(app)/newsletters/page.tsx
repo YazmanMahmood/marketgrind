@@ -54,7 +54,7 @@ export default function NewslettersPage() {
         title="Newsletters"
         lede="The next issue as it stands, and every issue sent."
         action={
-          <Link href="/settings" className="text-xs text-ink-subtle hover:text-ink">
+          <Link href="/settings" className="text-small text-text-subtle hover:text-text">
             Change the hour →
           </Link>
         }
@@ -83,7 +83,7 @@ export default function NewslettersPage() {
             help="Newest first. One-off urgent alerts are on the Alerts page."
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.issues.map((issue) => (
                 <IssueRow key={issue.id} issue={issue} />
               ))}
@@ -137,9 +137,9 @@ function ScheduleCard({ schedule }: { schedule: NewsletterSchedule }) {
 
   return (
     <Card>
-      <CardBody className="flex flex-wrap items-center gap-3 text-sm">
+      <CardBody className="flex flex-wrap items-center gap-3 text-body">
         {chip}
-        <span className="text-ink-muted">{sentence}</span>
+        <span className="text-text-muted">{sentence}</span>
       </CardBody>
     </Card>
   );
@@ -163,7 +163,7 @@ function NextIssueCard({ issue, schedule }: { issue: NextIssue; schedule: Newsle
     <Card>
       <CardHeader title="Next issue" hint={`${parts.join(" · ")} · ${goes}`} />
       <CardBody className="space-y-2">
-        <p className="text-sm font-medium">{issue.subject}</p>
+        <p className="text-body font-medium">{issue.subject}</p>
         <EmailFrame html={issue.html} title="The next issue, as it would be sent" />
       </CardBody>
     </Card>
@@ -182,7 +182,7 @@ function IssueRow({ issue }: { issue: Issue }) {
 
   return (
     <li className="px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+      <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
         <Chip tone={delivered ? "saving" : "caution"}>{titleCase(issue.status)}</Chip>
         <span title={fullDate(issue.sentAt)}>{ago(issue.sentAt)}</span>
         <span>
@@ -190,26 +190,26 @@ function IssueRow({ issue }: { issue: Issue }) {
         </span>
         <Button
           variant="ghost"
-          className="ml-auto px-2 py-0.5 text-xs"
+          className="ml-auto px-2 py-0.5 text-small"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
           {open ? "Close" : "Read again"}
         </Button>
       </div>
-      {issue.subject && <p className="mt-1 text-sm font-medium">{issue.subject}</p>}
+      {issue.subject && <p className="mt-1 text-body font-medium">{issue.subject}</p>}
 
       {open && (
         <div className="mt-3 space-y-2">
           {rebuilt.isLoading && <Skeleton className="h-40" />}
           {rebuilt.error && (
-            <p className="text-xs text-terracotta-ink">
+            <p className="text-small text-negative-text">
               Could not read this issue again: {(rebuilt.error as Error).message}
             </p>
           )}
           {rebuilt.data && (
             <>
-              <p className="text-2xs text-ink-subtle">
+              <p className="text-min text-text-subtle">
                 {rebuilt.data.note}
                 {rebuilt.data.missing > 0 &&
                   ` ${rebuilt.data.missing} of its articles no longer exist${rebuilt.data.html ? "" : ", so there is nothing left to show"}.`}
@@ -246,7 +246,7 @@ function EmailFrame({ html, title }: { html: string; title: string }) {
       title={title}
       srcDoc={html}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"
-      className="w-full rounded-md border border-line bg-white"
+      className="w-full rounded-control border border-border bg-white"
       style={{ height }}
       onLoad={(event) => {
         const body = event.currentTarget.contentDocument?.body;

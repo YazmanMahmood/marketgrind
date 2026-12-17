@@ -143,38 +143,38 @@ function MarketAnalysisPage() {
             />
             <CardBody className="space-y-4">
               {data.limitation && !data.written && (
-                <p className="text-sm text-ink-muted">{data.limitation}</p>
+                <p className="text-body text-text-muted">{data.limitation}</p>
               )}
               {!data.modelAvailable && !data.written && (
-                <p className="text-xs text-ink-subtle">
+                <p className="text-small text-text-subtle">
                   The brief needs Gemini, which is not configured on this deployment. The
                   count and the evidence do not.
                 </p>
               )}
               {write.isError && (
-                <p role="alert" className="text-sm text-terracotta-ink">
+                <p role="alert" className="text-body text-negative-text">
                   {(write.error as Error).message}
                 </p>
               )}
               {data.written && (
                 <>
-                  {data.overall && <p className="text-sm">{data.overall}</p>}
+                  {data.overall && <p className="text-body">{data.overall}</p>}
                   <Section title="Themes" rows={data.themes} onCite={setFocus} />
                   <Section title="What it means for you" rows={data.effects} onCite={setFocus} />
                   <Section title="Worth watching" rows={data.watch} onCite={setFocus} />
                   {data.gaps.length > 0 && (
-                    <div className="border-t border-line pt-3">
-                      <p className="mb-1 text-2xs tracking-wide text-ink-subtle uppercase">
+                    <div className="border-t border-border pt-3">
+                      <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">
                         What this evidence cannot tell you
                       </p>
-                      <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-muted">
+                      <ul className="list-disc space-y-0.5 pl-4 text-small text-text-muted">
                         {data.gaps.map((gap, index) => (
                           <li key={index}>{gap}</li>
                         ))}
                       </ul>
                     </div>
                   )}
-                  <p className="text-2xs text-ink-subtle">
+                  <p className="text-min text-text-subtle">
                     Written by a model from the evidence below and nothing else. It is a
                     reading, not a finding; the numbers are how you check it.
                   </p>
@@ -189,7 +189,7 @@ function MarketAnalysisPage() {
               help="Every matched item in the period, numbered, with the figures read out of it and the cost band put on it for your business where there is one."
             />
             <CardBody className="p-0">
-              <ol className="divide-y divide-line">
+              <ol className="divide-y divide-border">
                 {data.items.map((item) => (
                   <EvidenceLine
                     key={item.index}
@@ -219,10 +219,10 @@ function Section({
   if (rows.length === 0) return null;
   return (
     <div>
-      <p className="mb-1 text-2xs tracking-wide text-ink-subtle uppercase">{title}</p>
+      <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">{title}</p>
       <ul className="space-y-1.5">
         {rows.map((row, index) => (
-          <li key={index} className="text-sm">
+          <li key={index} className="text-body">
             {row.title && <span className="font-medium">{row.title}. </span>}
             {row.text}{" "}
             {row.refs.map((ref) => (
@@ -230,7 +230,7 @@ function Section({
                 key={ref}
                 type="button"
                 onClick={() => onCite(ref)}
-                className="tabular ml-0.5 rounded-sm border border-line px-1 text-2xs text-ink-subtle hover:border-olive hover:text-ink"
+                className="tabular ml-0.5 rounded-control border border-border px-1 text-min text-text-subtle hover:border-positive hover:text-text"
                 title="Show the evidence"
               >
                 {ref}
@@ -256,11 +256,11 @@ function EvidenceLine({
     <li
       className={cn(
         "px-4 py-3 transition-colors",
-        focused ? "bg-olive-soft" : dimmed ? "opacity-60" : ""
+        focused ? "bg-positive-soft" : dimmed ? "opacity-60" : ""
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
-        <span className="tabular rounded-sm border border-line px-1">{item.index}</span>
+      <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
+        <span className="tabular rounded-control border border-border px-1">{item.index}</span>
         {item.urgency === "high" && <Chip tone="cost">urgent</Chip>}
         {item.topic && <Chip>{titleCase(item.topic)}</Chip>}
         <span>{item.sourceName}</span>
@@ -269,22 +269,22 @@ function EvidenceLine({
       </div>
       <Link
         href={`/feed/${item.articleId}`}
-        className="mt-1 block text-sm font-medium hover:underline"
+        className="mt-1 block text-body font-medium hover:underline"
       >
         {item.title}
       </Link>
-      {item.summary && <p className="mt-0.5 text-xs text-ink-muted">{item.summary}</p>}
+      {item.summary && <p className="mt-0.5 text-small text-text-muted">{item.summary}</p>}
       {(item.figures.length > 0 || item.band) && (
-        <p className="tabular mt-1 text-2xs text-ink-subtle">
+        <p className="tabular mt-1 text-min text-text-subtle">
           {item.figures.join(" · ")}
           {item.band && (
-            <span className={cn(item.figures.length > 0 && "ml-2", "font-medium text-ink")}>
+            <span className={cn(item.figures.length > 0 && "ml-2", "font-medium text-text")}>
               {item.band}
             </span>
           )}
         </p>
       )}
-      {item.why && <p className="mt-0.5 text-2xs text-ink-subtle">{item.why}</p>}
+      {item.why && <p className="mt-0.5 text-min text-text-subtle">{item.why}</p>}
     </li>
   );
 }

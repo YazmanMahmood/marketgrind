@@ -101,7 +101,7 @@ function CompetitiveAnalysisPage() {
           action={
             <Link
               href="/competitors"
-              className="text-sm font-medium text-olive-ink hover:underline"
+              className="text-body font-medium text-positive-text hover:underline"
             >
               Choose competitors →
             </Link>
@@ -116,9 +116,9 @@ function CompetitiveAnalysisPage() {
               help="What we hold on each company in the period. Click a row to narrow the evidence below to it."
             />
             <CardBody className="overflow-x-auto p-0">
-              <table className="w-full text-sm">
+              <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-2xs font-medium tracking-[0.07em] text-ink-subtle uppercase">
+                  <tr className="border-b border-border text-left text-min font-medium tracking-[0.07em] text-text-subtle uppercase">
                     <th className="px-4 py-2">Company</th>
                     <th className="px-3 py-2">Mentions</th>
                     <th className="px-3 py-2">Reported</th>
@@ -146,7 +146,7 @@ function CompetitiveAnalysisPage() {
                   ))}
                 </tbody>
               </table>
-              <p className="px-4 py-3 text-2xs text-ink-subtle">
+              <p className="px-4 py-3 text-min text-text-subtle">
                 Counts only. There is no revenue, share or ranking column, because nothing we
                 hold supports one.
               </p>
@@ -179,41 +179,41 @@ function CompetitiveAnalysisPage() {
             />
             <CardBody className="space-y-4">
               {data.limitation && !data.written && (
-                <p className="text-sm text-ink-muted">{data.limitation}</p>
+                <p className="text-body text-text-muted">{data.limitation}</p>
               )}
               {!data.modelAvailable && !data.written && data.items.length > 0 && (
-                <p className="text-xs text-ink-subtle">
+                <p className="text-small text-text-subtle">
                   The brief needs Gemini, which is not configured on this deployment. The
                   matrix and the evidence do not.
                 </p>
               )}
               {write.isError && (
-                <p role="alert" className="text-sm text-terracotta-ink">
+                <p role="alert" className="text-body text-negative-text">
                   {(write.error as Error).message}
                 </p>
               )}
 
               {data.written && (
                 <>
-                  {data.overall && <p className="text-sm">{data.overall}</p>}
+                  {data.overall && <p className="text-body">{data.overall}</p>}
                   <div className="grid gap-4 lg:grid-cols-2">
                     {data.briefs.map((brief) => (
                       <BriefCard key={brief.name} brief={brief} onCite={setFocus} />
                     ))}
                   </div>
                   {data.gaps.length > 0 && (
-                    <div className="border-t border-line pt-3">
-                      <p className="mb-1 text-2xs tracking-wide text-ink-subtle uppercase">
+                    <div className="border-t border-border pt-3">
+                      <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">
                         What this evidence cannot tell you
                       </p>
-                      <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-muted">
+                      <ul className="list-disc space-y-0.5 pl-4 text-small text-text-muted">
                         {data.gaps.map((gap, index) => (
                           <li key={index}>{gap}</li>
                         ))}
                       </ul>
                     </div>
                   )}
-                  <p className="text-2xs text-ink-subtle">
+                  <p className="text-min text-text-subtle">
                     Written by a model from the evidence below and nothing else. It is a
                     reading, not a finding; the numbers are how you check it.
                   </p>
@@ -232,7 +232,7 @@ function CompetitiveAnalysisPage() {
                   <button
                     type="button"
                     onClick={() => setCompany(null)}
-                    className="text-xs text-ink-subtle hover:text-ink"
+                    className="text-small text-text-subtle hover:text-text"
                   >
                     Show everyone
                   </button>
@@ -241,13 +241,13 @@ function CompetitiveAnalysisPage() {
             />
             <CardBody className="p-0">
               {shownItems.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-ink-muted">
+                <p className="px-4 py-6 text-center text-body text-text-muted">
                   {data.items.length === 0
                     ? "Nothing recorded in this period."
                     : "Nothing recorded for this company in this period."}
                 </p>
               ) : (
-                <ol className="divide-y divide-line">
+                <ol className="divide-y divide-border">
                   {shownItems.map((item) => (
                     <EvidenceLine
                       key={item.index}
@@ -289,13 +289,13 @@ function MatrixRow({
         }
       }}
       className={cn(
-        "cursor-pointer border-b border-line transition-colors last:border-b-0",
-        selected ? "bg-olive-soft" : "hover:bg-ivory"
+        "cursor-pointer border-b border-border transition-colors last:border-b-0",
+        selected ? "bg-positive-soft" : "hover:bg-sunken"
       )}
     >
       <td className="px-4 py-2.5">
         <span className="font-medium">{row.name}</span>
-        <span className="ml-2 text-2xs text-ink-subtle">
+        <span className="ml-2 text-min text-text-subtle">
           {titleCase(row.relationship)}
           {row.scale === "major" ? " · market leader" : row.scale === "peer" ? " · your size" : ""}
         </span>
@@ -307,7 +307,7 @@ function MatrixRow({
       {kinds.map((kind) => (
         <Count key={kind} value={row.kinds[kind] ?? 0} shade />
       ))}
-      <td className="px-3 py-2.5 text-xs text-ink-subtle">
+      <td className="px-3 py-2.5 text-small text-text-subtle">
         {row.latest ? fullDate(row.latest) : "—"}
       </td>
     </tr>
@@ -319,14 +319,14 @@ function Count({ value, shade }: { value: number; shade?: boolean }) {
     <td className="px-3 py-2.5">
       <span
         className={cn(
-          "tabular inline-block min-w-[1.5rem] rounded-sm px-1.5 py-0.5 text-center text-xs",
+          "tabular inline-block min-w-[1.5rem] rounded-control px-1.5 py-0.5 text-center text-small",
           value === 0
-            ? "text-ink-subtle"
+            ? "text-text-subtle"
             : shade
               ? value >= 3
-                ? "bg-terracotta-soft text-terracotta-ink"
-                : "bg-olive-soft text-olive-ink"
-              : "text-ink"
+                ? "bg-negative-soft text-negative-text"
+                : "bg-positive-soft text-positive-text"
+              : "text-text"
         )}
       >
         {value}
@@ -343,9 +343,9 @@ function BriefCard({
   onCite: (index: number) => void;
 }) {
   return (
-    <div className="rounded-md border border-line p-3">
+    <div className="rounded-control border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{brief.name}</span>
+        <span className="text-body font-medium">{brief.name}</span>
         {brief.pressure && (
           <Chip
             tone={
@@ -360,18 +360,18 @@ function BriefCard({
           </Chip>
         )}
       </div>
-      {brief.summary && <p className="mt-1 text-sm text-ink-muted">{brief.summary}</p>}
+      {brief.summary && <p className="mt-1 text-body text-text-muted">{brief.summary}</p>}
       {brief.moves.length > 0 && (
         <ul className="mt-2 space-y-1.5">
           {brief.moves.map((move, index) => (
-            <li key={index} className="text-sm">
+            <li key={index} className="text-body">
               {move.text}{" "}
               {move.refs.map((ref) => (
                 <button
                   key={ref}
                   type="button"
                   onClick={() => onCite(ref)}
-                  className="tabular ml-0.5 rounded-sm border border-line px-1 text-2xs text-ink-subtle hover:border-olive hover:text-ink"
+                  className="tabular ml-0.5 rounded-control border border-border px-1 text-min text-text-subtle hover:border-positive hover:text-text"
                   title="Show the evidence"
                 >
                   {ref}
@@ -381,7 +381,7 @@ function BriefCard({
           ))}
         </ul>
       )}
-      {brief.why && <p className="mt-2 text-xs text-ink-subtle">{brief.why}</p>}
+      {brief.why && <p className="mt-2 text-small text-text-subtle">{brief.why}</p>}
     </div>
   );
 }
@@ -404,14 +404,14 @@ function EvidenceLine({
       id={`evidence-${item.index}`}
       className={cn(
         "px-4 py-3 transition-colors",
-        focused ? "bg-olive-soft" : dimmed ? "opacity-60" : ""
+        focused ? "bg-positive-soft" : dimmed ? "opacity-60" : ""
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="tabular rounded-sm border border-line px-1 text-2xs text-ink-subtle">
+        <span className="tabular rounded-control border border-border px-1 text-min text-text-subtle">
           {item.index}
         </span>
-        <span className="text-sm font-medium">{item.company}</span>
+        <span className="text-body font-medium">{item.company}</span>
         <Chip>{titleCase(item.kind)}</Chip>
         <Chip tone={item.source === "article" ? "neutral" : "caution"}>
           {item.source === "article"
@@ -421,15 +421,15 @@ function EvidenceLine({
               : "on their website"}
         </Chip>
         {item.verification === "assessed" && <Chip tone="caution">our reading</Chip>}
-        <span className="ml-auto text-2xs text-ink-subtle">{fullDate(item.occurredOn)}</span>
+        <span className="ml-auto text-min text-text-subtle">{fullDate(item.occurredOn)}</span>
       </div>
-      <p className="mt-1 text-sm">{item.headline}</p>
+      <p className="mt-1 text-body">{item.headline}</p>
       {item.evidence && item.evidence !== item.headline && (
-        <blockquote className="mt-1 border-l-2 border-line pl-3 text-xs text-ink-muted italic">
+        <blockquote className="mt-1 border-l-2 border-border pl-3 text-small text-text-muted italic">
           “{item.evidence}”
         </blockquote>
       )}
-      <p className="mt-1 text-2xs text-ink-subtle">
+      <p className="mt-1 text-min text-text-subtle">
         {external ? (
           <a href={external} target="_blank" rel="noopener noreferrer" className="hover:underline">
             Open the source

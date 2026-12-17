@@ -130,15 +130,15 @@ function SourcesPage() {
               formEvent.preventDefault();
               update({ q: draft.trim() || undefined });
             }}
-            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-md border border-line px-2.5 py-1.5 focus-within:border-line-strong"
+            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-control border border-border px-2.5 py-1.5 focus-within:border-border-control"
           >
-            <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+            <Search className="h-3.5 w-3.5 shrink-0 text-text-subtle" aria-hidden="true" />
             <input
               value={draft}
               onChange={(inputEvent) => setDraft(inputEvent.target.value)}
               placeholder="Search by name or domain"
               aria-label="Search sources"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-ink-subtle"
+              className="w-full bg-transparent text-body outline-none placeholder:text-text-subtle"
             />
             {draft && (
               <button
@@ -148,7 +148,7 @@ function SourcesPage() {
                   setDraft("");
                   update({ q: undefined });
                 }}
-                className="text-ink-subtle hover:text-ink"
+                className="text-text-subtle hover:text-text"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -185,7 +185,7 @@ function SourcesPage() {
             help="Sources that reached you come first. Published is everything a source put out in the period; reached is how much of that matched you."
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {visible.map((item) => (
                 <SourceRow key={item.id} item={item} />
               ))}
@@ -195,11 +195,11 @@ function SourcesPage() {
       )}
 
       {show === "on" && hidden > 0 && visible.length > 0 && (
-        <p className="text-xs text-ink-subtle">
+        <p className="text-small text-text-subtle">
           {hidden} more source{hidden === 1 ? " is" : "s are"} listed but switched off.{" "}
           <button
             type="button"
-            className="underline hover:text-ink"
+            className="underline hover:text-text"
             onClick={() => update({ show: "all" })}
           >
             Show all {data.summary.total}
@@ -217,11 +217,11 @@ function SourceRow({ item }: { item: SourceEntry }) {
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{item.name}</span>
+          <span className="text-body font-medium">{item.name}</span>
           <Chip tone={state.tone}>{state.label}</Chip>
-          <span className="text-2xs text-ink-subtle">{item.domain}</span>
+          <span className="text-min text-text-subtle">{item.domain}</span>
         </div>
-        <p className="mt-0.5 text-2xs text-ink-subtle">
+        <p className="mt-0.5 text-min text-text-subtle">
           Tier {item.tier} · {titleCase(item.category)} · {titleCase(item.language)} · {item.method.toUpperCase()}
           {state.explain && <> · {state.explain}</>}
           {item.lastNewItemAt && (
@@ -232,25 +232,25 @@ function SourceRow({ item }: { item: SourceEntry }) {
           )}
         </p>
         {item.latestTitle && item.latestArticleId && (
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-small text-text-muted">
             Latest for you:{" "}
             <Link href={`/feed/${item.latestArticleId}`} className="hover:underline">
               {item.latestTitle}
             </Link>
             {item.latestPublishedAt && (
-              <span className="text-ink-subtle"> · {fullDate(item.latestPublishedAt)}</span>
+              <span className="text-text-subtle"> · {fullDate(item.latestPublishedAt)}</span>
             )}
           </p>
         )}
       </div>
       <dl className="flex shrink-0 gap-4 text-right">
         <div>
-          <dt className="text-2xs text-ink-subtle">published</dt>
-          <dd className="text-sm tabular-nums">{item.published}</dd>
+          <dt className="text-min text-text-subtle">published</dt>
+          <dd className="text-body tabular-nums">{item.published}</dd>
         </div>
         <div>
-          <dt className="text-2xs text-ink-subtle">reached you</dt>
-          <dd className="text-sm font-medium tabular-nums">{item.reached}</dd>
+          <dt className="text-min text-text-subtle">reached you</dt>
+          <dd className="text-body font-medium tabular-nums">{item.reached}</dd>
         </div>
       </dl>
     </li>

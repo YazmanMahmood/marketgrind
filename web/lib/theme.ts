@@ -2,8 +2,8 @@
  * Light and dark, as an external store.
  *
  * Three preferences — light, dark, or follow the system — but the page only
- * ever carries one of two resolved values on `<html data-theme>`, and the
- * stylesheet keys off that attribute alone. Keeping "system" out of the CSS
+ * ever carries one of two resolved values -- the `dark` class on `<html>`,
+ * or its absence -- and the stylesheet keys off that class alone. Keeping "system" out of the CSS
  * means there is exactly one place that decides what the system says, and
  * it is here.
  *
@@ -61,11 +61,16 @@ export function getServerPreference(): ThemePreference {
   return "system";
 }
 
-/** Write the resolved value onto the document, where the stylesheet reads it. */
+/**
+ * Write the resolved value onto the document, where the stylesheet reads it.
+ *
+ * The class and nothing else: `color-scheme` is set per mode in the
+ * stylesheet (`:root` light, `.dark` dark), so native controls follow this
+ * toggle rather than the operating system. Setting it inline here would
+ * override that for no gain.
+ */
 export function applyTheme(theme: ResolvedTheme): void {
-  const root = document.documentElement;
-  root.setAttribute("data-theme", theme);
-  root.style.colorScheme = theme;
+  document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
 export function setThemePreference(preference: ThemePreference): void {
@@ -122,4 +127,4 @@ export function subscribeTheme(listener: () => void): () => void {
  */
 export const THEME_BOOT_SCRIPT = `(function(){try{var s=localStorage.getItem(${JSON.stringify(
   THEME_KEY
-)});var t=s==="light"||s==="dark"?s:(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var r=document.documentElement;r.setAttribute("data-theme",t);r.style.colorScheme=t;}catch(e){}})();`;
+)});var t=s==="light"||s==="dark"?s:(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");var c=document.documentElement.classList;if(t==="dark")c.add("dark");else c.remove("dark");}catch(e){}})();`;

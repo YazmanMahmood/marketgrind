@@ -131,15 +131,15 @@ function CompaniesPage() {
               formEvent.preventDefault();
               update({ q: draft.trim() || undefined });
             }}
-            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-md border border-line px-2.5 py-1.5 focus-within:border-line-strong"
+            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-control border border-border px-2.5 py-1.5 focus-within:border-border-control"
           >
-            <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+            <Search className="h-3.5 w-3.5 shrink-0 text-text-subtle" aria-hidden="true" />
             <input
               value={draft}
               onChange={(inputEvent) => setDraft(inputEvent.target.value)}
               placeholder="Search by name"
               aria-label="Search companies"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-ink-subtle"
+              className="w-full bg-transparent text-body outline-none placeholder:text-text-subtle"
             />
             {draft && (
               <button
@@ -149,7 +149,7 @@ function CompaniesPage() {
                   setDraft("");
                   update({ q: undefined });
                 }}
-                className="text-ink-subtle hover:text-ink"
+                className="text-text-subtle hover:text-text"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -165,7 +165,7 @@ function CompaniesPage() {
             value={scope}
             onChange={(value) => update({ scope: value === "all" ? "all" : undefined })}
           />
-          <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
+          <Link href="/competitors" className="text-small text-text-subtle hover:text-text">
             Your watchlist →
           </Link>
         </CardBody>
@@ -189,7 +189,7 @@ function CompaniesPage() {
             help="Mentions are articles that named the company. Nothing about size, sector or ownership is inferred."
           />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.items.map((item) => (
                 <CompanyRow
                   key={item.key}
@@ -229,7 +229,7 @@ function CompanyRow({
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{item.name}</span>
+          <span className="text-body font-medium">{item.name}</span>
           <Chip>
             {item.mentions} mention{item.mentions === 1 ? "" : "s"}
           </Chip>
@@ -238,19 +238,19 @@ function CompanyRow({
           )}
         </div>
         {item.latestTitle && item.latestArticleId && (
-          <p className="mt-1 text-xs text-ink-muted">
+          <p className="mt-1 text-small text-text-muted">
             <Link href={`/feed/${item.latestArticleId}`} className="hover:underline">
               {item.latestTitle}
             </Link>
-            {item.latestSource && <span className="text-ink-subtle"> · {item.latestSource}</span>}
+            {item.latestSource && <span className="text-text-subtle"> · {item.latestSource}</span>}
           </p>
         )}
-        <p className="mt-0.5 text-2xs text-ink-subtle">{seenLine(item)}</p>
+        <p className="mt-0.5 text-min text-text-subtle">{seenLine(item)}</p>
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
         {item.trackedId !== null ? (
-          <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
+          <Link href="/competitors" className="text-small text-text-subtle hover:text-text">
             On your watchlist
           </Link>
         ) : choosing ? (

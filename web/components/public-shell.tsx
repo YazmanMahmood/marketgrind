@@ -21,26 +21,26 @@ export function PublicShell({
   wide?: boolean;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-ivory">
-      <header className="border-b border-line">
+    <div className="flex min-h-screen flex-col bg-bg">
+      <header className="border-b border-border">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span
               aria-hidden="true"
-              className="grid h-7 w-7 place-items-center rounded-full bg-charcoal font-serif text-sm leading-none text-ivory"
+              className="grid h-7 w-7 place-items-center rounded-full bg-primary font-serif text-body leading-none text-on-primary"
             >
               M
             </span>
-            <span className="font-serif text-lg tracking-tight">{SITE_NAME}</span>
+            <span className="font-serif text-h3 tracking-tight">{SITE_NAME}</span>
           </Link>
           <nav aria-label="Account" className="flex items-center gap-3">
             <ThemeToggle />
-            <Link href="/login" className="text-sm text-ink-muted hover:text-ink">
+            <Link href="/login" className="text-body text-text-muted hover:text-text">
               Sign in
             </Link>
             <Link
               href="/register"
-              className="rounded-md bg-charcoal px-3 py-1.5 text-sm font-medium text-ivory hover:bg-charcoal/90"
+              className="rounded-control bg-primary px-3 py-1.5 text-body font-medium text-on-primary hover:bg-primary/90"
             >
               Create an account
             </Link>
@@ -55,14 +55,14 @@ export function PublicShell({
         {children}
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-ink-muted sm:px-6">
+      <footer className="border-t border-border">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-small text-text-muted sm:px-6">
           <p>{SITE_NAME}</p>
           <nav aria-label="Legal" className="flex gap-4">
-            <Link href="/privacy" className="hover:text-ink">
+            <Link href="/privacy" className="hover:text-text">
               Privacy
             </Link>
-            <Link href="/terms" className="hover:text-ink">
+            <Link href="/terms" className="hover:text-text">
               Terms
             </Link>
           </nav>
@@ -89,10 +89,10 @@ export function Prose({
   children: React.ReactNode;
 }) {
   return (
-    <article className="space-y-6 text-sm leading-relaxed text-ink">
+    <article className="space-y-6 text-body leading-relaxed text-text">
       <header>
-        <h1 className="font-serif text-3xl leading-tight tracking-tight">{title}</h1>
-        <p className="mt-2 text-xs text-ink-muted">
+        <h1 className="font-serif text-h1 leading-tight tracking-tight">{title}</h1>
+        <p className="mt-2 text-small text-text-muted">
           Last updated <time dateTime={updated}>{updated}</time>
         </p>
       </header>
@@ -104,7 +104,7 @@ export function Prose({
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+      <h2 className="text-body font-semibold tracking-tight">{title}</h2>
       {children}
     </section>
   );

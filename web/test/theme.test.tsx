@@ -35,8 +35,7 @@ function stubSystem(dark: boolean) {
 
 beforeEach(() => {
   localStorage.clear();
-  document.documentElement.removeAttribute("data-theme");
-  document.documentElement.style.colorScheme = "";
+  document.documentElement.classList.remove("dark");
 });
 
 afterEach(() => {
@@ -59,8 +58,7 @@ describe("the preference", () => {
     stubSystem(false);
     setThemePreference("dark");
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expect(document.documentElement.style.colorScheme).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(localStorage.getItem(THEME_KEY)).toBe("dark");
   });
 
@@ -71,13 +69,13 @@ describe("the preference", () => {
 
     // Nothing stored means the next device, or the next sunset, decides.
     expect(localStorage.getItem(THEME_KEY)).toBeNull();
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("falls back to light where the system cannot be asked", () => {
     // No matchMedia at all. The store must not throw, and must still paint.
     setThemePreference("system");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });
 
@@ -90,7 +88,7 @@ describe("the boot script", () => {
 
     new Function(THEME_BOOT_SCRIPT)();
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
   it("asks the system when nothing is stored", () => {
@@ -98,7 +96,7 @@ describe("the boot script", () => {
 
     new Function(THEME_BOOT_SCRIPT)();
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 });
 
@@ -125,7 +123,7 @@ describe("the toggle", () => {
 
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute(
       "aria-checked",
       "true"

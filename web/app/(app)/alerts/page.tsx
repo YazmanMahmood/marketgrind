@@ -42,18 +42,18 @@ export default function AlertsPage() {
         title="Alerts"
         lede="Every email we sent you, newest first."
         action={
-          <Link href="/settings" className="text-xs text-ink-subtle hover:text-ink">
+          <Link href="/settings" className="text-small text-text-subtle hover:text-text">
             Change what you get →
           </Link>
         }
       />
 
       <Card>
-        <CardBody className="flex flex-wrap items-center gap-3 text-sm">
+        <CardBody className="flex flex-wrap items-center gap-3 text-body">
           {data.emailEnabled ? (
             <>
               <Chip tone="saving">email on</Chip>
-              <span className="text-ink-muted">
+              <span className="text-text-muted">
                 Urgent items go at once; the digest goes
                 {data.digestHour !== null
                   ? ` daily at ${String(data.digestHour).padStart(2, "0")}:00`
@@ -64,7 +64,7 @@ export default function AlertsPage() {
           ) : (
             <>
               <Chip>email off</Chip>
-              <span className="text-ink-muted">
+              <span className="text-text-muted">
                 Nothing is being sent. Turn email on in settings to get alerts.
               </span>
             </>
@@ -81,7 +81,7 @@ export default function AlertsPage() {
         <Card>
           <CardHeader title={`${data.total} sent`} />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.items.map((alert) => (
                 <AlertRow key={alert.id} alert={alert} />
               ))}
@@ -97,7 +97,7 @@ function AlertRow({ alert }: { alert: Alert }) {
   const delivered = alert.status === "sent";
   return (
     <li className="px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+      <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
         <Chip tone={alert.kind === "immediate" ? "cost" : "neutral"}>{titleCase(alert.kind)}</Chip>
         <Chip tone={delivered ? "saving" : "caution"}>{titleCase(alert.status)}</Chip>
         <span title={fullDate(alert.sentAt)}>{ago(alert.sentAt)}</span>
@@ -105,11 +105,11 @@ function AlertRow({ alert }: { alert: Alert }) {
           {alert.itemCount} item{alert.itemCount === 1 ? "" : "s"}
         </span>
       </div>
-      {alert.subject && <p className="mt-1 text-sm font-medium">{alert.subject}</p>}
+      {alert.subject && <p className="mt-1 text-body font-medium">{alert.subject}</p>}
       {alert.items.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {alert.items.map((item) => (
-            <li key={item.articleId} className="text-xs text-ink-muted">
+            <li key={item.articleId} className="text-small text-text-muted">
               <Link href={`/feed/${item.articleId}`} className="hover:underline">
                 {item.title}
               </Link>

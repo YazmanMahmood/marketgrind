@@ -43,7 +43,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       role="radiogroup"
       aria-label="Appearance"
       className={cn(
-        "inline-flex items-center rounded-md border border-line bg-paper p-0.5",
+        "inline-flex items-center rounded-control border border-border bg-surface p-0.5",
         className
       )}
     >
@@ -59,10 +59,10 @@ export function ThemeToggle({ className }: { className?: string }) {
             title={label}
             onClick={() => setThemePreference(value)}
             className={cn(
-              "grid h-6 w-7 place-items-center rounded-sm transition-colors",
+              "grid h-6 w-7 place-items-center rounded-control transition-colors",
               selected
-                ? "bg-ivory text-ink"
-                : "text-ink-subtle hover:text-ink"
+                ? "bg-bg text-text"
+                : "text-text-subtle hover:text-text"
             )}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />

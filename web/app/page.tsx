@@ -51,10 +51,10 @@ export default async function Home() {
       />
 
       <section className="py-8 sm:py-14">
-        <h1 className="max-w-2xl font-serif text-4xl leading-[1.1] tracking-tight sm:text-5xl">
+        <h1 className="max-w-2xl font-serif text-h1 leading-[1.1] tracking-tight sm:text-h1">
           {SITE_TAGLINE}
         </h1>
-        <p className="mt-5 max-w-xl text-base text-ink-muted">
+        <p className="mt-5 max-w-xl text-body text-text-muted">
           MarketGrind reads the Pakistani business press every day, keeps what concerns your
           business, and tells you what each change may cost you and what your competitors are
           doing about it.
@@ -62,21 +62,21 @@ export default async function Home() {
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="/register"
-            className="rounded-md bg-charcoal px-4 py-2 text-sm font-medium text-ivory hover:bg-charcoal/90"
+            className="rounded-control bg-primary px-4 py-2 text-body font-medium text-on-primary hover:bg-primary/90"
           >
             Create an account
           </Link>
           <Link
             href="/login"
-            className="rounded-md border border-line bg-paper px-4 py-2 text-sm hover:bg-ivory"
+            className="rounded-control border border-border bg-surface px-4 py-2 text-body hover:bg-sunken"
           >
             Sign in
           </Link>
         </div>
       </section>
 
-      <section aria-labelledby="what-you-get" className="border-t border-line py-10">
-        <h2 id="what-you-get" className="text-2xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+      <section aria-labelledby="what-you-get" className="border-t border-border py-10">
+        <h2 id="what-you-get" className="text-min font-medium tracking-[0.12em] text-text-muted uppercase">
           What you get
         </h2>
         <dl className="mt-6 grid gap-x-10 gap-y-8 sm:grid-cols-2">
@@ -111,11 +111,11 @@ export default async function Home() {
         </dl>
       </section>
 
-      <section className="border-t border-line py-10">
-        <h2 className="text-2xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+      <section className="border-t border-border py-10">
+        <h2 className="text-min font-medium tracking-[0.12em] text-text-muted uppercase">
           Built for
         </h2>
-        <p className="mt-4 max-w-2xl text-sm text-ink-muted">
+        <p className="mt-4 max-w-2xl text-body text-text-muted">
           Owners and managers of businesses in Pakistan — manufacturers, couriers, builders,
           traders, retailers — who need to know what moved before it reaches their costs, and
           who would rather read one page a morning than twelve newspapers.
@@ -128,8 +128,8 @@ export default async function Home() {
 function Feature({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-sm font-semibold tracking-tight">{title}</dt>
-      <dd className="mt-1.5 text-sm leading-relaxed text-ink-muted">{children}</dd>
+      <dt className="text-body font-semibold tracking-tight">{title}</dt>
+      <dd className="mt-1.5 text-body leading-relaxed text-text-muted">{children}</dd>
     </div>
   );
 }

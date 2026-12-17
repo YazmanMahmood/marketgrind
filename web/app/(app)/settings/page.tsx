@@ -50,8 +50,8 @@ export default function SettingsPage() {
     return (
       <Card>
         <CardBody>
-          <p className="text-sm">Settings could not be loaded.</p>
-          <p className="mt-1 text-xs text-ink-subtle">{(error as Error)?.message}</p>
+          <p className="text-body">Settings could not be loaded.</p>
+          <p className="mt-1 text-small text-text-subtle">{(error as Error)?.message}</p>
         </CardBody>
       </Card>
     );
@@ -101,19 +101,19 @@ function SaveRow({
     error instanceof ApiError ? error.message : error ? "That did not save." : null;
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3">
       <Button variant="primary" onClick={onSave} disabled={pending}>
         {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
         {label}
       </Button>
       {done && !error && (
-        <span className="inline-flex items-center gap-1 text-xs text-olive-ink">
+        <span className="inline-flex items-center gap-1 text-small text-positive-text">
           <Check className="h-3.5 w-3.5" />
           Saved
         </span>
       )}
       {message && (
-        <span role="alert" className="text-xs text-terracotta-ink">
+        <span role="alert" className="text-small text-negative-text">
           {message}
         </span>
       )}
@@ -172,8 +172,8 @@ function useSave<T>(
 function Label({ children, hint }: { children: React.ReactNode; hint?: string }) {
   return (
     <div>
-      <span className="text-xs font-medium text-ink-muted">{children}</span>
-      {hint && <p className="mt-0.5 text-2xs text-ink-subtle">{hint}</p>}
+      <span className="text-small font-medium text-text-muted">{children}</span>
+      {hint && <p className="mt-0.5 text-min text-text-subtle">{hint}</p>}
     </div>
   );
 }
@@ -204,11 +204,11 @@ function Field({
   const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div className={className}>
-      <label htmlFor={id} className="text-xs font-medium text-ink-muted">
+      <label htmlFor={id} className="text-small font-medium text-text-muted">
         {label}
       </label>
       {hint && (
-        <p id={hintId} className="mt-0.5 text-2xs text-ink-subtle">
+        <p id={hintId} className="mt-0.5 text-min text-text-subtle">
           {hint}
         </p>
       )}
@@ -230,7 +230,7 @@ function TextInput({
       {...props}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="mt-1 w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+      className="mt-1 w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
     />
   );
 }
@@ -252,7 +252,7 @@ function Select({
       {...props}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="mt-1 w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle"
+      className="mt-1 w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
     >
       {placeholder && <option value="">{placeholder}</option>}
       {options.map((option) => (
@@ -284,8 +284,8 @@ function Toggle({
         className="mt-0.5"
       />
       <span>
-        <span className="text-sm">{label}</span>
-        {hint && <span className="mt-0.5 block text-2xs text-ink-subtle">{hint}</span>}
+        <span className="text-body">{label}</span>
+        {hint && <span className="mt-0.5 block text-min text-text-subtle">{hint}</span>}
       </span>
     </label>
   );
@@ -316,10 +316,10 @@ function Chips({
           aria-pressed={chosen.includes(option.value)}
           onClick={() => onToggle(option.value)}
           className={
-            "rounded-md border px-2.5 py-1 text-xs transition-colors " +
+            "rounded-control border px-2.5 py-1 text-small transition-colors " +
             (chosen.includes(option.value)
-              ? "border-charcoal bg-charcoal text-ivory"
-              : "border-line bg-paper text-ink-muted hover:bg-ivory")
+              ? "border-primary bg-primary text-on-primary"
+              : "border-border bg-surface text-text-muted hover:bg-sunken")
           }
         >
           {option.label}
@@ -372,7 +372,7 @@ function EmailCard({ settings }: { settings: Settings }) {
               email back on does not clear it, so the page says so rather than
               letting somebody tick a box that will not take effect. */}
           {settings.email.suppressedReason === "bounced" && (
-            <p className="rounded-md border border-gold/25 bg-gold-soft px-3 py-2 text-xs text-gold-ink">
+            <p className="rounded-control border border-attention/25 bg-attention-soft px-3 py-2 text-small text-attention-text">
               Mail to your address bounced, so we stopped sending. Fix the
               address or get in touch — turning these back on will not restart
               it on its own.
@@ -451,7 +451,7 @@ function InterestsCard({ settings }: { settings: Settings }) {
                   type="button"
                   title="Remove"
                   onClick={() => setCities(cities.filter((item) => item !== city))}
-                  className="rounded-md border border-charcoal bg-charcoal px-2.5 py-1 text-xs text-ivory"
+                  className="rounded-control border border-primary bg-primary px-2.5 py-1 text-small text-on-primary"
                 >
                   {city} ×
                 </button>
@@ -638,9 +638,9 @@ function CostsCard({ settings }: { settings: Settings }) {
           ))}
         </div>
 
-        <p className="mt-2 text-2xs text-ink-subtle">
+        <p className="mt-2 text-min text-text-subtle">
           The first five add up to{" "}
-          <span className={mix > 100 ? "text-terracotta-ink" : "text-ink-muted"}>
+          <span className={mix > 100 ? "text-negative-text" : "text-text-muted"}>
             {Math.round(mix)}%
           </span>
           . They do not have to total exactly a hundred — whatever is missing is
@@ -740,14 +740,14 @@ function BriefCard({ settings }: { settings: Settings }) {
       />
       <CardBody>
         {!settings.briefAvailable && !brief && (
-          <p className="text-xs text-ink-subtle">
+          <p className="text-small text-text-subtle">
             This needs an analysis key, which is not set on this deployment.
           </p>
         )}
 
         {settings.briefAvailable && !brief && (
           <div>
-            <p className="text-xs text-ink-subtle">
+            <p className="text-small text-text-subtle">
               We can read your answers back to you — what we think you depend on
               and what is worth watching. You correct anything we get wrong, and
               only what you accept changes your alerts.
@@ -764,16 +764,16 @@ function BriefCard({ settings }: { settings: Settings }) {
         {brief && (
           <div className="space-y-3">
             {brief.awaitingReview && (
-              <div className="rounded-md border border-gold/25 bg-gold-soft px-3 py-2">
-                <p className="text-xs font-medium text-gold-ink">Awaiting your review</p>
-                <p className="mt-0.5 text-2xs text-gold-ink">
+              <div className="rounded-control border border-attention/25 bg-attention-soft px-3 py-2">
+                <p className="text-small font-medium text-attention-text">Awaiting your review</p>
+                <p className="mt-0.5 text-min text-attention-text">
                   This is our reading, not a fact about you. Tick what is right
                   and ignore the rest — nothing changes until you do.
                 </p>
               </div>
             )}
 
-            {brief.summary && <p className="text-sm leading-relaxed">{brief.summary}</p>}
+            {brief.summary && <p className="text-body leading-relaxed">{brief.summary}</p>}
 
             {brief.commodities.length > 0 && (
               <div>
@@ -807,16 +807,16 @@ function BriefCard({ settings }: { settings: Settings }) {
                 <Label>Risks we read into it</Label>
                 <ul className="mt-1.5 space-y-1.5">
                   {brief.risks.map((risk) => (
-                    <li key={risk.title} className="text-xs">
+                    <li key={risk.title} className="text-small">
                       <span className="font-medium">{risk.title}</span>
-                      {risk.why && <span className="text-ink-subtle"> — {risk.why}</span>}
+                      {risk.why && <span className="text-text-subtle"> — {risk.why}</span>}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
               {/* Nothing ticked means nothing to accept. Disabled rather than
                   hidden, so the button still says what the next step is. */}
               <Button
@@ -834,10 +834,10 @@ function BriefCard({ settings }: { settings: Settings }) {
                 Read it again
               </Button>
               {accept.isSuccess && !accept.error && (
-                <span className="text-xs text-olive-ink">Saved</span>
+                <span className="text-small text-positive-text">Saved</span>
               )}
               {brief.generatedAt && (
-                <span className="text-2xs text-ink-subtle">
+                <span className="text-min text-text-subtle">
                   Read {fullDate(brief.generatedAt)}
                 </span>
               )}
@@ -846,7 +846,7 @@ function BriefCard({ settings }: { settings: Settings }) {
         )}
 
         {generateError && (
-          <p role="alert" className="mt-2 text-xs text-terracotta-ink">
+          <p role="alert" className="mt-2 text-small text-negative-text">
             {generateError}
           </p>
         )}
@@ -909,7 +909,7 @@ function PasswordCard() {
           onSave={() => change.mutate()}
         />
         {change.isSuccess && (
-          <p className="mt-1 text-xs text-olive-ink">
+          <p className="mt-1 text-small text-positive-text">
             Password changed. Other devices have been signed out.
           </p>
         )}
@@ -935,13 +935,13 @@ function SessionsCard({ settings }: { settings: Settings }) {
           {settings.sessions.map((session) => (
             <li
               key={session.id}
-              className="flex items-start justify-between gap-3 border-b border-line pb-2 last:border-0 last:pb-0"
+              className="flex items-start justify-between gap-3 border-b border-border pb-2 last:border-0 last:pb-0"
             >
               <div className="min-w-0">
-                <p className="truncate text-xs">
+                <p className="truncate text-small">
                   {session.userAgent ?? "Unknown device"}
                 </p>
-                <p className="mt-0.5 text-2xs text-ink-subtle">
+                <p className="mt-0.5 text-min text-text-subtle">
                   {session.ipAddress ?? "address not recorded"} · started{" "}
                   {fullDate(session.createdAt)}
                 </p>
@@ -952,7 +952,7 @@ function SessionsCard({ settings }: { settings: Settings }) {
         </ul>
 
         {others.length === 0 ? (
-          <p className="mt-3 text-2xs text-ink-subtle">Nothing else is signed in.</p>
+          <p className="mt-3 text-min text-text-subtle">Nothing else is signed in.</p>
         ) : (
           <SaveRow
             label={`Sign out ${others.length} other session(s)`}

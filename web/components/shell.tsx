@@ -88,7 +88,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
       {/* ---------------------------------------------------------- sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-ivory",
+          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-bg",
           "transition-[width,transform] duration-200 ease-out",
           collapsed ? "w-16" : "w-60",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
@@ -98,13 +98,13 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
           <Link href="/overview" className="flex items-center gap-2.5 overflow-hidden">
             <Mark />
             {!collapsed && (
-              <span className="truncate font-serif text-lg tracking-tight">MarketGrind</span>
+              <span className="truncate font-serif text-h3 tracking-tight">MarketGrind</span>
             )}
           </Link>
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="ml-auto rounded-sm p-1 text-ink-subtle hover:text-ink lg:hidden"
+            className="ml-auto rounded-control p-1 text-text-subtle hover:text-text lg:hidden"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
@@ -114,9 +114,9 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
         <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
           <NavList items={main.items} pathname={pathname} collapsed={collapsed} />
           {rest.map((group) => (
-            <div key={group.label} className="mt-5 border-t border-line pt-4">
+            <div key={group.label} className="mt-5 border-t border-border pt-4">
               {!collapsed && (
-                <p className="px-2.5 pb-1.5 text-2xs font-medium tracking-[0.12em] text-ink-subtle uppercase">
+                <p className="px-2.5 pb-1.5 text-min font-medium tracking-[0.12em] text-text-subtle uppercase">
                   {group.label}
                 </p>
               )}
@@ -126,16 +126,16 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
         </nav>
 
         {/* ------------------------------------------------------- the reader */}
-        <div className="border-t border-line p-3">
+        <div className="border-t border-border p-3">
           {me && !collapsed && (
             <div className="mb-3 flex items-center gap-2.5 px-1">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-charcoal font-serif text-xs text-ivory">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary font-serif text-small text-on-primary">
                 {initial}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{who}</p>
+                <p className="truncate text-body font-medium">{who}</p>
                 {me.business?.industryLabel && (
-                  <p className="truncate text-2xs text-ink-subtle">{me.business.industryLabel}</p>
+                  <p className="truncate text-min text-text-subtle">{me.business.industryLabel}</p>
                 )}
               </div>
             </div>
@@ -152,7 +152,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(!collapsed)}
-                className="hidden rounded-md p-1.5 text-ink-subtle hover:bg-paper hover:text-ink lg:grid"
+                className="hidden rounded-control p-1.5 text-text-subtle hover:bg-sunken hover:text-text lg:grid"
                 aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
                 title={collapsed ? "Expand" : "Collapse"}
               >
@@ -174,11 +174,11 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
           collapsed ? "lg:pl-16" : "lg:pl-60"
         )}
       >
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-ivory/90 px-4 backdrop-blur-sm lg:hidden">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-bg/90 px-4 backdrop-blur-sm lg:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="rounded-sm p-1 text-ink-muted hover:text-ink"
+            className="rounded-control p-1 text-text-muted hover:text-text"
             aria-label="Open navigation"
             aria-expanded={mobileOpen}
           >
@@ -186,7 +186,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
           </button>
           <Link href="/overview" className="flex items-center gap-2">
             <Mark />
-            <span className="font-serif text-base tracking-tight">MarketGrind</span>
+            <span className="font-serif text-body tracking-tight">MarketGrind</span>
           </Link>
         </header>
 
@@ -201,7 +201,7 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
 /** The mark: a serif M on a charcoal disc. The one place the brand is drawn. */
 function Mark() {
   return (
-    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-charcoal font-serif text-sm leading-none text-ivory">
+    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary font-serif text-body leading-none text-on-primary">
       M
     </span>
   );
@@ -224,20 +224,20 @@ function NavList({
         const Icon = item.icon;
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         const row = cn(
-          "flex items-center gap-3 rounded-md transition-colors",
-          small ? "px-2.5 py-1 text-xs" : "px-2.5 py-[7px] text-sm",
+          "flex items-center gap-3 rounded-control transition-colors",
+          small ? "px-2.5 py-1 text-small" : "px-2.5 py-[7px] text-body",
           collapsed && "justify-center px-0"
         );
 
         if (!item.ready) {
           return (
             <li key={item.href}>
-              <span className={cn(row, "cursor-default text-ink-subtle/70")} title="Not built yet">
+              <span className={cn(row, "cursor-default text-text-subtle/70")} title="Not built yet">
                 <Icon className="h-4 w-4 shrink-0" />
                 {!collapsed && (
                   <>
                     <span className="truncate">{item.label}</span>
-                    <span className="ml-auto text-2xs text-ink-subtle/60">soon</span>
+                    <span className="ml-auto text-min text-text-subtle/60">soon</span>
                   </>
                 )}
               </span>
@@ -254,12 +254,12 @@ function NavList({
               className={cn(
                 row,
                 active
-                  ? "bg-paper font-medium text-ink shadow-[var(--shadow-card)]"
-                  : "text-ink-muted hover:bg-paper/70 hover:text-ink"
+                  ? "bg-surface font-medium text-text "
+                  : "text-text-muted hover:bg-sunken/70 hover:text-text"
               )}
             >
               <Icon
-                className={cn("h-4 w-4 shrink-0", active ? "text-olive" : "text-ink-subtle")}
+                className={cn("h-4 w-4 shrink-0", active ? "text-positive" : "text-text-subtle")}
               />
               {!collapsed && <span className="truncate">{item.label}</span>}
             </Link>
@@ -296,7 +296,7 @@ function SignOutButton() {
       disabled={signOut.isPending}
       aria-label="Sign out"
       title="Sign out"
-      className="grid rounded-md p-1.5 text-ink-subtle transition-colors hover:bg-paper hover:text-ink disabled:opacity-50"
+      className="grid rounded-control p-1.5 text-text-subtle transition-colors hover:bg-sunken hover:text-text disabled:opacity-50"
     >
       <LogOut className="h-4 w-4" />
     </button>

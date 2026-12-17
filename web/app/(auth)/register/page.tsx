@@ -74,7 +74,7 @@ export default function RegisterPage() {
   return (
     <Card>
       <CardBody className="px-5 py-5">
-        <h1 className="text-sm font-semibold tracking-tight">Create an account</h1>
+        <h1 className="text-body font-semibold tracking-tight">Create an account</h1>
 
         <form
           className="mt-4 space-y-3"
@@ -109,7 +109,7 @@ export default function RegisterPage() {
                 type="button"
                 onClick={() => setShowPassword((on) => !on)}
                 aria-pressed={showPassword}
-                className="text-2xs text-ink-subtle hover:text-ink"
+                className="text-min text-text-subtle hover:text-text"
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
@@ -118,7 +118,7 @@ export default function RegisterPage() {
           {message && (
             <p
               role="alert"
-              className="rounded-md border border-terracotta/20 bg-terracotta-soft px-3 py-2 text-xs text-terracotta-ink"
+              className="rounded-control border border-negative/20 bg-negative-soft px-3 py-2 text-small text-negative-text"
             >
               {message}
             </p>
@@ -135,9 +135,9 @@ export default function RegisterPage() {
           </Button>
         </form>
 
-        <p className="mt-4 text-xs text-ink-subtle">
+        <p className="mt-4 text-small text-text-subtle">
           Already have one?{" "}
-          <Link href="/login" className="text-ink underline underline-offset-2">
+          <Link href="/login" className="text-text underline underline-offset-2">
             Sign in
           </Link>
           .
@@ -171,7 +171,7 @@ function Field({
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <label htmlFor={id} className="text-xs font-medium text-ink-muted">
+        <label htmlFor={id} className="text-small font-medium text-text-muted">
           {label}
         </label>
         {trailing}
@@ -183,14 +183,14 @@ function Field({
         aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
         className={
-          "mt-1 w-full rounded-md border bg-paper px-3 py-1.5 text-sm outline-none focus:border-ink-subtle " +
-          (error ? "border-terracotta/50" : "border-line")
+          "mt-1 w-full rounded-control border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control " +
+          (error ? "border-negative/50" : "border-border")
         }
       />
       {error ? (
-        <span className="mt-1 block text-2xs text-terracotta-ink">{error}</span>
+        <span className="mt-1 block text-min text-negative-text">{error}</span>
       ) : (
-        hint && <span className="mt-1 block text-2xs text-ink-subtle">{hint}</span>
+        hint && <span className="mt-1 block text-min text-text-subtle">{hint}</span>
       )}
     </div>
   );

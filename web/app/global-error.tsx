@@ -30,16 +30,16 @@ export default function GlobalError({
         <style>{`
           :root { color-scheme: light dark; }
           body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-                 background: #f5f4ef; color: #292b29;
+                 background: #f7f6f2; color: #1f211f;
                  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-          @media (prefers-color-scheme: dark) { body { background: #1b1b19; color: #e9e7df; } }
+          @media (prefers-color-scheme: dark) { body { background: #161715; color: #ecebe6; } }
           main { max-width: 28rem; padding: 1.5rem; text-align: center; }
           h1 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
                font-size: 1.5rem; font-weight: 400; margin: 0.5rem 0 0; }
           p { margin: 0.75rem 0 0; font-size: 0.875rem; opacity: 0.8; }
           button { margin-top: 1.5rem; padding: 0.4rem 0.9rem; border-radius: 5px; border: 0;
-                   background: #292b29; color: #f5f4ef; font: inherit; font-weight: 500; cursor: pointer; }
-          @media (prefers-color-scheme: dark) { button { background: #e9e7df; color: #1b1b19; } }
+                   background: #1f211f; color: #ffffff; font: inherit; font-weight: 500; cursor: pointer; }
+          @media (prefers-color-scheme: dark) { button { background: #ecebe6; color: #161715; } }
         `}</style>
       </head>
       <body>

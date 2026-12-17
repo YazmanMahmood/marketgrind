@@ -163,7 +163,7 @@ export default function DependenciesPage() {
                 onChange={(event) => setDraft(event.target.value)}
                 aria-label="Something you buy"
                 placeholder="Scaffolding, shuttering ply, bitumen…"
-                className="min-w-0 flex-1 rounded-md border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-olive"
+                className="min-w-0 flex-1 rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-positive"
                 maxLength={120}
               />
               <Button variant="primary" type="submit" disabled={draft.trim().length < 2 || add.isPending}>
@@ -172,8 +172,8 @@ export default function DependenciesPage() {
             </form>
 
             {data.available.length > 0 && (
-              <div className="mt-3 border-t border-line pt-3">
-                <p className="mb-2 text-xs text-ink-subtle">
+              <div className="mt-3 border-t border-border pt-3">
+                <p className="mb-2 text-small text-text-subtle">
                   Common for {data.industryLabel?.toLowerCase() ?? "your industry"}, not on your list:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -182,7 +182,7 @@ export default function DependenciesPage() {
                       key={item.slug}
                       type="button"
                       onClick={() => add.mutate(item.label)}
-                      className="inline-flex items-center gap-1 rounded-sm border border-line px-2 py-1 text-2xs hover:border-olive hover:text-olive-ink"
+                      className="inline-flex items-center gap-1 rounded-control border border-border px-2 py-1 text-min hover:border-positive hover:text-positive-text"
                     >
                       <Plus className="size-3" /> {item.label}
                     </button>
@@ -192,8 +192,8 @@ export default function DependenciesPage() {
             )}
 
             {dismissed.length > 0 && (
-              <div className="mt-3 border-t border-line pt-3">
-                <p className="mb-2 text-xs text-ink-subtle">
+              <div className="mt-3 border-t border-border pt-3">
+                <p className="mb-2 text-small text-text-subtle">
                   Removed earlier — adding one back restores what we already knew about it:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -202,7 +202,7 @@ export default function DependenciesPage() {
                       key={item.slug}
                       type="button"
                       onClick={() => toggle.mutate({ slug: item.slug, enabled: true })}
-                      className="inline-flex items-center gap-1 rounded-sm border border-line px-2 py-1 text-2xs text-ink-subtle hover:border-olive hover:text-olive-ink"
+                      className="inline-flex items-center gap-1 rounded-control border border-border px-2 py-1 text-min text-text-subtle hover:border-positive hover:text-positive-text"
                     >
                       <Check className="size-3" /> {item.label}
                     </button>
@@ -313,9 +313,9 @@ function DependencyCard({
   return (
     <div
       className={cn(
-        "relative rounded-md border p-3 transition-colors",
-        expanded ? "border-olive bg-olive/5" : "border-line",
-        has ? "cursor-pointer hover:border-olive" : "cursor-pointer hover:border-line-strong"
+        "relative rounded-control border p-3 transition-colors",
+        expanded ? "border-positive bg-positive/5" : "border-border",
+        has ? "cursor-pointer hover:border-positive" : "cursor-pointer hover:border-border-control"
       )}
       onClick={onOpen}
       role="button"
@@ -340,29 +340,29 @@ function DependencyCard({
             event.stopPropagation();
             onRemove();
           }}
-          className="absolute right-1.5 top-1.5 rounded-sm p-0.5 text-ink-subtle hover:bg-terracotta/10 hover:text-terracotta-ink"
+          className="absolute right-1.5 top-1.5 rounded-control p-0.5 text-text-subtle hover:bg-negative/10 hover:text-negative-text"
         >
           <X className="size-3.5" />
         </button>
       )}
 
-      <p className="pr-5 text-sm font-medium">{item.label}</p>
+      <p className="pr-5 text-body font-medium">{item.label}</p>
 
       {has ? (
         <>
-          <p className="tabular mt-1 text-lg leading-none font-semibold">
+          <p className="tabular mt-1 text-h3 leading-none font-semibold">
             {item.latestValue !== null ? item.latestValue.toLocaleString() : "—"}
-            <span className="ml-1 text-2xs font-normal text-ink-subtle">{item.unit}</span>
+            <span className="ml-1 text-min font-normal text-text-subtle">{item.unit}</span>
           </p>
-          <p className="mt-1.5 text-2xs text-ink-subtle">
+          <p className="mt-1.5 text-min text-text-subtle">
             {item.observations} {item.observations === 1 ? "reading" : "readings"} collected
           </p>
         </>
       ) : (
         <>
-          <p className="mt-1 text-xs text-ink-subtle">No price collected yet</p>
+          <p className="mt-1 text-small text-text-subtle">No price collected yet</p>
           {item.unit && (
-            <p className="mt-1.5 text-2xs text-ink-subtle">
+            <p className="mt-1.5 text-min text-text-subtle">
               Would be quoted in {item.unit}
             </p>
           )}
@@ -395,10 +395,10 @@ function HistoryPanel({
   });
 
   return (
-    <div className="mt-4 rounded-lg border border-line bg-paper-raised p-4">
+    <div className="mt-4 rounded-card border border-border bg-paper-raised p-4">
       {isLoading && <Skeleton className="h-56" />}
       {error && (
-        <p className="py-6 text-center text-xs text-ink-subtle">
+        <p className="py-6 text-center text-small text-text-subtle">
           Could not load the price history for this.
         </p>
       )}
@@ -420,8 +420,8 @@ function History({
     <>
       <header className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold">{history.label}</h3>
-          <p className="mt-0.5 text-2xs text-ink-subtle">
+          <h3 className="text-body font-semibold">{history.label}</h3>
+          <p className="mt-0.5 text-min text-text-subtle">
             {RANGE_LABELS[history.rangeKey] ?? history.rangeKey}
             {history.unit ? ` · ${history.unit}` : ""}
           </p>
@@ -430,22 +430,22 @@ function History({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="rounded-sm p-1 text-ink-subtle hover:bg-line/50"
+          className="rounded-control p-1 text-text-subtle hover:bg-border/50"
         >
           <X className="size-4" />
         </button>
       </header>
 
       {!history.hasData ? (
-        <div className="rounded-md border border-dashed border-line px-4 py-8 text-center">
-          <p className="text-sm font-medium">No price data collected yet</p>
-          <p className="mx-auto mt-1.5 max-w-prose text-xs text-ink-subtle">
+        <div className="rounded-control border border-dashed border-border px-4 py-8 text-center">
+          <p className="text-body font-medium">No price data collected yet</p>
+          <p className="mx-auto mt-1.5 max-w-prose text-small text-text-subtle">
             Nothing we have collected has printed a price for this. It appears here as
             soon as one does — we do not estimate prices, and we do not draw a chart
             from figures nobody published.
           </p>
           {history.searchedTerms.length > 0 && (
-            <p className="mx-auto mt-3 max-w-prose text-2xs text-ink-subtle">
+            <p className="mx-auto mt-3 max-w-prose text-min text-text-subtle">
               Searched for: {history.searchedTerms.join(", ")}
             </p>
           )}
@@ -466,34 +466,34 @@ function History({
               hint={previous ? fullDate(previous.date) : "No earlier reading"}
             />
             <div>
-              <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+              <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
                 Change
               </p>
               <p
                 className={cn(
-                  "tabular mt-1 text-xl leading-none font-semibold",
+                  "tabular mt-1 text-h2 leading-none font-semibold",
                   history.direction === "up"
-                    ? "text-terracotta-ink"
+                    ? "text-negative-text"
                     : history.direction === "down"
-                      ? "text-olive-ink"
-                      : "text-ink-subtle"
+                      ? "text-positive-text"
+                      : "text-text-subtle"
                 )}
               >
                 {history.change !== null ? percent(history.change, true) : "—"}
               </p>
-              <p className="mt-1 text-2xs text-ink-subtle">
+              <p className="mt-1 text-min text-text-subtle">
                 {history.change !== null ? "since the previous reading" : "needs two readings"}
               </p>
             </div>
             {history.windowChange !== null && history.points.length > 2 && (
               <div>
-                <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+                <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
                   Over this window
                 </p>
-                <p className="tabular mt-1 text-xl leading-none font-semibold">
+                <p className="tabular mt-1 text-h2 leading-none font-semibold">
                   {percent(history.windowChange, true)}
                 </p>
-                <p className="mt-1 text-2xs text-ink-subtle">
+                <p className="mt-1 text-min text-text-subtle">
                   {RANGE_LABELS[history.rangeKey] ?? history.rangeKey}
                 </p>
               </div>
@@ -503,27 +503,27 @@ function History({
           {history.plottable ? (
             <PriceHistoryChart history={history} />
           ) : (
-            <p className="rounded-md border border-dashed border-line px-4 py-6 text-center text-xs text-ink-subtle">
+            <p className="rounded-control border border-dashed border-border px-4 py-6 text-center text-small text-text-subtle">
               One reading so far. A chart needs two — drawing a single point as a line
               would claim a stability the data does not show.
             </p>
           )}
 
-          <div className="mt-3 border-t border-line pt-3">
-            <p className="mb-2 text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+          <div className="mt-3 border-t border-border pt-3">
+            <p className="mb-2 text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
               Where each figure came from
             </p>
             <ul className="space-y-2">
               {[...history.points].reverse().map((point) => (
-                <li key={`${point.date}-${point.articleId}`} className="text-xs">
+                <li key={`${point.date}-${point.articleId}`} className="text-small">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="tabular font-medium">
                       {point.value.toLocaleString()} {point.unit ?? history.unit}
                     </span>
-                    <span className="text-ink-subtle">{fullDate(point.date)}</span>
+                    <span className="text-text-subtle">{fullDate(point.date)}</span>
                     <a
                       href={`/feed/${point.articleId}`}
-                      className="text-olive-ink underline-offset-2 hover:underline"
+                      className="text-positive-text underline-offset-2 hover:underline"
                       onClick={(event) => event.stopPropagation()}
                     >
                       {point.sourceName || "source"}
@@ -533,7 +533,7 @@ function History({
                     )}
                   </div>
                   {point.evidence && (
-                    <p className="mt-0.5 text-2xs text-ink-subtle">“{point.evidence}”</p>
+                    <p className="mt-0.5 text-min text-text-subtle">“{point.evidence}”</p>
                   )}
                 </li>
               ))}
@@ -558,14 +558,14 @@ function Figure({
 }) {
   return (
     <div>
-      <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+      <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
         {label}
       </p>
-      <p className="tabular mt-1 text-xl leading-none font-semibold">
+      <p className="tabular mt-1 text-h2 leading-none font-semibold">
         {value}
-        {unit && <span className="ml-1 text-2xs font-normal text-ink-subtle">{unit}</span>}
+        {unit && <span className="ml-1 text-min font-normal text-text-subtle">{unit}</span>}
       </p>
-      {hint && <p className="mt-1 text-2xs text-ink-subtle">{hint}</p>}
+      {hint && <p className="mt-1 text-min text-text-subtle">{hint}</p>}
     </div>
   );
 }

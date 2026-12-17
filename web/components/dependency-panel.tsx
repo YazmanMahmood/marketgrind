@@ -54,7 +54,7 @@ export function DependencyPanel() {
         action={
           <Link
             href="/dependencies"
-            className="shrink-0 text-xs text-olive-ink underline-offset-2 hover:underline"
+            className="shrink-0 text-small text-positive-text underline-offset-2 hover:underline"
           >
             Manage list
           </Link>
@@ -62,9 +62,9 @@ export function DependencyPanel() {
       />
       <CardBody>
         {active.length === 0 ? (
-          <p className="py-6 text-center text-xs text-ink-subtle">
+          <p className="py-6 text-center text-small text-text-subtle">
             Nothing on your list yet.{" "}
-            <Link href="/dependencies" className="text-olive-ink hover:underline">
+            <Link href="/dependencies" className="text-positive-text hover:underline">
               Add what your business buys
             </Link>
             .
@@ -77,32 +77,32 @@ export function DependencyPanel() {
                   <Link
                     key={item.slug}
                     href="/dependencies"
-                    className="rounded-md border border-line p-3 transition-colors hover:border-olive"
+                    className="rounded-control border border-border p-3 transition-colors hover:border-positive"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-medium">{item.label}</span>
+                      <span className="text-body font-medium">{item.label}</span>
                       {item.change !== null && (
                         <span
                           className={cn(
-                            "tabular text-xs",
+                            "tabular text-small",
                             item.direction === "up"
-                              ? "text-terracotta-ink"
+                              ? "text-negative-text"
                               : item.direction === "down"
-                                ? "text-olive-ink"
-                                : "text-ink-subtle"
+                                ? "text-positive-text"
+                                : "text-text-subtle"
                           )}
                         >
                           {percent(item.change, true)}
                         </span>
                       )}
                     </div>
-                    <p className="tabular mt-0.5 text-lg font-semibold">
+                    <p className="tabular mt-0.5 text-h3 font-semibold">
                       {item.latestValue !== null ? item.latestValue.toLocaleString() : "—"}
-                      <span className="ml-1 text-2xs font-normal text-ink-subtle">
+                      <span className="ml-1 text-min font-normal text-text-subtle">
                         {item.unit}
                       </span>
                     </p>
-                    <p className="mt-1 text-2xs text-ink-subtle">
+                    <p className="mt-1 text-min text-text-subtle">
                       {item.observations} {item.observations === 1 ? "reading" : "readings"}
                     </p>
                   </Link>
@@ -111,15 +111,15 @@ export function DependencyPanel() {
             )}
 
             {waiting.length > 0 && (
-              <div className={cn(priced.length > 0 && "mt-4 border-t border-line pt-3")}>
-                <p className="text-xs text-ink-subtle">
-                  <span className="font-medium text-ink">
+              <div className={cn(priced.length > 0 && "mt-4 border-t border-border pt-3")}>
+                <p className="text-small text-text-subtle">
+                  <span className="font-medium text-text">
                     {waiting.length} more tracked, no price collected yet
                   </span>{" "}
                   — they appear above as soon as an article prints a figure for one. We do
                   not estimate prices.
                 </p>
-                <p className="mt-1.5 text-2xs text-ink-subtle">
+                <p className="mt-1.5 text-min text-text-subtle">
                   {waiting
                     .slice(0, 14)
                     .map((item) => item.label)

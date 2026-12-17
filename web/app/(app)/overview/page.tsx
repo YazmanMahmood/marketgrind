@@ -84,7 +84,7 @@ export default function OverviewPage() {
       {/* ------------------------------------------------------ the numbers */}
       {stats.totalItems > 0 && (
         <Card>
-          <div className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
+          <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
             <Stat
               flush
               label="Needs attention"
@@ -150,14 +150,14 @@ export default function OverviewPage() {
             title="Prices you buy"
             help="Figures printed in an article and checked against its text. Nothing is estimated."
             action={
-              <Link href="/facts" className="text-xs text-ink-subtle hover:text-ink">
+              <Link href="/facts" className="text-small text-text-subtle hover:text-text">
                 All prices
               </Link>
             }
           />
           <div
             className={cn(
-              "grid divide-y divide-line sm:divide-y-0 sm:divide-x",
+              "grid divide-y divide-border sm:divide-y-0 sm:divide-x",
               prices.length >= 4
                 ? "sm:grid-cols-2 lg:grid-cols-4"
                 : prices.length === 3
@@ -177,7 +177,7 @@ export default function OverviewPage() {
           title="Nothing yet."
           hint="Nothing has matched your business in the last seven days."
           action={
-            <Link href="/settings" className="text-sm font-medium text-olive-ink hover:underline">
+            <Link href="/settings" className="text-body font-medium text-positive-text hover:underline">
               Review what you watch →
             </Link>
           }
@@ -196,7 +196,7 @@ export default function OverviewPage() {
                   {risks.length > 0 ? (
                     risks.map((event) => <EventCard key={event.id} event={event} compact />)
                   ) : (
-                    <p className="py-8 text-center text-xs text-ink-subtle">Nothing pressing.</p>
+                    <p className="py-8 text-center text-small text-text-subtle">Nothing pressing.</p>
                   )}
                 </CardBody>
               </Card>
@@ -234,7 +234,7 @@ export default function OverviewPage() {
                   <CardHeader
                     title="Companies you watch"
                     action={
-                      <Link href="/competitors" className="text-xs text-ink-subtle hover:text-ink">
+                      <Link href="/competitors" className="text-small text-text-subtle hover:text-text">
                         All
                       </Link>
                     }
@@ -243,20 +243,20 @@ export default function OverviewPage() {
                     {(inTheNews.length > 0 ? inTheNews : companies.slice(0, 5)).map((company) => (
                       <div
                         key={company.id}
-                        className="flex items-baseline justify-between gap-3 border-b border-line py-2 last:border-b-0"
+                        className="flex items-baseline justify-between gap-3 border-b border-border py-2 last:border-b-0"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-sm">{company.name}</p>
+                          <p className="truncate text-body">{company.name}</p>
                           {company.latestHeadline && company.latestArticleId && (
                             <Link
                               href={`/feed/${company.latestArticleId}`}
-                              className="line-clamp-1 text-2xs text-ink-subtle hover:underline"
+                              className="line-clamp-1 text-min text-text-subtle hover:underline"
                             >
                               {company.latestHeadline}
                             </Link>
                           )}
                         </div>
-                        <span className="tabular shrink-0 text-2xs text-ink-subtle">
+                        <span className="tabular shrink-0 text-min text-text-subtle">
                           {company.mentions > 0 ? company.mentions : "quiet"}
                         </span>
                       </div>
@@ -273,7 +273,7 @@ export default function OverviewPage() {
               <CardHeader
                 title="Also this week"
                 action={
-                  <Link href="/feed" className="text-xs text-ink-subtle hover:text-ink">
+                  <Link href="/feed" className="text-small text-text-subtle hover:text-text">
                     See all
                   </Link>
                 }
@@ -303,26 +303,26 @@ function PriceTile({ indicator }: { indicator: Indicator }) {
   const change = indicator.change ?? 0;
   const rising = change > 0;
   return (
-    <Link href="/facts" className="block min-w-0 px-5 py-4 transition-colors hover:bg-ivory/60">
+    <Link href="/facts" className="block min-w-0 px-5 py-4 transition-colors hover:bg-sunken/60">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-xs font-medium text-ink-muted">
+        <span className="truncate text-small font-medium text-text-muted">
           {titleCase(indicator.label)}
         </span>
         {indicator.change !== null && (
           <span
             className={cn(
-              "tabular text-xs",
-              rising ? "text-terracotta-ink" : change < 0 ? "text-olive-ink" : "text-ink-subtle"
+              "tabular text-small",
+              rising ? "text-negative-text" : change < 0 ? "text-positive-text" : "text-text-subtle"
             )}
           >
             {percent(indicator.change, true)}
           </span>
         )}
       </div>
-      <p className="tabular mt-1 font-serif text-xl leading-none">
+      <p className="tabular mt-1 font-serif text-h2 leading-none">
         {last.value.toLocaleString()}
         {indicator.unit && (
-          <span className="ml-1.5 font-sans text-2xs text-ink-subtle">{indicator.unit}</span>
+          <span className="ml-1.5 font-sans text-min text-text-subtle">{indicator.unit}</span>
         )}
       </p>
       <SparkChart points={indicator.points} rising={rising} height={34} />

@@ -71,7 +71,7 @@ export function SocialPanel({
         <NoticeList notices={data.notices} limitation={data.noticesLimitation} />
 
         {data.findings.length > 0 ? (
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-border">
             {data.findings.map((finding) => (
               <li key={finding.id} className="py-3 first:pt-0">
                 <FindingRow finding={finding} />
@@ -95,8 +95,8 @@ export function SocialPanel({
         )}
 
         {data.profiles.length > 0 && (
-          <div className="border-t border-line pt-3">
-            <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+          <div className="border-t border-border pt-3">
+            <p className="mb-2 text-min uppercase tracking-wide text-text-subtle">
               Where they post
             </p>
             <div className="space-y-3">
@@ -114,22 +114,22 @@ export function SocialPanel({
         )}
 
         {data.posts.length > 0 && (
-          <div className="border-t border-line pt-3">
-            <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+          <div className="border-t border-border pt-3">
+            <p className="mb-2 text-min uppercase tracking-wide text-text-subtle">
               Most recent posts
             </p>
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-border">
               {data.posts.map((post) => (
                 <li key={post.id} className="py-2 first:pt-0 last:pb-0">
                   <a
                     href={safeHttpUrl(post.url)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm hover:underline"
+                    className="text-body hover:underline"
                   >
                     {post.title ?? post.url}
                   </a>
-                  <p className="mt-0.5 text-2xs text-ink-subtle">
+                  <p className="mt-0.5 text-min text-text-subtle">
                     {fullDate(post.publishedAt)}
                   </p>
                 </li>
@@ -164,13 +164,13 @@ function NoticeList({
 }) {
   return (
     <div>
-      <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+      <p className="mb-2 text-min uppercase tracking-wide text-text-subtle">
         On their website
       </p>
       {notices.length === 0 ? (
-        <p className="text-xs text-ink-muted">{limitation || "Nothing posted."}</p>
+        <p className="text-small text-text-muted">{limitation || "Nothing posted."}</p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-border">
           {notices.map((notice) => (
             <li key={notice.id} className="py-2 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -179,14 +179,14 @@ function NoticeList({
                 ) : (
                   <Chip>taken down {fullDate(notice.goneAt)}</Chip>
                 )}
-                <span className="text-2xs text-ink-subtle">
+                <span className="text-min text-text-subtle">
                   since {fullDate(notice.firstSeenAt)}
                 </span>
               </div>
-              <blockquote className="mt-1 border-l-2 border-line pl-2 text-sm text-ink">
+              <blockquote className="mt-1 border-l-2 border-border pl-2 text-body text-text">
                 “{notice.text}”
               </blockquote>
-              <p className="mt-1 text-2xs text-ink-subtle">
+              <p className="mt-1 text-min text-text-subtle">
                 In their words, on{" "}
                 <a
                   href={safeHttpUrl(notice.url)}
@@ -218,22 +218,22 @@ function FindingRow({ finding }: { finding: SocialFinding }) {
         <Chip>{titleCase(finding.kind)}</Chip>
         {assessed && <Chip tone="caution">our reading</Chip>}
         {finding.location && (
-          <span className="text-2xs text-ink-subtle">{finding.location}</span>
+          <span className="text-min text-text-subtle">{finding.location}</span>
         )}
-        <span className="ml-auto text-2xs text-ink-subtle">
+        <span className="ml-auto text-min text-text-subtle">
           {fullDate(finding.occurredOn)}
         </span>
       </div>
 
-      <p className="mt-1 text-sm">{finding.headline}</p>
+      <p className="mt-1 text-body">{finding.headline}</p>
 
       {finding.evidence && (
-        <blockquote className="mt-1 border-l-2 border-line pl-2 text-xs text-ink-muted">
+        <blockquote className="mt-1 border-l-2 border-border pl-2 text-small text-text-muted">
           “{finding.evidence}”
         </blockquote>
       )}
 
-      <p className="mt-1 text-2xs text-ink-subtle">
+      <p className="mt-1 text-min text-text-subtle">
         They said this on{" "}
         <a
           href={safeHttpUrl(finding.postUrl)}
@@ -263,7 +263,7 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
           href={safeHttpUrl(profile.url)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sm hover:underline"
+          className="text-body hover:underline"
         >
           {profile.handle}
         </a>
@@ -274,7 +274,7 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
           <Chip tone="caution">found by search, not verified</Chip>
         )}
         {profile.postCount > 0 ? (
-          <span className="text-2xs text-ink-subtle">
+          <span className="text-min text-text-subtle">
             {profile.postCount} post{profile.postCount === 1 ? "" : "s"}
           </span>
         ) : (
@@ -285,14 +285,14 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
       </div>
 
       {blocked && (
-        <p className="mt-1 text-xs text-ink-muted">{profile.collectionLimitation}</p>
+        <p className="mt-1 text-small text-text-muted">{profile.collectionLimitation}</p>
       )}
       {!blocked && profile.setupRequired && (
-        <p className="mt-1 text-xs text-ink-muted">{profile.setupRequired}</p>
+        <p className="mt-1 text-small text-text-muted">{profile.setupRequired}</p>
       )}
 
       {profile.evidenceUrl && (
-        <p className="mt-1 text-2xs text-ink-subtle">
+        <p className="mt-1 text-min text-text-subtle">
           Verified from{" "}
           <a
             href={safeHttpUrl(profile.evidenceUrl)}
@@ -337,8 +337,8 @@ function EngagementRow({
   ].filter((entry) => entry.figure !== null);
 
   return (
-    <div className="border-t border-line pt-3">
-      <p className="mb-2 text-2xs uppercase tracking-wide text-ink-subtle">
+    <div className="border-t border-border pt-3">
+      <p className="mb-2 text-min uppercase tracking-wide text-text-subtle">
         How their audience responds
       </p>
 
@@ -346,14 +346,14 @@ function EngagementRow({
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {figures.map(({ label, figure }) => (
             <div key={label}>
-              <p className="text-2xs text-ink-subtle">Typical {label.toLowerCase()}</p>
-              <p className="tabular text-sm font-medium">
+              <p className="text-min text-text-subtle">Typical {label.toLowerCase()}</p>
+              <p className="tabular text-body font-medium">
                 {figure!.typical.toLocaleString()}
               </p>
               {/* The denominator travels with the figure. Separating them is
                   how "typical views" quietly becomes a claim about every
                   post rather than about the three that carried a count. */}
-              <p className="text-2xs text-ink-subtle">
+              <p className="text-min text-text-subtle">
                 from {figure!.counted} post{figure!.counted === 1 ? "" : "s"}
               </p>
             </div>
@@ -361,8 +361,8 @@ function EngagementRow({
 
           {engagement.cadenceDays !== null && (
             <div>
-              <p className="text-2xs text-ink-subtle">Posts about every</p>
-              <p className="tabular text-sm font-medium">
+              <p className="text-min text-text-subtle">Posts about every</p>
+              <p className="tabular text-body font-medium">
                 {engagement.cadenceDays} days
               </p>
             </div>
@@ -371,11 +371,11 @@ function EngagementRow({
       )}
 
       {direction && (
-        <p className="mt-2 text-xs">
+        <p className="mt-2 text-small">
           <Chip tone={direction === "falling" ? "caution" : "neutral"}>
             {direction}
           </Chip>{" "}
-          <span className="text-ink-muted">
+          <span className="text-text-muted">
             {direction === "steady"
               ? "against their own earlier posts"
               : `${percent(Math.abs(change ?? 0))} against their own earlier posts`}
@@ -384,14 +384,14 @@ function EngagementRow({
       )}
 
       {engagement.bestPostUrl && (
-        <p className="mt-2 text-2xs text-ink-subtle">
+        <p className="mt-2 text-min text-text-subtle">
           Their furthest-travelling post reached{" "}
           {engagement.bestPostViews?.toLocaleString()} views —{" "}
           <a
             href={safeHttpUrl(engagement.bestPostUrl)}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline hover:text-ink"
+            className="underline hover:text-text"
           >
             see it
           </a>
@@ -400,7 +400,7 @@ function EngagementRow({
       )}
 
       {engagement.limitation && (
-        <p className="mt-2 text-2xs text-ink-subtle">{engagement.limitation}</p>
+        <p className="mt-2 text-min text-text-subtle">{engagement.limitation}</p>
       )}
 
       {/* Each counted post as a bar, in the order they went up. The chart
@@ -431,11 +431,11 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
   const result = check.data;
 
   return (
-    <div className="border-t border-line pt-3">
+    <div className="border-t border-border pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-2xs uppercase tracking-wide text-ink-subtle">Latest posts</p>
-          <p className="text-xs text-ink-muted">
+          <p className="text-min uppercase tracking-wide text-text-subtle">Latest posts</p>
+          <p className="text-small text-text-muted">
             A live Google search for what they posted recently. Shown to you now and not kept.
           </p>
         </div>
@@ -445,7 +445,7 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
       </div>
 
       {check.error && (
-        <p role="alert" className="mt-2 text-xs text-terracotta-ink">
+        <p role="alert" className="mt-2 text-small text-negative-text">
           {check.error instanceof Error ? check.error.message : "The check did not complete."}
         </p>
       )}
@@ -453,17 +453,17 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
       {result && (
         <div className="mt-3 space-y-3" aria-live="polite">
           {result.limited ? (
-            <p className="text-xs text-ink-muted">{result.limitation}</p>
+            <p className="text-small text-text-muted">{result.limitation}</p>
           ) : result.posts.length === 0 ? (
-            <p className="text-xs text-ink-muted">
+            <p className="text-small text-text-muted">
               {result.limitation || "Nothing recent was found."}
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-border">
                 {result.posts.map((item) => (
                   <li key={item.url} className="py-2 first:pt-0">
-                    <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+                    <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
                       <Chip>{item.platformLabel}</Chip>
                       {item.account && <span>@{item.account}</span>}
                       {!item.byCompany && <span>about them, not by them</span>}
@@ -474,12 +474,12 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
                         {item.originLabel}
                       </Chip>
                     </div>
-                    {item.text && <p className="mt-1 text-sm">{item.text}</p>}
+                    {item.text && <p className="mt-1 text-body">{item.text}</p>}
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-block text-xs text-ink-subtle underline hover:text-ink"
+                      className="mt-1 inline-block text-small text-text-subtle underline hover:text-text"
                     >
                       Open the post
                     </a>
@@ -487,11 +487,11 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
                 ))}
               </ul>
               {result.summary && (
-                <div className="rounded-md bg-ivory px-3.5 py-3">
-                  <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+                <div className="rounded-control bg-bg px-3.5 py-3">
+                  <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
                     {result.summaryLabel}
                   </p>
-                  <p className="mt-1 text-sm leading-relaxed">{result.summary}</p>
+                  <p className="mt-1 text-body leading-relaxed">{result.summary}</p>
                 </div>
               )}
             </>
@@ -507,7 +507,7 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
           )}
 
           {result.checkedAt && (
-            <p className="text-2xs text-ink-subtle">
+            <p className="text-min text-text-subtle">
               Checked {fullDate(result.checkedAt)}. Not stored; check again for anything newer.
             </p>
           )}
