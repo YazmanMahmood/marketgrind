@@ -30,5 +30,8 @@ Thumbs.db
 # Next.js frontend
 web/node_modules/
 web/.next/
+# A Next build cache written at the repo root when `next` is run from the
+# wrong directory. Never source.
+/.next/
 web/out/
 web/.env*.local

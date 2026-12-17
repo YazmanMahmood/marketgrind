@@ -85,6 +85,38 @@ DEEP_TASKS = frozenset(
     }
 )
 
+#: The deep tasks whose prompt carries a reader's own business data: their
+#: description of themselves, their question, the companies they watch,
+#: their cost split, their matches. On Gemini's unpaid tier Google may use
+#: prompts and outputs to improve its products and human reviewers may read
+#: them (https://ai.google.dev/gemini-api/terms), so these go to Groq unless
+#: GEMINI_TIER says the key is on a billed project. What is left for Gemini
+#: on the free tier is `social_intelligence`, whose prompt is a competitor's
+#: public posts and nothing of the reader's; `app/social/analyse.py` reads
+#: no profile field.
+BUSINESS_DATA_TASKS = frozenset(
+    {
+        "business_profile",  # the owner's own description, in their words
+        "assistant_answer",  # the owner's question plus their profile
+        "competitor_discovery",  # profile, cities, headcount, what they buy
+        "competitor_classification",  # the same profile, with candidate names
+        "competitive_analysis",  # profile plus their watchlist's record
+        "market_analysis",  # profile plus their own matches and bands
+    }
+)
+assert BUSINESS_DATA_TASKS <= DEEP_TASKS
+
+#: One line per deep task for the admin page: why it goes where it goes.
+ROUTING_REASONS: dict[str, str] = {
+    "business_profile": "the owner's own description of the business",
+    "assistant_answer": "the owner's question, answered against their profile",
+    "competitor_discovery": "the profile, cities and purchases are in the prompt",
+    "competitor_classification": "the profile is in the prompt beside the names",
+    "competitive_analysis": "the profile and the reader's own watchlist record",
+    "market_analysis": "the profile and the reader's own matches and cost bands",
+    "social_intelligence": "a competitor's public posts; nothing of the reader's",
+}
+
 #: How long a cached judgement stays usable. Long enough that reloading a
 #: page is free; short enough that a view of a market cannot quietly go a
 #: season out of date.
@@ -111,8 +143,35 @@ class Completer(Protocol):
     ) -> LlmResult: ...
 
 
+def gemini_allowed(task: str) -> bool:
+    """Whether this task may be sent to Gemini on the configured tier.
+
+    On the paid tier, every deep task. On the free tier, only those whose
+    prompt holds nothing of the reader's -- see `BUSINESS_DATA_TASKS`. A
+    task not in `DEEP_TASKS` is never Gemini's in the first place, except
+    through `rescue_rate_limited`, whose one caller is per-article analysis
+    of published text.
+    """
+    if task not in DEEP_TASKS:
+        return False
+    if task in BUSINESS_DATA_TASKS and get_settings().gemini_tier != "paid":
+        return False
+    return True
+
+
+def provider_for(task: str) -> str:
+    """"gemini" or "groq", and why, for the admin page. Does not build a
+    client: the answer here is the rule, not whether a key is set."""
+    if task not in DEEP_TASKS:
+        return "groq"
+    return "gemini" if gemini_allowed(task) else "groq"
+
+
 def client_for(task: str) -> Completer:
     """The model that should answer this task.
+
+    Checks the tier before the key: a deep task that carries business data
+    stays on Groq on the free tier whether or not Gemini is configured.
 
     Falls back to Groq whenever Gemini is not configured, so a deployment
     without a Gemini key is a slightly less capable product rather than a
@@ -120,7 +179,7 @@ def client_for(task: str) -> Completer:
     """
     from app.analysis.groq_client import get_client
 
-    if task in DEEP_TASKS:
+    if task in DEEP_TASKS and gemini_allowed(task):
         from app.analysis.gemini_client import GeminiClient
 
         gemini = GeminiClient()
@@ -201,6 +260,11 @@ def rescue_rate_limited(
     carries the refused attempt so both reach the call log. Any other
     failure is left alone: a reply Groq could not parse is not something
     a second provider fixes.
+
+    The tier rule in `gemini_allowed` does not apply here, and that is not
+    an oversight: the one caller is `app/analysis/pipeline.py`, whose prompt
+    is a published article and the shared charter -- nothing a reader gave
+    us. `tests/test_llm_routing.py` holds it to one caller.
     """
     if result.ok or not result.rate_limited:
         return result
@@ -328,9 +392,25 @@ def describe() -> dict[str, Any]:
     settings = get_settings()
     groq = get_client()
     gemini = GeminiClient()
+    routing = []
+    for task in sorted(DEEP_TASKS):
+        rule = provider_for(task)
+        # The rule says Gemini; the key decides whether that happens.
+        actual = rule if rule == "groq" or gemini.configured else "groq (no gemini key)"
+        routing.append({
+            "task": task,
+            "provider": actual,
+            "business_data": task in BUSINESS_DATA_TASKS,
+            "reason": ROUTING_REASONS.get(task, ""),
+        })
     return {
         "groq": {"configured": groq.configured, "model": settings.groq_model},
-        "gemini": {"configured": gemini.configured, "model": settings.gemini_model},
+        "gemini": {
+            "configured": gemini.configured,
+            "model": settings.gemini_model,
+            "tier": settings.gemini_tier,
+        },
         "deep_tasks": sorted(DEEP_TASKS),
         "deep_task_provider": "gemini" if gemini.configured else "groq (no gemini key)",
+        "routing": routing,
     }

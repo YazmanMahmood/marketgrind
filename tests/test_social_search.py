@@ -159,3 +159,24 @@ def test_the_task_forbids_invented_urls() -> None:
     """The prompt is the first line of defence; the host check is the second."""
     assert "Never construct, guess or complete a URL" in search.TASK
     assert "Do not paraphrase" in search.TASK
+
+
+# -- nothing is stored --------------------------------------------------------
+
+
+def test_the_module_cannot_write_to_the_database() -> None:
+    """The Gemini API terms forbid storing or analysing grounded results.
+    The module once had `store`, `run` and `for_company`, all gone; this
+    fails the moment any of them, or any session, comes back."""
+    import inspect
+
+    for name in ("store", "run", "for_company"):
+        assert not hasattr(search, name), f"search.{name} would store grounded results"
+    source = inspect.getsource(search)
+    for forbidden in ("sqlalchemy", "session_scope", "db.add", "db.commit", "Session"):
+        assert forbidden not in source, forbidden
+
+
+def test_a_report_has_no_stored_count() -> None:
+    """A field that counts what was stored is a promise to store."""
+    assert not hasattr(search.Report(), "stored")

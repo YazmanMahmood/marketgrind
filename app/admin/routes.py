@@ -339,7 +339,16 @@ def llm(
         by_hour=stats.llm_calls_by_hour(db, hours=min(hours, 72)),
         hours=hours,
         groq_model=get_settings().groq_model,
+        providers=_llm_providers(),
     )
+
+
+def _llm_providers() -> dict:
+    """Which model answers which task, and on what tier. Imported here
+    rather than at the top: `app.analysis.llm` pulls in both clients."""
+    from app.analysis import llm
+
+    return llm.describe()
 
 
 # -- translation -------------------------------------------------------------

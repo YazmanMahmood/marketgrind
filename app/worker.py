@@ -68,7 +68,6 @@ IMMEDIATE_INTERVAL_MINUTES = 10
 
 # One grounded Gemini request per watched company per run. Daily, because
 # Google's index of a company's posts moves by the day, not the hour.
-SOCIAL_SEARCH_INTERVAL_HOURS = 24
 
 #: How often each watched company's own channels are read: homepage
 #: notices, press feed, declared social accounts, PSX listing.
@@ -84,8 +83,8 @@ ESTIMATE_INTERVAL_MINUTES = 5
 # a job whose moment passes while the worker is busy with another, or while
 # the container is being restarted, is not run late -- it is skipped, and
 # the next chance is one interval away. For a five-minute job that is a
-# nuisance; for the daily social search it is a day with no results and
-# nothing in the log but a line saying the run was missed. Five minutes is
+# nuisance; for a daily job it is a day with no results and nothing in the
+# log but a line saying the run was missed. Five minutes is
 # long enough to ride out a restart and short enough that a run which
 # happens is still the run that was scheduled.
 MISFIRE_GRACE_SECONDS = 300
@@ -330,19 +329,6 @@ def company_pages() -> None:
     _job("company_pages", lambda db: refresh_company_pages(db).total)
 
 
-def social_search() -> None:
-    """Find each watched company's public social posts through Google.
-
-    Once a day, because each company costs one grounded Gemini request and
-    what Google has indexed does not change by the hour. Posts it stores
-    are read by the analysis step in the same pass, so a finding is on the
-    page and in the next digest without waiting for anything else.
-    """
-    from app.social.search import run
-
-    _job("social_search", lambda db: run(db))
-
-
 def send_immediate() -> None:
     """Email high-urgency matches at once.
 
@@ -485,21 +471,6 @@ def build_scheduler() -> BlockingScheduler:
         # Soon after start, so a fresh deployment's competitors page fills
         # in within the quarter hour, then daily.
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=10),
-    )
-    scheduler.add_job(
-        social_search,
-        trigger="interval",
-        hours=SOCIAL_SEARCH_INTERVAL_HOURS,
-        id="social_search",
-        name="Search for competitors' public social posts",
-        coalesce=True,
-        max_instances=1,
-        # In the small hours, after the day's collection has settled and
-        # before anybody's digest hour.
-        next_run_time=dt.datetime.now(settings.tz).replace(
-            hour=3, minute=0, second=0, microsecond=0
-        )
-        + dt.timedelta(days=1),
     )
     scheduler.add_job(
         send_immediate,

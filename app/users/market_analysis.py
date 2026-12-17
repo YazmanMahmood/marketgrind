@@ -278,7 +278,7 @@ def analyse(
     days = window_for(days)
     items = gather(db, user, days)
     out = Analysis(window_days=days, items=items)
-    out.model_available = str(llm.describe().get("deep_task_provider", "")).startswith("gemini")
+    out.model_available = llm.client_for(TASK).configured
     if not items:
         out.limitation = (
             "Nothing reached your business in this period, so there is nothing to write a brief from."

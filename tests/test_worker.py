@@ -92,8 +92,8 @@ def test_any_other_exception_is_still_a_failed_run(recorded) -> None:
 def test_a_late_job_runs_late_rather_than_not_at_all() -> None:
     """APScheduler's default grace is one second. A job whose moment passed
     while the worker was busy, or while the container restarted, was not run
-    late -- it was skipped, and for the daily social search that was a day
-    with nothing in it. Every job now gets a grace long enough to ride out a
+    late -- it was skipped, and for a daily job that was a day with nothing
+    in it. Every job now gets a grace long enough to ride out a
     restart; the digest keeps its own, longer one."""
     scheduler = worker.build_scheduler()
     # APScheduler fills a job's unset fields from `job_defaults` only when the
@@ -106,3 +106,14 @@ def test_a_late_job_runs_late_rather_than_not_at_all() -> None:
             f"{job.id} would be skipped after {grace}s"
         )
     assert worker.MISFIRE_GRACE_SECONDS >= 60
+
+
+def test_nothing_on_the_schedule_stores_grounded_search_results() -> None:
+    """The nightly `social_search` job wrote what Gemini's Google Search tool
+    returned into `social_posts`, which the Gemini API terms forbid. The job
+    is gone; this keeps it gone, by id and by import."""
+    import inspect
+
+    scheduler = worker.build_scheduler()
+    assert "social_search" not in {job.id for job in scheduler.get_jobs()}
+    assert "social.search" not in inspect.getsource(worker)

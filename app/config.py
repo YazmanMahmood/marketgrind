@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     # what every per-article call uses regardless.
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.5-flash"
+    # Which tier the key is on. On the unpaid tier Google may use prompts
+    # and outputs to improve its products and human reviewers may read
+    # them, so `app/analysis/llm.py` keeps any task that carries a reader's
+    # own business data on Groq unless this says "paid". The default is the
+    # cautious one: a deployment has to claim it pays before a profile goes.
+    gemini_tier: Literal["free", "paid"] = "free"
     gemini_timeout_seconds: float = Field(default=90.0, gt=0)
     gemini_max_retries: int = Field(default=1, ge=0, le=5)
 

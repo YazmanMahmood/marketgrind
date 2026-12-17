@@ -45,16 +45,97 @@ def _result() -> LlmResult:
 # -- routing -----------------------------------------------------------------
 
 
-def test_the_judgement_tasks_go_to_gemini_when_it_is_configured(monkeypatch) -> None:
+def _tier(monkeypatch, tier: str) -> None:
+    """Settings with GEMINI_TIER set, seen by the router alone."""
+    from app.config import get_settings
+
+    base = get_settings()
+    monkeypatch.setattr(llm, "get_settings", lambda: base.model_copy(update={"gemini_tier": tier}))
+
+
+def test_the_judgement_tasks_go_to_gemini_on_the_paid_tier(monkeypatch) -> None:
     monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+    _tier(monkeypatch, "paid")
+
+    for task in sorted(llm.DEEP_TASKS):
+        assert isinstance(llm.client_for(task), GeminiClient), task
+
+
+def test_on_the_free_tier_a_readers_business_data_stays_on_groq(monkeypatch) -> None:
+    """On the unpaid tier Google may use prompts and outputs to improve its
+    products, and human reviewers may read them. A business's description
+    of itself, its question, its watchlist and its cost bands are not ours
+    to hand over on those terms -- so with a Gemini key set and the tier
+    left at its default, every task carrying them is answered by Groq."""
+    from app.analysis.groq_client import GroqClient
+
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+    _tier(monkeypatch, "free")
 
     for task in (
         "business_profile",
-        "competitor_classification",
-        "competitor_discovery",
         "assistant_answer",
+        "competitor_discovery",
+        "competitor_classification",
+        "competitive_analysis",
+        "market_analysis",
     ):
-        assert isinstance(llm.client_for(task), GeminiClient), task
+        assert task in llm.BUSINESS_DATA_TASKS, task
+        assert isinstance(llm.client_for(task), GroqClient), task
+        assert llm.provider_for(task) == "groq"
+
+    # The one deep task whose prompt holds nothing of the reader's.
+    assert isinstance(llm.client_for("social_intelligence"), GeminiClient)
+    assert llm.provider_for("social_intelligence") == "gemini"
+
+
+def test_the_default_tier_is_free() -> None:
+    """A deployment has to say it pays before a profile goes anywhere."""
+    from app.config import Settings
+
+    assert Settings.model_fields["gemini_tier"].default == "free"
+
+
+def test_every_deep_task_is_classified_for_the_free_tier() -> None:
+    """A new deep task that nobody put on either side of the line would
+    quietly be allowed through. Each one must be named as business data or
+    be one whose prompt provably carries none -- today, only the social
+    analysis, which reads no profile field."""
+    import pathlib
+
+    public = llm.DEEP_TASKS - llm.BUSINESS_DATA_TASKS
+    assert public == {"social_intelligence"}
+    source = pathlib.Path("app/social/analyse.py").read_text(encoding="utf-8")
+    assert "profile." not in source.replace("post.profile.", "")
+    for task in llm.DEEP_TASKS:
+        assert task in llm.ROUTING_REASONS, task
+
+
+def test_the_rate_limit_rescue_has_one_caller_and_it_is_per_article() -> None:
+    """The rescue sends a Groq-refused prompt to Gemini without the tier
+    check. That is safe only while its one caller is article analysis,
+    whose prompt is published text. A second caller must go through
+    `gemini_allowed` instead."""
+    import pathlib
+
+    callers = [
+        path for path in pathlib.Path("app").rglob("*.py")
+        if path.name != "llm.py" and "rescue_rate_limited(" in path.read_text(encoding="utf-8")
+    ]
+    assert [c.as_posix() for c in callers] == ["app/analysis/pipeline.py"]
+
+
+def test_the_admin_page_is_told_the_tier_and_the_routing(monkeypatch) -> None:
+    monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+    _tier(monkeypatch, "free")
+
+    described = llm.describe()
+    assert described["gemini"]["tier"] == "free"
+    by_task = {row["task"]: row for row in described["routing"]}
+    assert by_task["business_profile"]["provider"] == "groq"
+    assert by_task["business_profile"]["business_data"] is True
+    assert by_task["social_intelligence"]["provider"] == "gemini"
+    assert all(row["reason"] for row in described["routing"])
 
 
 def test_everything_per_article_stays_on_groq(monkeypatch) -> None:
@@ -102,6 +183,7 @@ def test_without_a_gemini_key_everything_uses_groq(monkeypatch) -> None:
     from app.analysis.groq_client import GroqClient
 
     monkeypatch.setattr(GeminiClient, "configured", property(lambda self: False))
+    _tier(monkeypatch, "paid")
 
     for task in ("business_profile", "competitor_classification", "analysis"):
         assert isinstance(llm.client_for(task), GroqClient), task
@@ -114,6 +196,7 @@ def test_a_gemini_failure_falls_back_to_groq(monkeypatch) -> None:
     from app.analysis.groq_client import GroqClient
 
     monkeypatch.setattr(GeminiClient, "configured", property(lambda self: True))
+    _tier(monkeypatch, "paid")
     monkeypatch.setattr(GroqClient, "configured", property(lambda self: True))
 
     failed = _result()
@@ -277,7 +360,7 @@ def test_a_200_that_is_not_json_is_a_failed_call_not_a_crash(monkeypatch) -> Non
 
     pace.reset()
 
-    def html_page(url, params=None, json=None, timeout=None):
+    def html_page(url, headers=None, json=None, timeout=None):
         return httpx.Response(
             200, content=b"<html><body>Gateway</body></html>",
             headers={"content-type": "text/html"}, request=httpx.Request("POST", url),
@@ -302,6 +385,31 @@ def test_a_missing_key_is_raised_rather_than_returned() -> None:
 
 
 # -- the key never escapes ---------------------------------------------------
+
+
+def test_the_key_goes_in_a_header_and_never_in_the_url(monkeypatch) -> None:
+    """A query string is written to every proxy and access log between
+    here and Google. The header is not. Checked on the request itself."""
+    import httpx
+
+    from app.analysis import gemini_client
+
+    secret = "AIzaSyTESTKEYTESTKEYTESTKEY"
+    seen: dict = {}
+
+    def fake_post(url, **kwargs):
+        seen["url"] = url
+        seen.update(kwargs)
+        raise httpx.ConnectError("stopped here")
+
+    monkeypatch.setattr(gemini_client.httpx, "post", fake_post)
+    client = GeminiClient(api_key=secret, model="m", max_retries=0, timeout=1)
+    client.complete("sys", "user", LlmPurpose.HEALTH_CHECK)
+
+    assert seen["url"].endswith("/models/m:generateContent")
+    assert secret not in seen["url"]
+    assert "key" not in (seen.get("params") or {})
+    assert seen["headers"]["x-goog-api-key"] == secret
 
 
 def test_the_key_is_not_in_the_result_of_a_failed_call() -> None:
@@ -549,7 +657,7 @@ def test_gemini_is_told_how_hard_to_think(monkeypatch) -> None:
     pace.reset()
     sent: list[dict] = []
 
-    def capture(url, params=None, json=None, timeout=None):
+    def capture(url, headers=None, json=None, timeout=None):
         sent.append(json)
         raise RuntimeError("no network")
 

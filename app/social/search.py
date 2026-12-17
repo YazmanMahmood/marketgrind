@@ -15,19 +15,16 @@ among the search sources is marked as found in results; one the model
 wrote without a source behind it is kept, because it may well be real, but
 is marked as the model's own and never claimed as more.
 
-What is stored:
-
-  - an account per (company, platform, handle), with verification
-    UNVERIFIED and an evidence note saying "found by search". The panel
-    shows that note. Nothing here is DECLARED: a search result is not the
-    company's website saying "this is ours".
-  - a post per permalink, de-duplicated by the existing unique constraint
-    on (account, post id), with the caption or snippet as its body and the
-    date when the snippet carried one.
-
-What is not done: no platform is fetched. The caption is what Google had,
-not what the post says today, and the panel's wording already says a post
-is what the company published, not what anyone confirmed.
+**Nothing from this module is written to the database, ever.** The Gemini
+API terms (https://ai.google.dev/gemini-api/terms) forbid storing, caching,
+analysing or learning from grounded results and forbid building an index
+from the links they return. Until 17 December 2026 this module wrote what
+it found to `company_social_profiles` and `social_posts` and a nightly job
+fed them to analysis; that path is gone, the rows it wrote are removed by
+migration e3f4a5b6c7d8, and what remains here is the search itself -- a
+`Report` that lives only in the response to the reader who asked for it.
+A caller that opens a session on these results is breaking the terms, and
+`tests/test_social_search.py` fails if one is written.
 """
 
 from __future__ import annotations
@@ -38,21 +35,17 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.analysis.charter import system_prompt
 from app.logging import get_logger
-from app.models.base import utcnow
-from app.models.enums import LlmPurpose, SocialPlatform, SocialVerification
-from app.models.social import CompanySocialProfile, SocialPost
+from app.models.enums import LlmPurpose, SocialPlatform
 from app.models.user import TrackedCompany
 from app.social import platforms
 
 log = get_logger("social")
 
-#: Gemini's own search tool. Billed per grounded request; one per company
-#: per pass, which `worker.py` runs once a day.
+#: Gemini's own search tool. One grounded request per call, each spent
+#: when a reader asks, never on a timer.
 GOOGLE_SEARCH_TOOL = [{"google_search": {}}]
 
 MAX_TOKENS = 2400
@@ -100,7 +93,6 @@ class Report:
     """What one pass did for one company."""
 
     found: list[Found] = field(default_factory=list)
-    stored: int = 0
     queries: list[str] = field(default_factory=list)
     limitation: str = ""
 
@@ -297,143 +289,4 @@ def discover(company: TrackedCompany, client=None, resolver=resolve) -> Report:
             "indexes only what the platforms let it see, and for a small "
             "company that is often nothing."
         )
-    return report
-
-
-def store(db: Session, company: TrackedCompany, found: list[Found]) -> int:
-    """Write what was found. Returns how many posts are new.
-
-    An account found this way is UNVERIFIED and says so in its evidence
-    note. If the same handle was already DECLARED by the company's website,
-    that row is used and its verification is left alone -- a search cannot
-    demote a declaration, and must not duplicate it.
-    """
-    if not found:
-        return 0
-    now = utcnow()
-    new = 0
-    for item in found:
-        platform = platforms.by_key(item.platform)
-        profile = db.scalar(
-            select(CompanySocialProfile).where(
-                CompanySocialProfile.tracked_company_id == company.id,
-                CompanySocialProfile.platform == item.platform,
-                CompanySocialProfile.handle == item.handle,
-            )
-        )
-        if profile is None:
-            profile = CompanySocialProfile(
-                tracked_company_id=company.id,
-                platform=item.platform,
-                handle=item.handle,
-                url=(
-                    platforms.canonical_url(platform, item.handle)
-                    if item.handle != UNKNOWN_HANDLE
-                    else item.url
-                ),
-                verification=SocialVerification.UNVERIFIED,
-                evidence_note=(
-                    "Found by searching Google for the company. Not verified "
-                    "as theirs: their own website does not link it."
-                    + ("" if item.by_company else " Written about them, not by them.")
-                ),
-                confidence=0.6 if item.in_results else 0.3,
-                discovered_at=now,
-            )
-            db.add(profile)
-            db.flush()
-
-        exists = db.scalar(
-            select(SocialPost.id).where(
-                SocialPost.profile_id == profile.id,
-                SocialPost.platform_post_id == item.post_id,
-            )
-        )
-        if exists:
-            continue
-        db.add(
-            SocialPost(
-                profile_id=profile.id,
-                platform_post_id=item.post_id[:120],
-                url=item.url,
-                title=None,
-                body=item.text or None,
-                published_at=item.published_at,
-                collected_at=now,
-            )
-        )
-        new += 1
-
-    db.commit()
-    return new
-
-
-def run(db: Session, client=None, limit: int = 50) -> int:
-    """One pass over every confirmed company, then read what came in.
-
-    Search first, analysis second, in the same pass: a post found at 03:00
-    is a finding by 03:01, and the digest at 08:00 can carry it. Returns
-    the number of posts stored. One grounded Gemini call per company, so
-    `limit` is a daily spend ceiling as much as a batch size.
-    """
-    from app.models.enums import WatchStatus
-    from app.social import analyse as social_analyse
-
-    # A random `limit` of them rather than the first by name: with more
-    # companies than the daily ceiling, the ones at the end of the alphabet
-    # were never searched at all, and nothing said so.
-    companies = list(
-        db.scalars(
-            select(TrackedCompany)
-            .where(TrackedCompany.status == WatchStatus.CONFIRMED)
-            .order_by(func.random())
-            .limit(limit)
-        )
-    )
-    stored = 0
-    refused_in_a_row = 0
-    for company in companies:
-        # One company's failure is its own. A provider error used to escape
-        # here and end the pass for every company after it, with the job
-        # recorded as a success.
-        try:
-            report = for_company(db, company, client=client)
-            stored += report.stored
-            if report.stored:
-                social_analyse.for_company(db, company)
-            refused_in_a_row = refused_in_a_row + 1 if _rate_limited(report) else 0
-        except Exception as exc:
-            db.rollback()
-            log.warning(
-                "social search failed for one company",
-                extra={"company": company.name, "detail": f"{type(exc).__name__}: {exc}"[:300]},
-            )
-            continue
-        if refused_in_a_row >= 2:
-            log.warning("search provider is refusing for rate; stopping the pass")
-            break
-    return stored
-
-
-_REFUSED = re.compile(r"\brate[ -]?limit|\bquota\b|\b429\b", re.I)
-
-
-def _rate_limited(report: Report) -> bool:
-    return bool(_REFUSED.search(report.limitation or ""))
-
-
-def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
-    """Search, then store. The report says what happened either way."""
-    report = discover(company, client=client)
-    if report.found:
-        report.stored = store(db, company, report.found)
-    log.info(
-        "social search finished",
-        extra={
-            "company": company.name,
-            "found": len(report.found),
-            "stored": report.stored,
-            "detail": report.limitation,
-        },
-    )
     return report

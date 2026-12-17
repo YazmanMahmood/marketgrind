@@ -137,12 +137,3 @@ SECTION_HINTS: dict[str, list[str]] = {
     "samaa.tv": ["/feed/", "/money/feed/"],
     "bbc.com": ["/urdu/index.xml"],
 }
-
-
-#: Google News RSS, used in Tier 6 to follow a specific tracked company.
-#: The format is confirmed working; the query is filled in per company.
-#: Kept here rather than hardcoded in the collector so there is one place to
-#: change if Google alters it.
-GOOGLE_NEWS_RSS = (
-    "https://news.google.com/rss/search?q={query}&hl=en-PK&gl=PK&ceid=PK:en"
-)

@@ -344,7 +344,7 @@ def analyse(
     days = window_for(days)
     rows, items = gather(db, user, days)
     out = Analysis(window_days=days, rows=rows, items=items)
-    out.model_available = str(llm.describe().get("deep_task_provider", "")).startswith("gemini")
+    out.model_available = llm.client_for(TASK).configured
 
     if not rows:
         out.limitation = "You are not watching any company yet. Confirm one on the competitors page."

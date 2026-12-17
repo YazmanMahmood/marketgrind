@@ -17,6 +17,34 @@
   {% endfor %}
 </div>
 
+{% call card('Which model answers what',
+             'Gemini key ' ~ ('set' if providers.gemini.configured else 'not set')
+             ~ ' · tier: ' ~ providers.gemini.tier ~ ' · ' ~ providers.gemini.model) %}
+  <p class="text-xs text-slate-500 mb-3">
+    Every per-article call is Groq. The judgement tasks below may go to Gemini, except
+    that on the <strong>free</strong> tier Google may use prompts to improve its products
+    and human reviewers may read them, so any task carrying a reader's own business data
+    stays on Groq until <code>GEMINI_TIER=paid</code>.
+  </p>
+  <table class="w-full text-sm">
+    <thead class="text-xs text-slate-500 text-left">
+      <tr><th class="py-1 pr-3">Task</th><th class="py-1 pr-3">Goes to</th><th class="py-1">Why</th></tr>
+    </thead>
+    <tbody>
+      {% for row in providers.routing %}
+        <tr class="border-t border-slate-200 dark:border-slate-800">
+          <td class="py-1 pr-3 font-mono text-xs">{{ row.task }}</td>
+          <td class="py-1 pr-3">
+            {{ pill(row.provider, 'good' if row.provider == 'gemini' else 'plain') }}
+            {% if row.business_data %}<span class="text-xs text-slate-500">business data</span>{% endif %}
+          </td>
+          <td class="py-1 text-xs text-slate-600 dark:text-slate-400">{{ row.reason }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endcall %}
+
 {% if summary.calls == 0 %}
   {{ empty('No calls to Groq in this window.',
            'Check the key and the model id with: python -m app.cli test-groq') }}

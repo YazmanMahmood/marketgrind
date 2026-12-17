@@ -259,7 +259,7 @@ a hope.
 | `app/email/` | Delivery behind one swappable interface: console, Resend, Brevo. |
 | `app/countries.py` | The markets we can serve, and what each implies: currency, symbol, minor units, timezone, languages, and whether large numbers are grouped in lakh and crore or in thousands and millions. Pakistan is the only one launched. |
 | `app/competitors/` | Competitor intelligence. `discovery.py` proposes names as questions; `timeline.py` records what articles said companies did, and drops any claim whose quoted sentence is not in the article; `newsroom.py` finds a competitor's own press feed and registers it as an ordinary source. |
-| `app/social/` | The social intelligence engine. `discovery.py` finds accounts and proves they are the company's own; `platforms.py` holds the per-platform answer to what may lawfully be collected; `youtube.py` is the only collector that exists; `analyse.py` reads the collected posts. |
+| `app/social/` | The social intelligence engine. `discovery.py` finds accounts and proves they are the company's own; `platforms.py` holds the per-platform answer to what may lawfully be collected; `youtube.py` collects through the official API and `browser.py` reads LinkedIn only when the owner switches it on; `analyse.py` reads the collected posts; `search.py` asks Google through Gemini and stores nothing. |
 | `app/business/` | The industry table: what each trade buys, which topics move its costs, and which of the model's labels are its own sector. |
 | `app/users/` | The customer-facing pages: `feed.py` holds the queries, `routes.py` the pages. |
 | `app/impact/` | The Business Impact Estimator. `formulas.py` is the arithmetic and touches nothing else; `coefficients.py` holds the tunable dials; `profile.py` turns a business into the numbers the formulas need; `engine.py` is the only file here that sees the database; `ledger.py` assembles a whole period for the impact page. |
@@ -546,20 +546,17 @@ blank panel, "LinkedIn forbids this", "X would charge for this", "nobody has
 made a YouTube key yet" and "a bug" are indistinguishable -- and exactly one
 of those is something the reader can fix this afternoon.
 
-**Search discovery** (`app/social/search.py`) asks Google, through Gemini's
-Google Search tool, for a company's public Instagram, Facebook and X posts
--- the permalink, the caption or snippet as indexed, and a date where the
-result carried one. No platform is fetched. Every account found this way is
-stored `unverified` with a note saying so, and the panel labels it "found by
-search, not verified"; a URL the model wrote without a search source behind
-it is kept but marked as the model's own. Posts land in the same
-`social_posts` table as YouTube uploads, are de-duplicated by the same
-constraint, and are read by the same Gemini analysis step, so a finding
-reaches the competitor panel and the next digest's "What your competitors
-said" section without any further plumbing. `python -m app.cli
-social-search` runs it by hand; the worker runs it nightly. It needs a
-Gemini key whose tier includes Search grounding: on a key without that
-quota the API answers 429 and the command says so.
+**Search** (`app/social/search.py`) asks Google, through Gemini's Google
+Search tool, for a company's public Instagram, Facebook and X posts -- the
+permalink, the caption or snippet as indexed, and a date where the result
+carried one. No platform is fetched, and a URL the model wrote without a
+search source behind it is marked as the model's own. **Nothing it finds
+is stored.** The Gemini API terms forbid storing, caching or analysing
+grounded results and forbid building an index from the links; until 17
+December 2026 a nightly job did exactly that, and it has been removed with
+the rows it wrote (migration `e3f4a5b6c7d8`). The module now exists for an
+on-demand check a reader triggers and reads in the moment, which is the
+next stage of work.
 
 **Browser collection** (`app/social/browser.py`) is the one place this
 product presents itself as a browser rather than as itself. It drives a
@@ -926,6 +923,12 @@ ones worth knowing about:
   is a live server that silently delivers nothing.
 - `TIMEZONE` — `Asia/Karachi`. All scheduling and all displayed times are
   Pakistan time.
+- `GEMINI_TIER` — `free` (the default) or `paid`. On Google's unpaid tier
+  prompts and outputs may be used to improve its products and read by human
+  reviewers, so while this says `free` every model task that carries a
+  reader's own business data is answered by Groq, and Gemini sees only work
+  whose prompt holds nothing of theirs. The admin LLM page and
+  `python -m app.cli llm-status` show the routing task by task.
 - `EMAIL_PROVIDER` — `console` writes the email to the log instead of sending
   it, so development cannot email a real person by accident.
 - `USER_AGENT` — how we identify ourselves to every site we fetch. Put a real
@@ -940,7 +943,8 @@ ones worth knowing about:
 | **Groq** | Reading articles and extracting facts; Urdu translation later | Free tier | **Measured, not guessed.** On the free tier with `openai/gpt-oss-120b` the binding limit is **8,000 tokens per minute**: a twelve-article pass hit a 429 on the eleventh. `GROQ_MODEL` must be an id the key can actually use — `python -m app.cli test-groq` lists them and checks the configured one, because a config file naming a retired model is the failure that looks like a broken key. Note that gpt-oss is a *reasoning* model: it spends tokens thinking before it emits anything, so a token budget sized to the answer returns nothing at all. Every call is recorded in `llm_call_log`, so the admin portal shows real usage and real 429 counts rather than estimates. |
 | **Email provider** (Resend or Brevo) | Sending alerts and digests | Both have free tiers | **Not chosen yet.** The code talks to a small provider interface, so switching is a config change. |
 | **Pakistani news and government sites** | The actual content | Free | No API. We use RSS where it exists, polite HTML fetching where it does not, and PDF parsing for things like tender notices. `robots.txt` is respected and requests to the same domain are spaced out. |
-| **Google News RSS** | Finding news about a specific tracked company | Free | Undocumented and rate-limited; treated as the least reliable source and isolated so it cannot take a collection run down. Phase 2 verifies whether it works at all before we rely on it. |
+| **Google Gemini** | The judgement tasks listed on the admin LLM page, and reading a competitor's public posts | Free tier | On the free tier Google may use prompts and outputs to improve its products, so any task carrying a reader's business data stays on Groq until `GEMINI_TIER=paid`. Search grounding is not on the free tier for the 3.x models. The key is sent in a header, never in the URL. |
+| **YouTube Data API** | A competitor's public uploads | Free, 10,000 units a day | The official API; the one platform that permits this. |
 
 No paid service is used anywhere in this project without being agreed first.
 
@@ -953,9 +957,14 @@ These are not optional and they are built into the code, not just written down:
    internally for analysis and is never rendered.
 2. **We identify ourselves honestly** with a real User-Agent and a contact
    address, respect `robots.txt`, and rate-limit per domain.
-3. **No social media collection.** No Facebook, X, Instagram, LinkedIn,
-   TikTok, YouTube, Reddit or Telegram. The source layer is built so that a
-   licensed or official API source could be added later without redesigning it.
+3. **Social media is read only where the owner has decided to.** YouTube
+   uploads come through the official Data API, which permits it. A
+   competitor's public LinkedIn company page is read in a headless browser
+   only when `SOCIAL_BROWSER_COLLECTION=true`; LinkedIn's terms prohibit
+   automated collection, and the owner of this installation has chosen to
+   accept that risk by switching it on. Nothing is collected from Facebook,
+   Instagram, X, TikTok, Reddit or Telegram, and Google Search results are
+   never stored (the Gemini API terms forbid it).
 4. **Secrets only come from the environment.** None are hardcoded, and the
    logger scrubs them if a third-party library ever echoes one.
 5. **Impact figures are estimates, not advice.** Every impact card shows the
@@ -992,7 +1001,7 @@ Built since, against the development brief rather than the original phases:
 | B | All model calls routed through one layer, with caching, pacing and fallback | **Done** |
 | C | Three more industries: vehicles, property, furniture | **Done** |
 | D | Onboarding completed to the brief: country, objectives, suppliers | **Done** |
-| E | Social engine: discovery, verification, collection, analysis, dashboard | **Done** |
+| E | Social engine: discovery, verification, collection (YouTube API; LinkedIn by browser when switched on), analysis, dashboard | **Done** |
 | F | The impact estimator given its own endpoint and page | **Done** |
 | G | Startup evaluation across the brief's nine dimensions | **Removed** -- built, then taken out of the product; `app/startup/`, `/api/v1/evaluate`, the `evaluate` command and the page are gone |
 | H | Retire the Jinja frontend; port login, register and settings to Next | **Done** |

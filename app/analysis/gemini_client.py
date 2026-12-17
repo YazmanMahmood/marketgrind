@@ -179,8 +179,11 @@ class GeminiClient:
         for attempt in range(self.max_retries + 1):
             result.retry_count = attempt
             try:
+                # The key travels in a header, never in the URL. A query
+                # string is written to every proxy and access log between
+                # here and Google; a header is not.
                 response = httpx.post(
-                    url, params={"key": key}, json=body, timeout=self.timeout
+                    url, headers={"x-goog-api-key": key}, json=body, timeout=self.timeout
                 )
             except httpx.TimeoutException as exc:
                 result.error = f"timeout after {self.timeout}s: {_brief(exc)}"

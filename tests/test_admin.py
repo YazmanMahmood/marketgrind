@@ -353,9 +353,53 @@ def test_the_groq_page_renders_failures_with_the_raw_reply(admin: User) -> None:
         by_hour=[(NOW - dt.timedelta(hours=1), 12)],
         hours=24,
         groq_model="llama-3.3-70b-versatile",
+        providers=PROVIDERS,
     )
     assert "I cannot analyse this article." in html
     assert "bad JSON" in html
+
+
+#: What `llm.describe()` hands the page: the tier, and one row per deep task.
+PROVIDERS = {
+    "groq": {"configured": True, "model": "openai/gpt-oss-120b"},
+    "gemini": {"configured": True, "model": "gemini-3.5-flash", "tier": "free"},
+    "deep_tasks": ["business_profile", "social_intelligence"],
+    "deep_task_provider": "gemini",
+    "routing": [
+        {
+            "task": "business_profile",
+            "provider": "groq",
+            "business_data": True,
+            "reason": "the owner's own description of the business",
+        },
+        {
+            "task": "social_intelligence",
+            "provider": "gemini",
+            "business_data": False,
+            "reason": "a competitor's public posts; nothing of the reader's",
+        },
+    ],
+}
+
+
+def test_the_llm_page_says_which_tier_and_where_each_task_goes(admin: User) -> None:
+    """On the free tier a reader's business data stays on Groq. The admin
+    should be able to see that rule applied, task by task, not infer it."""
+    html = render(
+        "llm",
+        admin=admin,
+        active="llm",
+        summary=LlmSummary(hours=24, calls=0, ok=0, invalid_json=0, avg_latency_ms=0),
+        failures=[],
+        by_hour=[],
+        hours=24,
+        groq_model="openai/gpt-oss-120b",
+        providers=PROVIDERS,
+    )
+    assert "tier: free" in html
+    assert "business_profile" in html and "business data" in html
+    assert "social_intelligence" in html
+    assert "GEMINI_TIER=paid" in html
 
 
 def test_the_translation_page_shows_both_languages(admin: User) -> None:
