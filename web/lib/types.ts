@@ -1002,6 +1002,17 @@ export interface Competitor {
   mentions: number;
   developmentCount: number;
   latest: Development | null;
+  /** unchecked | ok | moved | unreachable | name_missing: the weekly website check. */
+  verificationStatus: string;
+  lastVerifiedAt: string | null;
+  lastMentionedAt: string | null;
+  /**
+   * What the page should say about this company, if anything: "website
+   * unreachable for 3 weekly checks", "no news mention for 200 days".
+   * Written on the server so every client says the same. A flag is a note;
+   * the company stays watched until the reader decides otherwise.
+   */
+  flags: string[];
 }
 
 export interface Competitors {

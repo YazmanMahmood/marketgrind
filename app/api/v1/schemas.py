@@ -970,6 +970,16 @@ class CompetitorOut(Camel):
     mentions: int = 0
     development_count: int = 0
     latest: DevelopmentOut | None = None
+    #: The weekly website check: unchecked | ok | moved | unreachable |
+    #: name_missing, when it last ran, and when the corpus last named the
+    #: company. `flags` is what the page should say about it -- "website
+    #: unreachable for 3 weekly checks", "no news mention for 200 days" --
+    #: derived on the server so every client says the same thing. A flag
+    #: is a note; the company stays watched until the reader decides.
+    verification_status: str = "unchecked"
+    last_verified_at: dt.datetime | None = None
+    last_mentioned_at: dt.datetime | None = None
+    flags: list[str] = Field(default_factory=list)
 
 
 class SocialPostOut(Camel):

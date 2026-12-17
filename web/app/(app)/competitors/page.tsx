@@ -491,7 +491,20 @@ function useColumns() {
     helper.accessor("name", {
       header: "Company",
       cell: (info) => (
-        <span className="font-medium">{info.getValue()}</span>
+        <span>
+          <span className="font-medium">{info.getValue()}</span>
+          {/*
+            The weekly check's notes: a site gone for three weeks, a domain
+            that now redirects elsewhere, a page that no longer says the
+            name, a company out of the news for half a year. Said here,
+            beside the name, and nothing is removed on the strength of it.
+          */}
+          {(info.row.original.flags ?? []).length > 0 && (
+            <span className="mt-0.5 block text-2xs text-terracotta-ink">
+              {info.row.original.flags.join(" · ")}
+            </span>
+          )}
+        </span>
       ),
     }),
     helper.accessor("relationship", {

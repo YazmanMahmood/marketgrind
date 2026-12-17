@@ -956,6 +956,19 @@ def cmd_social(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_verify_companies(args: argparse.Namespace) -> int:
+    """Check every watched company's website and last mention, now."""
+    from app.competitors.verification import run
+    from app.db import session_scope
+
+    with session_scope() as db:
+        stats = run(db)
+    print(stats.summary_line())
+    for line in stats.skipped[:20]:
+        print(f"  skipped: {line}")
+    return 0
+
+
 def cmd_social_analyse(args: argparse.Namespace) -> int:
     """Read what each company published, and write down what it says.
 
@@ -1332,6 +1345,12 @@ def main(argv: list[str] | None = None) -> int:
         "--collect-only", action="store_true", help="skip discovery, collect only"
     )
     social.set_defaults(func=cmd_social)
+
+    verify_companies_cmd = sub.add_parser(
+        "verify-companies",
+        help="check that each watched company's website still answers and names it",
+    )
+    verify_companies_cmd.set_defaults(func=cmd_verify_companies)
 
     social_analyse_cmd = sub.add_parser(
         "social-analyse",

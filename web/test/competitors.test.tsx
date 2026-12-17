@@ -56,6 +56,10 @@ const SUGGESTED: Competitor = {
   mentions: 2,
   developmentCount: 0,
   latest: null,
+  verificationStatus: "unchecked",
+  lastVerifiedAt: null,
+  lastMentionedAt: null,
+  flags: [],
 };
 
 const DATA: Competitors = {

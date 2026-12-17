@@ -256,6 +256,21 @@ class RevenueRange(StrEnum):
     UNDISCLOSED = "undisclosed"
 
 
+class CompanyVerification(StrEnum):
+    """What the weekly check of a watched company's website last found.
+
+    See app/competitors/verification.py. UNCHECKED is the state before the
+    first check and for a company with no website; none of these changes
+    whether the company is watched.
+    """
+
+    UNCHECKED = "unchecked"
+    OK = "ok"                      # answers, and names the company
+    MOVED = "moved"                # answers from a different host
+    UNREACHABLE = "unreachable"    # did not answer
+    NAME_MISSING = "name_missing"  # answers, but no longer names the company
+
+
 class CompanyRelationship(StrEnum):
     """What a watched company is to this business.
 

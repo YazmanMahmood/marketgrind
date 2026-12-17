@@ -12,6 +12,7 @@ from __future__ import annotations
 from app.api.v1 import schemas
 from app.countries import DEFAULT_CURRENCY, by_code
 from app.business.industries import dependencies_for, industry_by_slug, label_for
+from app.competitors import verification
 from app.models.content import Article
 from app.models.impact import ImpactEstimate
 from app.models.user import CompanyDevelopment, TrackedCompany, User
@@ -423,6 +424,12 @@ def competitor(
         mentions=mentions,
         development_count=development_count,
         latest=development(latest) if latest is not None else None,
+        verification_status=(
+            company.verification_status.value if company.verification_status else "unchecked"
+        ),
+        last_verified_at=company.last_verified_at,
+        last_mentioned_at=company.last_mentioned_at,
+        flags=verification.flags(company),
     )
 
 

@@ -330,6 +330,14 @@ def company_pages() -> None:
     _job("company_pages", lambda db: refresh_company_pages(db).total)
 
 
+def verify_companies() -> None:
+    """Weekly: is each watched company's site still up, still theirs, and
+    when was the company last in the news. Flags, never removals."""
+    from app.competitors.verification import run
+
+    _job("verify_companies", lambda db: run(db).checked)
+
+
 def send_immediate() -> None:
     """Email high-urgency matches at once.
 
@@ -494,6 +502,19 @@ def build_scheduler() -> BlockingScheduler:
         # Someone who asked for 8 am and whose digest was built at 8:59 has
         # still had it that morning. An hour late is not worth sending twice.
         misfire_grace_time=1800,
+    )
+    scheduler.add_job(
+        verify_companies,
+        trigger="cron",
+        day_of_week="sun",
+        hour=4,
+        minute=30,
+        id="verify_companies",
+        name="Check watched companies' websites and last mentions",
+        coalesce=True,
+        max_instances=1,
+        # A weekly job missed by a restart should still run that day.
+        misfire_grace_time=6 * 3600,
     )
     scheduler.add_job(
         prune_logs,

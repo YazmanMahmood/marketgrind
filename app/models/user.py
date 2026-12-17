@@ -30,6 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.countries import DEFAULT_COUNTRY, DEFAULT_CURRENCY
 from app.models.base import Base, TimestampMixin, vocab
 from app.models.enums import (
+    CompanyVerification,
     BusinessSize,
     BusinessType,
     CompanyRelationship,
@@ -400,7 +401,25 @@ class TrackedCompany(TimestampMixin, Base):
     # is a one-way door and this one is about to be filled in properly; until
     # then nothing reads it.
     mention_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    #: The newest article in the corpus naming this company or an alias,
+    #: written by the weekly verification pass. The page says "no news
+    #: mention for N days" from it.
     last_mentioned_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # -- the weekly check of the website (app/competitors/verification.py) --
+    last_verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    verification_status: Mapped[CompanyVerification] = mapped_column(
+        vocab(CompanyVerification, "company_verification"),
+        nullable=False,
+        default=CompanyVerification.UNCHECKED,
+        server_default="UNCHECKED",
+    )
+    verification_note: Mapped[str | None] = mapped_column(String(300))
+    #: Consecutive weekly checks the site did not answer. Reset by any
+    #: answer, even one with the wrong name on it.
+    unreachable_checks: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
 
     user: Mapped[User] = relationship(back_populates="companies")
     aliases: Mapped[list["CompanyAlias"]] = relationship(
