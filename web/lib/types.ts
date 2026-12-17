@@ -983,14 +983,16 @@ export interface Competitor {
   scale: string;
   /**
    * `observed` means an article we hold named this company and
-   * `evidenceArticleId` points at it. `unverified` means the model produced
-   * the name and we have no record of our own.
+   * `evidenceArticleId` points at it. `verified` means a web search found
+   * it and its own homepage, which we fetched, names it; `evidenceUrl` is
+   * that page. `unverified` means the model produced the name and we have
+   * no record of our own.
    *
    * The interface must show the difference. It is the brief's rule — Groq is
    * the analysis engine, not the source of truth — made visible to the person
    * deciding whether to watch a company.
    */
-  evidenceLevel: "observed" | "unverified" | string;
+  evidenceLevel: "observed" | "verified" | "unverified" | string;
   evidenceArticleId: number | null;
   evidenceUrl: string | null;
   evidenceSnippet: string | null;

@@ -323,6 +323,10 @@ class EvidenceLevel(StrEnum):
 
     OBSERVED = "observed"        # named in an article we hold; we can cite it
     UNVERIFIED = "unverified"    # proposed by the model; no record of our own
+    #: Found by a web search and then checked: the company's own homepage was
+    #: fetched and names it, and `evidence_url` is the page that did. Our
+    #: own record, not the search's; see app/competitors/search.py.
+    VERIFIED = "verified"
 
 
 class WatchStatus(StrEnum):

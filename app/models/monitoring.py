@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
+    UniqueConstraint,
     Boolean,
     DateTime,
     ForeignKey,
@@ -160,6 +161,29 @@ class JobRun(Base):
     next_run_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     items_processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class SearchCredit(TimestampMixin, Base):
+    """Web-search credits spent, per provider, per month, per reader.
+
+    The provider's free plan is a thousand credits a month and resets on
+    the first; this is what keeps competitor discovery under it. One row per
+    (provider, month, reader), incremented on each search; the
+    installation's figure is the sum. See app/sources/websearch.py.
+    """
+
+    __tablename__ = "search_credits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    #: "YYYY-MM", the calendar month the provider counts.
+    period: Mapped[str] = mapped_column(String(7), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+    __table_args__ = (UniqueConstraint("provider", "period", "user_id"),)
 
 
 class Incident(TimestampMixin, Base):

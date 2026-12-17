@@ -174,6 +174,8 @@ export default function CompetitorsPage() {
                     */}
                     {company.evidenceLevel === "observed" ? (
                       <Chip tone="saving">seen in our sources</Chip>
+                    ) : company.evidenceLevel === "verified" ? (
+                      <Chip tone="saving">verified on their website</Chip>
                     ) : (
                       <Chip tone="caution">unverified</Chip>
                     )}
@@ -198,10 +200,22 @@ export default function CompetitorsPage() {
                         {company.evidenceSnippet ?? "an article we collected"}
                       </Link>
                     </p>
+                  ) : company.evidenceLevel === "verified" && company.evidenceUrl ? (
+                    <p className="mt-1 text-2xs text-ink-subtle">
+                      Found by a web search; their own site names them:{" "}
+                      <a
+                        href={company.evidenceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline hover:text-ink"
+                      >
+                        {company.evidenceSnippet ?? company.evidenceUrl}
+                      </a>
+                    </p>
                   ) : (
                     <p className="mt-1 text-2xs text-ink-subtle">
-                      We have no article of our own naming this company. Check it
-                      before watching it.
+                      Not verified: suggested from the model&rsquo;s general knowledge. We
+                      have no article and no website of theirs. Check it before watching it.
                     </p>
                   )}
                 </div>
@@ -233,10 +247,12 @@ export default function CompetitorsPage() {
             <p className="text-2xs leading-relaxed text-ink-subtle">
               Candidates marked <em>seen in our sources</em> were named in articles we
               collected, and the link shows which. Ones marked{" "}
-              <em>unverified</em> came from the model&rsquo;s own knowledge because we
-              had no article for your sector — they may well be real, but nothing of
-              ours stands behind them. We have made no claim about any of them: not
-              their size, their customers, nor what they have been doing.
+              <em>verified on their website</em> were found by a web search and their
+              own site, which we fetched, names them. Ones marked <em>unverified</em>{" "}
+              came from the model&rsquo;s own knowledge because neither gave us a name
+              — they may well be real, but nothing of ours stands behind them. We have
+              made no claim about any of them: not their size, their customers, nor
+              what they have been doing.
             </p>
           </CardBody>
         </Card>

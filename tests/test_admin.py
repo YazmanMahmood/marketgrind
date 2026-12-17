@@ -354,10 +354,17 @@ def test_the_groq_page_renders_failures_with_the_raw_reply(admin: User) -> None:
         hours=24,
         groq_model="llama-3.3-70b-versatile",
         providers=PROVIDERS,
+        search=SEARCH,
     )
     assert "I cannot analyse this article." in html
     assert "bad JSON" in html
 
+
+#: What `websearch.ledger()` hands the page: this month's search credits.
+SEARCH = {
+    "configured": True, "provider": "tavily", "period": "2026-12", "used": 120,
+    "limit": 900, "per_user_limit": 30, "readers": 4, "exhausted": False,
+}
 
 #: What `llm.describe()` hands the page: the tier, and one row per deep task.
 PROVIDERS = {
@@ -395,11 +402,13 @@ def test_the_llm_page_says_which_tier_and_where_each_task_goes(admin: User) -> N
         hours=24,
         groq_model="openai/gpt-oss-120b",
         providers=PROVIDERS,
+        search=SEARCH,
     )
     assert "tier: free" in html
     assert "business_profile" in html and "business data" in html
     assert "social_intelligence" in html
     assert "GEMINI_TIER=paid" in html
+    assert "120 of 900" in html, "the search ledger is on the same page"
 
 
 def test_the_translation_page_shows_both_languages(admin: User) -> None:

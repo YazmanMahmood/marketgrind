@@ -45,6 +45,30 @@
   </table>
 {% endcall %}
 
+{% call card('Web search credits',
+             ('Provider: ' ~ search.provider) if search.configured else 'No provider configured') %}
+  {% if search.configured %}
+    <div class="grid grid-cols-2 gap-3">
+      {{ stat('Used this month', search.used ~ ' of ' ~ search.limit,
+              search.period ~ ' · resets on the 1st',
+              'bad' if search.exhausted else ('warn' if search.used > search.limit * 0.8 else 'good')) }}
+      {{ stat('Readers who searched', search.readers, 'up to ' ~ search.per_user_limit ~ ' credits each') }}
+    </div>
+    {% if search.exhausted %}
+      <p class="mt-3 text-xs text-rose-600 dark:text-rose-400">
+        The monthly allowance is spent. Competitor discovery is skipping the web search and
+        says so; it resumes on the first of next month.
+      </p>
+    {% endif %}
+  {% else %}
+    <p class="text-xs text-slate-500">
+      Set <code>TAVILY_API_KEY</code> to let competitor discovery search the web for a
+      reader's rivals. Without it, discovery uses our own articles and, failing that, the
+      model's recall, labelled unverified.
+    </p>
+  {% endif %}
+{% endcall %}
+
 {% if summary.calls == 0 %}
   {{ empty('No calls to Groq in this window.',
            'Check the key and the model id with: python -m app.cli test-groq') }}

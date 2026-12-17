@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     # own business data on Groq unless this says "paid". The default is the
     # cautious one: a deployment has to claim it pays before a profile goes.
     gemini_tier: Literal["free", "paid"] = "free"
+
+    # -- Web search (competitor discovery) -------------------------------------
+    # Tavily, on its free plan: 1,000 credits a month, a basic search is one.
+    # Empty means no provider, and discovery uses our own corpus and the
+    # model's recall as before. The two ceilings are counted in the database
+    # (search_credits) and kept under the plan's allowance on purpose.
+    tavily_api_key: SecretStr = SecretStr("")
+    search_monthly_credits: int = Field(default=900, ge=0, le=100_000)
+    search_monthly_credits_per_user: int = Field(default=30, ge=0, le=10_000)
     gemini_timeout_seconds: float = Field(default=90.0, gt=0)
     gemini_max_retries: int = Field(default=1, ge=0, le=5)
 
@@ -189,6 +198,7 @@ class Settings(BaseSettings):
                 self.gemini_api_key.get_secret_value(),
                 self.youtube_api_key.get_secret_value(),
                 self.email_api_key.get_secret_value(),
+                self.tavily_api_key.get_secret_value(),
             )
             if len(value) >= 8
         ]

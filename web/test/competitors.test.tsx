@@ -108,3 +108,45 @@ describe("deciding on a suggestion", () => {
     });
   });
 });
+
+
+describe("what stands behind a suggestion", () => {
+  it("shows a verified one with the page that proved it", async () => {
+    mocks.competitors.mockResolvedValue({
+      ...DATA,
+      suggested: [
+        {
+          ...SUGGESTED,
+          id: 43,
+          name: "Kohinoor Mills",
+          evidenceLevel: "verified",
+          evidenceArticleId: null,
+          evidenceUrl: "https://www.kohinoormills.com/",
+          evidenceSnippet: "Kohinoor Mills Limited",
+        },
+      ],
+    });
+    mount();
+
+    // Once as the chip and once in the legend that explains the chips.
+    expect(await screen.findAllByText("verified on their website")).toHaveLength(2);
+    const proof = screen.getByRole("link", { name: "Kohinoor Mills Limited" });
+    expect(proof).toHaveAttribute("href", "https://www.kohinoormills.com/");
+    expect(proof).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  it("says plainly when a name is the model's own", async () => {
+    mocks.competitors.mockResolvedValue({
+      ...DATA,
+      suggested: [
+        { ...SUGGESTED, id: 44, name: "Nishat Mills", evidenceLevel: "unverified", evidenceArticleId: null },
+      ],
+    });
+    mount();
+
+    expect(await screen.findAllByText("unverified")).toHaveLength(2);
+    expect(
+      screen.getByText(/Not verified: suggested from the model.s general knowledge/)
+    ).toBeInTheDocument();
+  });
+});

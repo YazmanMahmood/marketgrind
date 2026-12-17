@@ -953,7 +953,9 @@ class CompetitorOut(Camel):
     #: existed, and the client must not render that as either.
     scale: str = "unknown"
     #: `observed` means an article we hold named this company and
-    #: `evidence_article_id` points at it. `unverified` means the model
+    #: `evidence_article_id` points at it. `verified` means a web search
+    #: found it and its own homepage, which we fetched, names it;
+    #: `evidence_url` is that page. `unverified` means the model
     #: produced the name and we have no record of our own. The client must
     #: show the difference: it is the brief's rule that Groq is the analysis
     #: engine rather than the source of truth, made visible.

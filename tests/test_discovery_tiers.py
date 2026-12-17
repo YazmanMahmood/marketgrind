@@ -133,11 +133,12 @@ def test_a_named_company_gets_its_homepage_only_once_it_answers(monkeypatch) -> 
     ]})
     fetched: list[str] = []
 
-    def answers(url: str) -> bool:
+    def names(url: str, names: list[str]) -> bool:
         fetched.append(url)
+        assert names and names[0], "the company's name is what the page is checked for"
         return "kohinoor" in url
 
-    monkeypatch.setattr(discovery, "site_answers", answers)
+    monkeypatch.setattr(discovery, "site_names", names)
     filled = discovery.find_websites(db, _user(), client=client)
 
     assert filled == 1
@@ -150,7 +151,7 @@ def test_a_named_company_gets_its_homepage_only_once_it_answers(monkeypatch) -> 
 def test_a_guessed_domain_shape_is_thrown_out_before_fetching(monkeypatch) -> None:
     row = _typed("Kohinoor Mills", "kohinoor mills")
     client = ScriptedClient({"sites": [{"name": "Kohinoor Mills", "website": "kohinoor mills dot com"}]})
-    monkeypatch.setattr(discovery, "site_answers", lambda url: pytest.fail("must not fetch"))
+    monkeypatch.setattr(discovery, "site_names", lambda url, names: pytest.fail("must not fetch"))
     assert discovery.find_websites(Db([row]), _user(), client=client) == 0
     assert row.website is None
 

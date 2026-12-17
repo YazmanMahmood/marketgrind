@@ -340,7 +340,15 @@ def llm(
         hours=hours,
         groq_model=get_settings().groq_model,
         providers=_llm_providers(),
+        search=_search_ledger(db),
     )
+
+
+def _search_ledger(db: Session) -> dict:
+    """This month's web-search credits, for the LLM page."""
+    from app.sources import websearch
+
+    return websearch.ledger(db)
 
 
 def _llm_providers() -> dict:

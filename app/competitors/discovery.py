@@ -225,7 +225,9 @@ class Suggestion:
 
     @property
     def is_evidenced(self) -> bool:
-        return self.evidence_level == EvidenceLevel.OBSERVED
+        """Something of ours stands behind the name: an article we hold, or
+        a homepage we fetched that says it."""
+        return self.evidence_level in (EvidenceLevel.OBSERVED, EvidenceLevel.VERIFIED)
 
 
 def _profile_brief(user: User) -> str:
@@ -648,6 +650,27 @@ def suggest(db: Session, user: User, client: GroqClient | None = None) -> list[S
     found: list[Suggestion] = []
     if pool:
         found = classify(db, user, pool, client)
+
+    # The web, when a provider is configured: names chosen from search
+    # results and proven against their own homepage. Added beside the
+    # corpus candidates rather than instead of them, de-duplicated by
+    # normalised name. See app/competitors/search.py.
+    if len(found) < WANTED:
+        from app.competitors import search as websearch_discovery
+
+        outcome = websearch_discovery.discover(db, user, client=client)
+        have = {normalize_company(item.name) for item in found}
+        for item in outcome.verified:
+            key = normalize_company(item.name)
+            if key and key not in have:
+                have.add(key)
+                found.append(item)
+        if outcome.limitation:
+            log.info("search discovery limited", extra={"user_id": user.id, "detail": outcome.limitation})
+
+    # The model's recall is the last resort, used only when neither our
+    # corpus nor the web gave a single name. Everything it returns is
+    # UNVERIFIED and labelled so, and never given a website.
     if not found:
         found = propose(db, user, client)
 
@@ -682,6 +705,16 @@ def store(db: Session, user: User, suggestions: list[Suggestion]) -> int:
         key = normalize_company(suggestion.name)
         if not key or key in known:
             continue
+        # A verified suggestion is one whose homepage we fetched and which
+        # named the company; the page that proved it is the evidence URL.
+        # Without that URL the label is a claim with nothing behind it, so
+        # the row is not written at all.
+        if suggestion.evidence_level == EvidenceLevel.VERIFIED and not suggestion.article_url:
+            log.warning(
+                "verified suggestion without evidence dropped",
+                extra={"user_id": user.id, "company": suggestion.name[:80]},
+            )
+            continue
         known.add(key)
         db.add(
             TrackedCompany(
@@ -689,7 +722,16 @@ def store(db: Session, user: User, suggestions: list[Suggestion]) -> int:
                 name=suggestion.name[:200],
                 normalized_name=key[:200],
                 sector=suggestion.sector or None,
-                website=_plausible_site(suggestion.website),
+                # A website is stored only where something checked it: the
+                # search path fetched it, the corpus path's lead is fetched
+                # by whatever reads it. The model's recall never gets one;
+                # a guessed domain under an unverified name would read as a
+                # fact the product had established.
+                website=(
+                    _plausible_site(suggestion.website)
+                    if suggestion.evidence_level != EvidenceLevel.UNVERIFIED
+                    else None
+                ),
                 relationship_type=suggestion.relationship,
                 competitor_type=suggestion.competitor_type,
                 scale=suggestion.scale,
@@ -962,7 +1004,9 @@ def find_websites(db: Session, user: User, client: GroqClient | None = None) -> 
     filled = 0
     for row in rows:
         site = offered.get(row.normalized_name)
-        if site and site_answers(site):
+        # The page must name the company, not merely answer: a 200 proves
+        # a site exists, which is not what is being claimed.
+        if site and site_names(site, [row.name, *(alias.alias for alias in getattr(row, "aliases", []) or [])]):
             row.website = site
             filled += 1
     if filled:
@@ -1012,9 +1056,9 @@ def fill_missing_websites(db: Session, limit: int = 20) -> int:
 def site_answers(url: str) -> bool:
     """Whether a homepage the model named actually answers.
 
-    Fetched politely, like everything else. A 200 is the bar: the model
-    may be confident and wrong, and a domain that does not resolve must
-    not be stored as a company's own.
+    Fetched politely, like everything else. A 200 is the bar for existence;
+    `site_names` is the bar for ownership, and is what the website lookup
+    uses. Kept for callers that only need to know a site is up.
     """
     from app.sources.http import PoliteClient
 
@@ -1022,6 +1066,25 @@ def site_answers(url: str) -> bool:
         with PoliteClient() as web:
             result = web.get(url)
         return bool(getattr(result, "ok", False)) and getattr(result, "status", None) == 200
+    except Exception:
+        return False
+
+
+def site_names(url: str, names: list[str]) -> bool:
+    """Whether a homepage the model named is the company's: it answers,
+    and its title or body carries the company's name or an alias.
+
+    The same check the search path applies to its candidates
+    (`app/competitors/search.py`). A model may be confident and wrong, and
+    a page that exists but names somebody else must not be stored as a
+    company's own.
+    """
+    from app.competitors.search import verify_homepage
+    from app.sources.http import PoliteClient
+
+    try:
+        with PoliteClient() as web:
+            return verify_homepage(web, url, [n for n in names if n]).ok
     except Exception:
         return False
 
