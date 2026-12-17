@@ -62,7 +62,7 @@ def test_a_profile_page_or_a_share_button_is_not_a_post() -> None:
         "https://x.com/LuckyCementLtd",
         "https://www.facebook.com/LuckyCementLtd",
         "https://www.facebook.com/sharer/sharer.php?u=x",
-        "https://www.youtube.com/watch?v=abc",
+        "https://www.youtube.com/@luckycement",
         "https://example.com/p/abcdef",
     ):
         assert search.parse_post(url) is None, url
@@ -144,7 +144,7 @@ def test_an_empty_search_says_so_rather_than_failing() -> None:
     client = FakeGemini(data={"posts": []})
     report = search.discover(COMPANY, client=client, resolver=lambda uri: None)
     assert not report.ok
-    assert "no post permalinks" in report.limitation
+    assert "no recent public posts" in report.limitation
 
 
 def test_nothing_is_asked_without_a_key() -> None:
@@ -180,3 +180,112 @@ def test_the_module_cannot_write_to_the_database() -> None:
 def test_a_report_has_no_stored_count() -> None:
     """A field that counts what was stored is a promise to store."""
     assert not hasattr(search.Report(), "stored")
+
+
+# -- the live check ---------------------------------------------------------------
+
+
+def _reset_limits(per_user: int = 5, everyone: int = 400) -> None:
+    search.CHECKS_BY_USER.limit = per_user
+    search.CHECKS_FOR_EVERYONE.limit = everyone
+    search.CHECKS_BY_USER.reset()
+    search.CHECKS_FOR_EVERYONE.reset()
+
+
+def test_the_task_covers_five_platforms_and_asks_for_a_summary() -> None:
+    for name in ("facebook.com", "instagram.com", "linkedin.com", "x.com", "youtube.com"):
+        assert name in search.TASK, name
+    assert '"summary"' in search.TASK
+    assert "construct, guess or complete a URL" in search.TASK
+
+
+def test_linkedin_and_youtube_permalinks_are_read() -> None:
+    assert search.parse_post(
+        "https://www.linkedin.com/posts/lucky-cement_cement-activity-7270000000000000000-AbCd/"
+    ) == (SocialPlatform.LINKEDIN, "lucky-cement", "7270000000000000000")
+    assert search.parse_post("https://www.linkedin.com/feed/update/urn:li:activity:7270000000000000001/") == (
+        SocialPlatform.LINKEDIN, None, "7270000000000000001",
+    )
+    assert search.parse_post("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == (
+        SocialPlatform.YOUTUBE, None, "dQw4w9WgXcQ",
+    )
+    assert search.parse_post("https://youtu.be/dQw4w9WgXcQ") == (SocialPlatform.YOUTUBE, None, "dQw4w9WgXcQ")
+    assert search.parse_post("https://www.youtube.com/shorts/abc123XYZ_-") == (
+        SocialPlatform.YOUTUBE, None, "abc123XYZ_-",
+    )
+    assert search.parse_post("https://www.linkedin.com/company/lucky-cement/") is None, "a page, not a post"
+
+
+def _grounded(data, sources=(), entry='<div class="container">suggestions</div>', error=None, ok=True):
+    client = FakeGemini(data=data, sources=sources, ok=ok, error=error)
+    original = client.complete
+
+    def complete(system, user, purpose, **kwargs):
+        result = original(system, user, purpose, **kwargs)
+        result.search_entry_point = entry
+        result.search_queries = ["Lucky Cement instagram"]
+        return result
+
+    client.complete = complete
+    return client
+
+
+def test_a_check_hands_back_posts_the_summary_and_the_search_suggestions() -> None:
+    _reset_limits()
+    client = _grounded(
+        {"posts": [{"url": "https://www.instagram.com/p/C9abcDEF12/", "platform": "instagram",
+                    "account": "luckycement", "text": "New line.", "date": "2026-12-16", "by": True}],
+         "summary": "Promoting a new line."},
+        sources=[{"title": "ig", "uri": "https://www.instagram.com/p/C9abcDEF12/"}],
+    )
+
+    report = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+
+    assert report.ok and len(report.found) == 1 and report.found[0].in_results
+    assert report.summary == "Promoting a new line."
+    assert report.search_entry_point == '<div class="container">suggestions</div>'
+    assert report.queries == ["Lucky Cement instagram"]
+    assert report.checked_at is not None and not report.limited
+
+
+def test_the_module_still_takes_no_session_for_a_check() -> None:
+    import inspect
+
+    assert "db" not in inspect.signature(search.latest_posts).parameters
+
+
+def test_a_readers_daily_limit_is_a_message_not_a_search() -> None:
+    _reset_limits(per_user=2)
+    client = _grounded({"posts": [], "summary": ""})
+
+    first = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+    second = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+    third = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+
+    assert not first.limited and not second.limited
+    assert third.limited and third.limitation == search.LIMIT_MESSAGE
+    assert len(client.calls) == 2, "the third click asked nothing"
+    other = search.latest_posts(8, COMPANY, client=client, resolver=lambda uri: uri)
+    assert not other.limited, "another reader's day is their own"
+
+
+def test_everyones_daily_cap_stops_every_reader() -> None:
+    _reset_limits(per_user=5, everyone=1)
+    client = _grounded({"posts": [], "summary": ""})
+    assert not search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri).limited
+    assert search.latest_posts(8, COMPANY, client=client, resolver=lambda uri: uri).limited
+
+
+def test_a_429_from_the_provider_reads_as_the_limit() -> None:
+    _reset_limits()
+    client = _grounded(None, ok=False, error="HTTP 429: RESOURCE_EXHAUSTED, exceeded your current quota")
+    report = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+    assert report.limited and report.limitation == search.LIMIT_MESSAGE and report.found == []
+
+
+def test_nothing_found_is_said_without_a_summary() -> None:
+    _reset_limits()
+    client = _grounded({"posts": [], "summary": "They are very active."})
+    report = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+    assert report.found == [] and report.summary == "", "no posts, no summary to label"
+    assert "no recent public posts" in report.limitation and not report.limited

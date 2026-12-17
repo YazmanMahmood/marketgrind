@@ -1157,6 +1157,45 @@ class CompanyNoticeOut(Camel):
     still_up: bool = True
 
 
+class LatestPostOut(Camel):
+    """One post a live Google search surfaced, shown to the reader who asked
+    and stored nowhere."""
+
+    platform: str
+    platform_label: str
+    url: str
+    account: str | None = None
+    text: str = ""
+    published_at: dt.datetime | None = None
+    by_company: bool = True
+    #: "search" when the link was among the search results Gemini cited;
+    #: "model" when the model wrote it without a source behind it.
+    origin: str = "search"
+    #: The words to print beside the post, from `origin`.
+    origin_label: str = "found by Google Search"
+
+
+class LatestPostsOut(Camel):
+    """The answer to "Check latest posts": transient by design.
+
+    Nothing in it is stored, cached, reused across readers or analysed
+    later, because the Gemini API terms forbid all four for grounded
+    results. `search_suggestions_html` is Google's Search Suggestions block
+    and must be rendered as returned. `limited` is the honest "try
+    tomorrow", not an error.
+    """
+
+    company_id: int
+    checked_at: dt.datetime | None = None
+    posts: list[LatestPostOut] = Field(default_factory=list)
+    summary: str = ""
+    summary_label: str = "AI summary of search results"
+    search_suggestions_html: str | None = None
+    search_queries: list[str] = Field(default_factory=list)
+    limitation: str = ""
+    limited: bool = False
+
+
 class CompetitorSocialOut(Camel):
     """A competitor's accounts and what has been collected from them.
 

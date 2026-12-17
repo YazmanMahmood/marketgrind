@@ -180,7 +180,7 @@ PLATFORMS: tuple[Platform, ...] = (
     Platform(
         key=SocialPlatform.YOUTUBE,
         label="YouTube",
-        hosts=("youtube.com", "m.youtube.com"),
+        hosts=("youtube.com", "m.youtube.com", "youtu.be"),
         path=re.compile(r"^/(?:@|c/|channel/|user/)([A-Za-z0-9._-]{2,})/?$"),
         # The one that is genuinely open, which is why it is worth naming.
         # The Data API serves another channel's public uploads under an API

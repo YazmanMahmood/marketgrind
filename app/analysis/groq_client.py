@@ -86,6 +86,13 @@ class LlmResult:
     #: source Gemini's Google Search tool returned. Empty for an ordinary
     #: call, and always empty from Groq, which has no such tool.
     sources: list[dict[str, str]] = field(default_factory=list)
+    #: Google's Search Suggestions for a grounded reply: the HTML block
+    #: Gemini returns as `searchEntryPoint.renderedContent`, which the
+    #: terms require to be shown with the result, unmodified. None for an
+    #: ordinary call and always None from Groq.
+    search_entry_point: str | None = None
+    #: The queries the search tool ran, for the log and the panel.
+    search_queries: list[str] = field(default_factory=list)
     #: The attempt this answer replaced, when `llm.complete` fell back from
     #: one provider to another. Kept so the failure reaches `llm_call_log`
     #: too: the admin page is meant to show the fallback happening, and a

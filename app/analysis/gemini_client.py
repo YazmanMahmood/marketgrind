@@ -315,6 +315,16 @@ def _fill_from(result: LlmResult, payload: dict[str, Any], json_object: bool) ->
         web = chunk.get("web") or {}
         if web.get("uri"):
             result.sources.append({"title": str(web.get("title") or ""), "uri": str(web["uri"])})
+    # The Search Suggestions block and the queries, exactly as returned.
+    # The terms ask for the block to be displayed with grounded results,
+    # unmodified; it is passed through to whoever shows the answer.
+    entry = grounding.get("searchEntryPoint") or {}
+    rendered = entry.get("renderedContent")
+    if isinstance(rendered, str) and rendered.strip():
+        result.search_entry_point = rendered
+    result.search_queries = [
+        str(q) for q in (grounding.get("webSearchQueries") or []) if isinstance(q, str)
+    ]
 
     if json_object:
         parsed = extract_json(text)

@@ -25,6 +25,15 @@ migration e3f4a5b6c7d8, and what remains here is the search itself -- a
 `Report` that lives only in the response to the reader who asked for it.
 A caller that opens a session on these results is breaking the terms, and
 `tests/test_social_search.py` fails if one is written.
+
+What exists instead is `latest_posts`: one grounded call when a reader
+presses "Check latest posts" on a competitor, on the model whose free tier
+includes grounding (GEMINI_GROUNDING_MODEL), under a per-reader and a
+global daily cap below the quota. The answer -- posts with their platform,
+text, link and date; whether each was in the search results or is the
+model's own; the model's short summary; and Google's Search Suggestions
+block, which the terms require to be shown as returned -- goes to that
+reader and nowhere else. No click on a result is tracked.
 """
 
 from __future__ import annotations
@@ -37,7 +46,9 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from app.analysis.charter import system_prompt
+from app.config import get_settings
 from app.logging import get_logger
+from app.ratelimit import SlidingWindow
 from app.models.enums import LlmPurpose, SocialPlatform
 from app.models.user import TrackedCompany
 from app.social import platforms
@@ -50,11 +61,12 @@ GOOGLE_SEARCH_TOOL = [{"google_search": {}}]
 
 MAX_TOKENS = 2400
 
-TASK = """Your task: find recent PUBLIC social media posts by or about one company.
+TASK = """Your task: find this company's latest PUBLIC social media posts, and say in two or three lines what it is currently promoting, announcing or changing.
 
-Use the search tool. Look on Instagram (instagram.com/p/ and instagram.com/reel/), \
-Facebook (facebook.com) and X (x.com, twitter.com). Posts BY the company's own \
-accounts matter most; posts ABOUT it by others are worth listing too and must be \
+Use the search tool. Look on Facebook (facebook.com), Instagram (instagram.com/p/ and \
+instagram.com/reel/), LinkedIn (linkedin.com/posts/ and linkedin.com/feed/update/), X (x.com, \
+twitter.com) and YouTube (youtube.com/watch, youtube.com/shorts, youtu.be). Posts BY the \
+company's own accounts matter most; posts ABOUT it by others are worth listing too and must be \
 marked as such.
 
 Rules:
@@ -66,11 +78,14 @@ Do not paraphrase it and do not add to it.
 - "account" is the posting account's handle when the result shows it, else null.
 - "by" is true when the post is from the company's own account, false when it \
 is somebody else writing about the company.
+- "summary" is two or three plain sentences on what the company is currently \
+promoting, announcing or changing -- offers, prices, launches, hiring, locations -- \
+drawn only from the posts listed. If nothing recent was found, "summary" is an empty string.
 - An empty list is a normal answer. Do not pad it.
 
 Return JSON exactly:
-{"posts": [{"url": "...", "platform": "instagram|facebook|x", "account": "...", \
-"text": "...", "date": "YYYY-MM-DD", "by": true}]}"""
+{"posts": [{"url": "...", "platform": "facebook|instagram|linkedin|x|youtube", "account": "...", \
+"text": "...", "date": "YYYY-MM-DD", "by": true}], "summary": "..."}"""
 
 
 @dataclass
@@ -90,11 +105,20 @@ class Found:
 
 @dataclass
 class Report:
-    """What one pass did for one company."""
+    """What one check found for one company. Lives in the response only."""
 
     found: list[Found] = field(default_factory=list)
     queries: list[str] = field(default_factory=list)
     limitation: str = ""
+    #: The model's two or three lines on what the company is promoting,
+    #: announcing or changing, from the posts it listed. Shown as "AI
+    #: summary of search results", never as a fact.
+    summary: str = ""
+    #: Google's Search Suggestions block, to be rendered as returned.
+    search_entry_point: str | None = None
+    #: True when the answer is "limit reached", which is not an error.
+    limited: bool = False
+    checked_at: dt.datetime | None = None
 
     @property
     def ok(self) -> bool:
@@ -112,6 +136,12 @@ _FACEBOOK_PATH = re.compile(
     r"^/([A-Za-z0-9.\-]{2,})/(?:posts|videos|photos(?:/[a-z.]+)?)/(?:[^/]+/)?([A-Za-z0-9_-]{5,})/?$"
 )
 _FACEBOOK_SHARE = re.compile(r"^/(?:share|reel|watch)/(?:[prv]/)?([A-Za-z0-9_-]{5,})/?$")
+#: /posts/<author>_<words-of-the-post>-activity-<id>-<suffix>: the author is
+#: everything before the first underscore.
+_LINKEDIN_POST = re.compile(r"^/posts/([A-Za-z0-9.-]+)_[A-Za-z0-9._%-]*?-?activity-(\d{10,})(?:-[A-Za-z0-9_-]+)?/?$")
+_LINKEDIN_UPDATE = re.compile(r"^/feed/update/urn:li:(?:activity|share):(\d{10,})/?$")
+_YOUTUBE_SHORT = re.compile(r"^/(?:shorts|live)/([A-Za-z0-9_-]{6,})/?$")
+_YOUTU_BE = re.compile(r"^/([A-Za-z0-9_-]{6,})/?$")
 
 #: What the account is recorded as when a permalink does not carry one.
 #: Instagram's /p/ links never do. A real handle is read from the model's
@@ -148,6 +178,24 @@ def parse_post(url: str) -> tuple[SocialPlatform, str | None, str] | None:
             if query.get(key):
                 return platform.key, None, query[key][0]
         return None
+
+    if platform.key is SocialPlatform.LINKEDIN:
+        match = _LINKEDIN_POST.match(path)
+        if match:
+            return platform.key, match.group(1), match.group(2)
+        match = _LINKEDIN_UPDATE.match(path)
+        return (platform.key, None, match.group(1)) if match else None
+
+    if platform.key is SocialPlatform.YOUTUBE:
+        host = _host_of(url)
+        if host == "youtu.be":
+            match = _YOUTU_BE.match(path)
+            return (platform.key, None, match.group(1)) if match else None
+        video = parse_qs(parts.query).get("v")
+        if path == "/watch" and video:
+            return platform.key, None, video[0]
+        match = _YOUTUBE_SHORT.match(path)
+        return (platform.key, None, match.group(1)) if match else None
 
     return None
 
@@ -283,10 +331,66 @@ def discover(company: TrackedCompany, client=None, resolver=resolve) -> Report:
             hosts.add(_host_of(target))
 
     report.found = parse(result.data, hosts)
+    report.search_entry_point = result.search_entry_point
+    if result.search_queries:
+        report.queries = list(result.search_queries)
+    summary = (result.data or {}).get("summary") if isinstance(result.data, dict) else ""
+    report.summary = " ".join(str(summary or "").split())[:1200] if report.found else ""
     if not report.found:
         report.limitation = (
-            "The search returned no post permalinks for this company. Google "
+            "The search returned no recent public posts for this company. Google "
             "indexes only what the platforms let it see, and for a small "
             "company that is often nothing."
         )
     return report
+
+
+# -- the live check, under its limits -------------------------------------------
+
+LIMIT_MESSAGE = "Daily limit reached for checking posts. Try again tomorrow."
+
+#: The two caps, counted in this process over a sliding day. Per reader,
+#: because one impatient reader must not spend everybody's allowance; for
+#: everyone, kept under the grounding quota of the free tier.
+CHECKS_BY_USER = SlidingWindow(
+    limit=get_settings().grounded_checks_per_user_per_day, window_seconds=24 * 60 * 60
+)
+CHECKS_FOR_EVERYONE = SlidingWindow(
+    limit=get_settings().grounded_checks_per_day, window_seconds=24 * 60 * 60
+)
+
+
+def _rate_refused(result_error: str | None) -> bool:
+    return bool(_REFUSED.search(result_error or ""))
+
+
+_REFUSED = re.compile(r"\brate[ -]?limit|\bquota\b|\b429\b|RESOURCE_EXHAUSTED", re.I)
+
+
+def latest_posts(user_id: int, company: TrackedCompany, client=None, resolver=resolve) -> Report:
+    """One grounded call, when a reader asks, and the answer handed straight
+    back. Takes no session on purpose: there is nothing here to store.
+
+    The per-reader and global daily caps are checked first; when either is
+    reached the report says so and nothing is asked. A 429 from the
+    provider is reported the same way -- the quota is the quota, whichever
+    side counted it -- rather than as an error.
+    """
+    from app.analysis.gemini_client import GeminiClient
+
+    if not CHECKS_FOR_EVERYONE.allow("everyone") or not CHECKS_BY_USER.allow(f"user:{user_id}"):
+        return Report(limitation=LIMIT_MESSAGE, limited=True, checked_at=utc_now())
+
+    client = client or GeminiClient(model=get_settings().gemini_grounding_model)
+    report = discover(company, client=client, resolver=resolver)
+    report.checked_at = utc_now()
+    if report.limitation and _rate_refused(report.limitation):
+        report.limitation = LIMIT_MESSAGE
+        report.limited = True
+        report.found = []
+        report.summary = ""
+    return report
+
+
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)

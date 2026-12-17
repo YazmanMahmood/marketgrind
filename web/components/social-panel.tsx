@@ -1,12 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { PostReachChart } from "@/components/charts";
 import {
   Card,
   CardBody,
   CardHeader,
+  Button,
   Chip,
   Empty,
   Skeleton,
@@ -105,6 +106,8 @@ export function SocialPanel({
             </div>
           </div>
         )}
+
+        <LatestPostsCheck companyId={companyId} />
 
         {data.engagement && (
           <EngagementRow engagement={data.engagement} posts={data.posts} />
@@ -409,3 +412,108 @@ function EngagementRow({
     </div>
   );
 }
+
+
+/**
+ * "Check latest posts": one live Google search through Gemini, when the
+ * reader asks, and the answer shown to them and nowhere else.
+ *
+ * A mutation rather than a query, on purpose. A query would run on load,
+ * be cached, and be shared between tabs -- three things the Gemini API
+ * terms forbid for grounded results. Each item says whether its link was
+ * in the search results or is the model's own; the summary is labelled as
+ * an AI summary; the Search Suggestions block is Google's, rendered as
+ * returned inside a sandboxed frame so it can neither read this page nor
+ * be restyled by it. Nothing here tracks a click.
+ */
+function LatestPostsCheck({ companyId }: { companyId: number }) {
+  const check = useMutation({ mutationFn: () => api.checkLatestPosts(companyId) });
+  const result = check.data;
+
+  return (
+    <div className="border-t border-line pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-2xs uppercase tracking-wide text-ink-subtle">Latest posts</p>
+          <p className="text-xs text-ink-muted">
+            A live Google search for what they posted recently. Shown to you now and not kept.
+          </p>
+        </div>
+        <Button onClick={() => check.mutate()} disabled={check.isPending}>
+          {check.isPending ? "Checking…" : result ? "Check again" : "Check latest posts"}
+        </Button>
+      </div>
+
+      {check.error && (
+        <p role="alert" className="mt-2 text-xs text-terracotta-ink">
+          {check.error instanceof Error ? check.error.message : "The check did not complete."}
+        </p>
+      )}
+
+      {result && (
+        <div className="mt-3 space-y-3" aria-live="polite">
+          {result.limited ? (
+            <p className="text-xs text-ink-muted">{result.limitation}</p>
+          ) : result.posts.length === 0 ? (
+            <p className="text-xs text-ink-muted">
+              {result.limitation || "Nothing recent was found."}
+            </p>
+          ) : (
+            <>
+              <ul className="divide-y divide-line">
+                {result.posts.map((item) => (
+                  <li key={item.url} className="py-2 first:pt-0">
+                    <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-subtle">
+                      <Chip>{item.platformLabel}</Chip>
+                      {item.account && <span>@{item.account}</span>}
+                      {!item.byCompany && <span>about them, not by them</span>}
+                      {item.publishedAt && (
+                        <time dateTime={item.publishedAt}>{fullDate(item.publishedAt)}</time>
+                      )}
+                      <Chip tone={item.origin === "search" ? "saving" : "caution"}>
+                        {item.originLabel}
+                      </Chip>
+                    </div>
+                    {item.text && <p className="mt-1 text-sm">{item.text}</p>}
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-block text-xs text-ink-subtle underline hover:text-ink"
+                    >
+                      Open the post
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {result.summary && (
+                <div className="rounded-md bg-ivory px-3.5 py-3">
+                  <p className="text-2xs font-medium uppercase tracking-[0.07em] text-ink-subtle">
+                    {result.summaryLabel}
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed">{result.summary}</p>
+                </div>
+              )}
+            </>
+          )}
+
+          {result.searchSuggestionsHtml && (
+            <iframe
+              title="Google Search Suggestions"
+              sandbox="allow-popups allow-popups-to-escape-sandbox"
+              srcDoc={`<!doctype html><base target="_blank">${result.searchSuggestionsHtml}`}
+              className="h-14 w-full border-0"
+            />
+          )}
+
+          {result.checkedAt && (
+            <p className="text-2xs text-ink-subtle">
+              Checked {fullDate(result.checkedAt)}. Not stored; check again for anything newer.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+

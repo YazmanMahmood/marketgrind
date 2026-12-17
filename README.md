@@ -555,9 +555,16 @@ search source behind it is marked as the model's own. **Nothing it finds
 is stored.** The Gemini API terms forbid storing, caching or analysing
 grounded results and forbid building an index from the links; until 17
 December 2026 a nightly job did exactly that, and it has been removed with
-the rows it wrote (migration `e3f4a5b6c7d8`). The module now exists for an
-on-demand check a reader triggers and reads in the moment, which is the
-next stage of work.
+the rows it wrote (migration `e3f4a5b6c7d8`). What exists instead is **"Check latest posts"** on each
+confirmed competitor: one grounded call, on the model whose free tier
+includes grounding (`GEMINI_GROUNDING_MODEL`, gemini-2.5-flash), when the
+reader presses the button, under a per-reader and a global daily cap below
+the quota (`GROUNDED_CHECKS_PER_USER_PER_DAY`, `GROUNDED_CHECKS_PER_DAY`).
+The answer -- each post's platform, text, link and date, labelled "found by
+Google Search" or "model's own, unverified"; the model's summary, labelled
+"AI summary of search results"; and Google's Search Suggestions block,
+rendered as returned -- goes to that reader and nowhere else. A reached
+limit says "try again tomorrow" rather than erroring. No click is tracked.
 
 **Browser collection** (`app/social/browser.py`) is the one place this
 product presents itself as a browser rather than as itself. It drives a

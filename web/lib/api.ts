@@ -44,6 +44,7 @@ import type {
   ImpactLedger,
   ImpactWorking,
   KeywordsSaved,
+  LatestPosts,
   MarketEvent,
   Me,
   Ok,
@@ -329,6 +330,14 @@ export const api = {
    */
   competitorSocial: (id: number) =>
     request<CompetitorSocial>(`/api/v1/competitors/${id}/social`),
+
+  /**
+   * One live Google search, through Gemini, for a competitor's latest
+   * public posts. Shown to this reader and stored nowhere, which is why it
+   * is a POST behind a button and not a query the page runs on load.
+   */
+  checkLatestPosts: (id: number) =>
+    post<LatestPosts>(`/api/v1/competitors/${id}/posts/check`),
 
   /** Answer a suggestion. Until this runs the name counts for nothing. */
   decideCompetitor: (id: number, confirm: boolean) =>

@@ -1210,6 +1210,55 @@ def decide_competitor(
 
 
 @router.post(
+    "/competitors/{company_id}/posts/check",
+    response_model=schemas.LatestPostsOut,
+    dependencies=[Depends(require_csrf)],
+)
+def check_latest_posts(
+    company_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """One live Google search, through Gemini, for a competitor's latest
+    public posts. The reader pressed the button; the answer goes back to
+    them and is written nowhere.
+
+    The session here is used only to find the company and confirm it is
+    this reader's. `latest_posts` takes no session at all, which is how
+    the rule "nothing from a grounded result is stored" is kept by shape
+    rather than by discipline.
+    """
+    from app.social import platforms
+    from app.social.search import latest_posts
+
+    company = _own_company(db, user, company_id)
+    report = latest_posts(user.id, company)
+    return schemas.LatestPostsOut(
+        company_id=company.id,
+        checked_at=report.checked_at,
+        posts=[
+            schemas.LatestPostOut(
+                platform=item.platform.value,
+                platform_label=platforms.by_key(item.platform).label,
+                url=item.url,
+                account=None if item.handle in ("", "unknown") else item.handle,
+                text=item.text,
+                published_at=item.published_at,
+                by_company=item.by_company,
+                origin="search" if item.in_results else "model",
+                origin_label="found by Google Search" if item.in_results else "model's own, unverified",
+            )
+            for item in report.found
+        ],
+        summary=report.summary,
+        search_suggestions_html=report.search_entry_point,
+        search_queries=report.queries,
+        limitation=report.limitation,
+        limited=report.limited,
+    )
+
+
+@router.post(
     "/competitors/suggest",
     response_model=schemas.OkOut,
     dependencies=[Depends(require_csrf)],

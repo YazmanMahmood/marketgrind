@@ -293,6 +293,36 @@ export interface Implication {
   label: string;
 }
 
+/**
+ * The answer to "Check latest posts" on a competitor: a live Google search
+ * through Gemini, shown to this reader and stored nowhere. `origin` says
+ * whether a link was among the search results or is the model's own;
+ * `searchSuggestionsHtml` is Google's block, rendered as returned.
+ */
+export interface LatestPost {
+  platform: string;
+  platformLabel: string;
+  url: string;
+  account: string | null;
+  text: string;
+  publishedAt: string | null;
+  byCompany: boolean;
+  origin: "search" | "model" | string;
+  originLabel: string;
+}
+
+export interface LatestPosts {
+  companyId: number;
+  checkedAt: string | null;
+  posts: LatestPost[];
+  summary: string;
+  summaryLabel: string;
+  searchSuggestionsHtml: string | null;
+  searchQueries: string[];
+  limitation: string;
+  limited: boolean;
+}
+
 export interface Feed {
   items: MarketEvent[];
   total: number;

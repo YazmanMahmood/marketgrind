@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     # own business data on Groq unless this says "paid". The default is the
     # cautious one: a deployment has to claim it pays before a profile goes.
     gemini_tier: Literal["free", "paid"] = "free"
+    # The model for Google Search grounding, which the free tier offers on
+    # gemini-2.5-flash (up to 500 grounded requests a day, checked 17 Dec
+    # 2026 on the pricing page) and not on the 3.x models. Used only by the
+    # reader-triggered "check latest posts" (app/social/search.py); the two
+    # caps keep the day under that quota, and are counted per process.
+    gemini_grounding_model: str = "gemini-2.5-flash"
+    grounded_checks_per_user_per_day: int = Field(default=5, ge=0, le=100)
+    grounded_checks_per_day: int = Field(default=400, ge=0, le=500)
 
     # -- Web search (competitor discovery) -------------------------------------
     # Tavily, on its free plan: 1,000 credits a month, a basic search is one.
