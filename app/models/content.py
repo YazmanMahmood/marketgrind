@@ -431,3 +431,39 @@ class Tender(TimestampMixin, Base):
     # wildly between the federal and provincial portals.
     extra: Mapped[dict | None] = mapped_column(JSONB)
     fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ArticleImplication(Base):
+    """Why one story matters to one kind of business, and what to do.
+
+    Keyed by (story, segment): the segment is a hash of industry, business
+    type and country, the only three things the model is told about a
+    business, so every business in a segment shares the row and one call
+    serves all of them. `why_it_matters` NULL is a stored "nothing useful
+    to say": the question is not asked again and the page shows nothing.
+    `basis` lists the extracted_facts ids the reading rested on; no figure
+    outside them survives into the text. See app/analysis/implications.py.
+    """
+
+    __tablename__ = "article_implications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    story_id: Mapped[int] = mapped_column(
+        ForeignKey("stories.id", ondelete="CASCADE"), nullable=False
+    )
+    segment_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    industry: Mapped[str] = mapped_column(String(80), nullable=False)
+    business_type: Mapped[str | None] = mapped_column(String(40))
+    country: Mapped[str] = mapped_column(String(2), nullable=False)
+    why_it_matters: Mapped[str | None] = mapped_column(Text)
+    what_to_watch: Mapped[str | None] = mapped_column(Text)
+    suggested_actions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    basis: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    confidence: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="low", server_default="low"
+    )
+    model: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (UniqueConstraint("story_id", "segment_key"),)
+

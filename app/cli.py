@@ -956,6 +956,17 @@ def cmd_social(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_implications(args: argparse.Namespace) -> int:
+    """Write the readings owed to matched stories, now."""
+    from app.analysis.implications import run
+    from app.db import session_scope
+
+    with session_scope() as db:
+        written = run(db, limit=args.limit)
+    print(f"{written} reading(s) written.")
+    return 0
+
+
 def cmd_verify_companies(args: argparse.Namespace) -> int:
     """Check every watched company's website and last mention, now."""
     from app.competitors.verification import run
@@ -1345,6 +1356,12 @@ def main(argv: list[str] | None = None) -> int:
         "--collect-only", action="store_true", help="skip discovery, collect only"
     )
     social.set_defaults(func=cmd_social)
+
+    implications_cmd = sub.add_parser(
+        "implications", help="write why each matched story matters to each kind of business"
+    )
+    implications_cmd.add_argument("--limit", type=int, default=20)
+    implications_cmd.set_defaults(func=cmd_implications)
 
     verify_companies_cmd = sub.add_parser(
         "verify-companies",

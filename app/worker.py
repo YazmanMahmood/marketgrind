@@ -330,6 +330,14 @@ def company_pages() -> None:
     _job("company_pages", lambda db: refresh_company_pages(db).total)
 
 
+def implications() -> None:
+    """Why the stories that reached somebody matter to their kind of
+    business. One call per (story, segment); capped per pass."""
+    from app.analysis.implications import run
+
+    _job("implications", lambda db: run(db))
+
+
 def verify_companies() -> None:
     """Weekly: is each watched company's site still up, still theirs, and
     when was the company last in the news. Flags, never removals."""
@@ -502,6 +510,18 @@ def build_scheduler() -> BlockingScheduler:
         # Someone who asked for 8 am and whose digest was built at 8:59 has
         # still had it that morning. An hour late is not worth sending twice.
         misfire_grace_time=1800,
+    )
+    scheduler.add_job(
+        implications,
+        trigger="interval",
+        minutes=ANALYSE_INTERVAL_MINUTES,
+        id="implications",
+        name="Write why each story matters to each kind of business",
+        coalesce=True,
+        max_instances=1,
+        # After matching: a reading is owed only to a story that reached
+        # somebody, and nothing has reached anybody until the matcher ran.
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=7),
     )
     scheduler.add_job(
         verify_companies,

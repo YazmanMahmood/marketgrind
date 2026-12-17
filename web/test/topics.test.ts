@@ -29,6 +29,7 @@ function event(overrides: Partial<MarketEvent>): MarketEvent {
     saved: false,
     facts: [],
     impact: null,
+    implication: null,
     ...overrides,
   };
 }

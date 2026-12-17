@@ -52,6 +52,12 @@ export function EventCard({ event, compact = false }: { event: MarketEvent; comp
             {event.title}
           </Link>
         </h3>
+        {event.implication && (
+          <p className="mt-0.5 text-xs text-ink-muted">
+            {event.implication.whyItMatters.split(/(?<=[.!?])\s/)[0]}{" "}
+            <span className="text-2xs text-ink-subtle">({event.implication.label})</span>
+          </p>
+        )}
         {!compact && event.summary && (
           <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
             {event.summary}

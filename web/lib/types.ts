@@ -274,6 +274,23 @@ export interface MarketEvent {
   saved: boolean;
   facts: Fact[];
   impact: Impact | null;
+  /**
+   * Why this matters to a business of the reader's kind, when a reading
+   * exists and says something. Shared by every reader in the same industry,
+   * type and country; nothing of the reader's own went into it. `label` is
+   * the sentence to print beside it, always.
+   */
+  implication: Implication | null;
+}
+
+export interface Implication {
+  whyItMatters: string;
+  whatToWatch: string | null;
+  suggestedActions: string[];
+  /** Ids of this article's facts the reading rested on. */
+  basis: number[];
+  confidence: string;
+  label: string;
 }
 
 export interface Feed {

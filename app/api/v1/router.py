@@ -842,7 +842,10 @@ def event_detail(
         if impact_engine.quantifiable(item.article.effective_topic)
         else None
     )
-    return serialise.event(item.article, item.match, estimate, with_facts=True)
+    from app.analysis import implications
+
+    reading = implications.for_user(db, user, item.article)
+    return serialise.event(item.article, item.match, estimate, with_facts=True, reading=reading)
 
 
 @router.post(

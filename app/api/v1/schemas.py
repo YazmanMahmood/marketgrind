@@ -809,6 +809,25 @@ class ImpactWorkingOut(Camel):
     computed_at: dt.datetime | None = None
 
 
+class ImplicationOut(Camel):
+    """Why this matters to a business of the reader's kind, and what to do.
+
+    Written once per (story, industry, type, country) and shared by every
+    reader in that segment; the prompt carried nothing of the reader's own.
+    `label` is the sentence every client must print beside it. No figure in
+    the text is the model's own: each one appears in `basis`, the facts the
+    reading rested on, or in their evidence sentences.
+    """
+
+    why_it_matters: str
+    what_to_watch: str | None = None
+    suggested_actions: list[str] = Field(default_factory=list)
+    #: Ids of this article's facts the reading rested on.
+    basis: list[int] = Field(default_factory=list)
+    confidence: str = "low"
+    label: str = "our reading, not a fact"
+
+
 class EventOut(Camel):
     """One development, as the feed and the overview show it."""
 
@@ -829,6 +848,8 @@ class EventOut(Camel):
     saved: bool = False
     facts: list[FactOut] = Field(default_factory=list)
     impact: ImpactOut | None = None
+    #: Present only where a reading exists and says something. Never filler.
+    implication: ImplicationOut | None = None
 
 
 class FeedOut(Camel):

@@ -139,6 +139,9 @@ class Item:
     match: Match
     estimate: ImpactEstimate | None = None
     score: float = 0.0
+    #: The reading for this reader's segment, when the story has one that
+    #: says something. The overview prints its first sentence.
+    implication: object | None = None
 
     @property
     def is_opportunity(self) -> bool:
@@ -472,4 +475,20 @@ def build(db: Session, user: User) -> Overview:
     overview.indicators = indicators_for(db, dependencies)
     overview.competitor_moves = competitor_moves(db, user, since)
     overview.tracked_companies = len(overview.competitor_moves)
+    # One query for every story on the page, then the reading goes on the
+    # items that have one. Done here rather than in the serialiser, which
+    # is deliberately given assembled data and no session.
+    from app.analysis import implications
+
+    shown = [
+        item
+        for group in (overview.risks, overview.opportunities, overview.recent)
+        for item in group
+    ]
+    by_story = implications.for_stories(
+        db, user, [item.article.story_id for item in shown if item.article.story_id]
+    )
+    for item in shown:
+        item.implication = by_story.get(item.article.story_id)
+
     return overview

@@ -249,6 +249,43 @@ export default function EventPage() {
         </Card>
       )}
 
+      {/* ------------------------------------------------- why it matters */}
+      {data.implication && (
+        <Card>
+          <CardHeader
+            title="Why it matters to you"
+            hint={data.implication.label}
+            help="Written for businesses of your industry, type and country, from the figures above. No figure here is the model's own."
+          />
+          <CardBody className="space-y-3">
+            <p className="leading-relaxed">{data.implication.whyItMatters}</p>
+            {data.implication.whatToWatch && (
+              <p className="text-sm text-ink-muted">
+                <span className="font-medium text-ink">What to watch: </span>
+                {data.implication.whatToWatch}
+              </p>
+            )}
+            {data.implication.suggestedActions.length > 0 && (
+              <div>
+                <p className="text-sm font-medium">What you could do</p>
+                <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-sm text-ink-muted">
+                  {data.implication.suggestedActions.map((line, index) => (
+                    <li key={`${index}-${line}`}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="text-2xs text-ink-subtle">
+              <Chip tone={data.implication.confidence === "high" ? "neutral" : "caution"}>
+                {data.implication.confidence} confidence
+              </Chip>{" "}
+              {data.implication.label}. Money figures, where there are any, come only from the
+              estimate above.
+            </p>
+          </CardBody>
+        </Card>
+      )}
+
       <p className="text-xs text-ink-subtle">
         You are seeing this because {data.why}.
       </p>

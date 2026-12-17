@@ -51,6 +51,7 @@ const EVENT: MarketEvent = {
   read: true,
   saved: false,
   facts: [],
+  implication: null,
   impact: {
     estimated: false,
     unestimableReason: "Fill in your fuel share in settings and we can price this.",

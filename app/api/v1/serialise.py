@@ -313,11 +313,28 @@ def impact(estimate: ImpactEstimate | None) -> schemas.ImpactOut | None:
     )
 
 
+def implication(row) -> schemas.ImplicationOut | None:
+    """A stored reading, or None for an empty one."""
+    from app.analysis.implications import LABEL
+
+    if row is None or not getattr(row, "why_it_matters", None):
+        return None
+    return schemas.ImplicationOut(
+        why_it_matters=row.why_it_matters,
+        what_to_watch=row.what_to_watch or None,
+        suggested_actions=list(row.suggested_actions or []),
+        basis=[int(n) for n in (row.basis or [])],
+        confidence=row.confidence or "low",
+        label=LABEL,
+    )
+
+
 def event(
     article: Article,
     match=None,
     estimate: ImpactEstimate | None = None,
     with_facts: bool = False,
+    reading=None,
 ) -> schemas.EventOut:
     """One development. `why` is the sentence the reader sees, not a code."""
     from app.users.feed import explain_match
@@ -341,6 +358,7 @@ def event(
         saved=bool(match is not None and match.bookmarked_at),
         facts=[fact(row) for row in article.facts] if with_facts else [],
         impact=impact(estimate),
+        implication=implication(reading),
     )
 
 
@@ -675,9 +693,11 @@ def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
             currency=currency,
             can_price=data.can_price,
         ),
-        risks=[event(i.article, i.match, i.estimate) for i in data.risks],
-        opportunities=[event(i.article, i.match, i.estimate) for i in data.opportunities],
-        recent=[event(i.article, i.match, i.estimate) for i in data.recent],
+        risks=[event(i.article, i.match, i.estimate, reading=i.implication) for i in data.risks],
+        opportunities=[
+            event(i.article, i.match, i.estimate, reading=i.implication) for i in data.opportunities
+        ],
+        recent=[event(i.article, i.match, i.estimate, reading=i.implication) for i in data.recent],
         indicators=[indicator(i) for i in data.indicators],
         companies=[
             schemas.CompanyMentionOut(
