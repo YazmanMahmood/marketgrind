@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useState } from "react";
 
 import {
@@ -35,7 +34,7 @@ import type { Issue, NewsletterSchedule, NextIssue } from "@/lib/types";
  * The frame has no script permission; the markup is ours and carries no
  * publisher text, which the alert tests enforce.
  */
-export default function NewslettersPage() {
+export function NewslettersPage({ embedded = false }: { embedded?: boolean }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["newsletters"],
     queryFn: () => api.newsletters({ limit: 30 }),
@@ -51,13 +50,10 @@ export default function NewslettersPage() {
   return (
     <div className="space-y-5">
       <PageHeader
+        as={embedded ? "h2" : "h1"}
+        id="newsletters"
         title="Newsletters"
         lede="The next issue as it stands, and every issue sent."
-        action={
-          <Link href="/settings" className="text-small text-text-subtle hover:text-text">
-            Change the hour →
-          </Link>
-        }
       />
 
       <ScheduleCard schedule={data.schedule} />

@@ -94,7 +94,7 @@ function OpportunitiesPage() {
                 : "needs your cost profile to price anything"
           }
           tone={data.savings.length > 0 ? "saving" : "neutral"}
-          href="/impact"
+          href="/costs"
         />
         <Stat
           label="Tenders and projects"
@@ -161,7 +161,7 @@ function OpportunitiesPage() {
             title="What saved you money"
             help="Each is a range, never netted against a cost. The smaller end is the more cautious figure."
             action={
-              <Link href="/impact" className="text-small text-text-subtle hover:text-text">
+              <Link href="/costs" className="text-small text-text-subtle hover:text-text">
                 How each was worked out
               </Link>
             }

@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import MonitoringPage from "@/app/(app)/monitoring/page";
+import { MonitoringSection as MonitoringPage } from "@/components/sections/monitoring";
 import type { Monitoring, MonitoringRule } from "@/lib/types";
 
 /**

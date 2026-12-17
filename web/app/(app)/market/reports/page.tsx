@@ -139,7 +139,7 @@ function ReportsPage() {
           <CardHeader
             title="What the market did to your costs"
             hint={`${impact.data.pricedCount} of ${impact.data.considered} changes could be priced.`}
-            action={<Back href="/impact" />}
+            action={<Back href="/costs" />}
           />
           <CardBody>
             <dl className="grid gap-3 sm:grid-cols-2">
@@ -195,7 +195,7 @@ function ReportsPage() {
           <CardHeader
             title="What moved in price"
             help="First printed reading in the period against the latest. One reading is not a move."
-            action={<Back href="/facts" />}
+            action={<Back href="/costs/prices" />}
           />
           <CardBody className="p-0">
             {moved.length === 0 ? (
@@ -233,7 +233,7 @@ function ReportsPage() {
           <CardHeader
             title="What competitors did"
             help="Companies with something recorded in the period: what articles reported, what they announced, what their websites said."
-            action={<Back href="/analysis/competitive" />}
+            action={<Back href="/competitors/analysis" />}
           />
           <CardBody className="p-0">
             {activeRows.length === 0 ? (
@@ -295,7 +295,7 @@ function ReportsPage() {
         {/* ------------------------------------------------- market brief */}
         {market.data.written && (
           <Card>
-            <CardHeader title="The market, in brief" action={<Back href="/analysis/market" />} />
+            <CardHeader title="The market, in brief" action={<Back href="/market/analysis" />} />
             <CardBody className="space-y-3">
               {market.data.overall && <p className="text-body">{market.data.overall}</p>}
               {market.data.themes.length > 0 && (
@@ -329,7 +329,7 @@ function ReportsPage() {
         {/* ------------------------------------------------- opportunities */}
         {(opportunities.data.tenders.length > 0 || opportunities.data.disruptions.length > 0) && (
           <Card>
-            <CardHeader title="Working in your favour" action={<Back href="/opportunities" />} />
+            <CardHeader title="Working in your favour" action={<Back href="/market/opportunities" />} />
             <CardBody className="space-y-2">
               {opportunities.data.disruptions.map((d) => (
                 <p key={d.notice.id} className="text-body">

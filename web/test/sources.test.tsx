@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import SourcesPage from "@/app/(app)/sources/page";
+import SourcesPage from "@/app/(app)/settings/sources/page";
 import type { SourceEntry, Sources } from "@/lib/types";
 
 /**

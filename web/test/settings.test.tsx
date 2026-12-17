@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import SettingsPage from "@/app/(app)/settings/page";
+import { SettingsForms } from "@/components/settings-forms";
 import type { Settings } from "@/lib/types";
 
 /**
@@ -106,7 +106,12 @@ function renderPage() {
   });
   render(
     <QueryClientProvider client={client}>
-      <SettingsPage />
+      {/* All three routes' worth of cards at once: the rule under test is
+          that a card never loses what was typed into another, and the
+          cards are the same components whichever route draws them. */}
+      <SettingsForms section="profile" />
+      <SettingsForms section="email" />
+      <SettingsForms section="account" />
     </QueryClientProvider>
   );
   return client;

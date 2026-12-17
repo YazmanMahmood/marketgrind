@@ -80,7 +80,7 @@ const RULES: Record<string, { title: string; what: string; nothing: string }> = 
  * The counts are the point. "Too much" and "nothing arrives" are the two
  * complaints a monitoring product gets, and both come down to one rule.
  */
-function MonitoringPage() {
+function MonitoringPage({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -109,7 +109,9 @@ function MonitoringPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Monitoring"
+        as={embedded ? "h2" : "h1"}
+        id="monitoring"
+        title={embedded ? "Monitoring rules" : "Monitoring"}
         lede={
           <>
             The six rules that decide what reaches you, in the order we try them. An article
@@ -284,10 +286,10 @@ function KeywordsCard({ rule, index, initial }: { rule: MonitoringRule; index: n
   );
 }
 
-export default function Page() {
+export function MonitoringSection({ embedded = false }: { embedded?: boolean }) {
   return (
     <Suspense fallback={<Skeleton className="h-96" />}>
-      <MonitoringPage />
+      <MonitoringPage embedded={embedded} />
     </Suspense>
   );
 }

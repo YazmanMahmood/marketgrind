@@ -53,7 +53,7 @@ export function DependencyPanel() {
         help="Prices printed in an article and checked against its text. Nothing here is estimated."
         action={
           <Link
-            href="/dependencies"
+            href="/costs/buying"
             className="shrink-0 text-small text-positive-text underline-offset-2 hover:underline"
           >
             Manage list
@@ -64,7 +64,7 @@ export function DependencyPanel() {
         {active.length === 0 ? (
           <p className="py-6 text-center text-small text-text-subtle">
             Nothing on your list yet.{" "}
-            <Link href="/dependencies" className="text-positive-text hover:underline">
+            <Link href="/costs/buying" className="text-positive-text hover:underline">
               Add what your business buys
             </Link>
             .
@@ -76,7 +76,7 @@ export function DependencyPanel() {
                 {priced.slice(0, 8).map((item) => (
                   <Link
                     key={item.slug}
-                    href="/dependencies"
+                    href="/costs/buying"
                     className="rounded-control border border-border p-3 transition-colors hover:border-positive"
                   >
                     <div className="flex items-baseline justify-between gap-2">

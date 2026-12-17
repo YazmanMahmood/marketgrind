@@ -115,7 +115,7 @@ export default function OverviewPage() {
                     : "nothing priced yet"
                 }
                 tone={stats.exposurePctHigh > 0 ? "cost" : "neutral"}
-                href="/impact"
+                href="/costs"
               />
             ) : (
               <Stat
@@ -137,7 +137,7 @@ export default function OverviewPage() {
                   : "changes that save you money"
               }
               tone={opportunities.length > 0 ? "saving" : "neutral"}
-              href="/opportunities"
+              href="/market/opportunities"
             />
           </div>
         </Card>
@@ -150,7 +150,7 @@ export default function OverviewPage() {
             title="Prices you buy"
             help="Figures printed in an article and checked against its text. Nothing is estimated."
             action={
-              <Link href="/facts" className="text-small text-text-subtle hover:text-text">
+              <Link href="/costs/prices" className="text-small text-text-subtle hover:text-text">
                 All prices
               </Link>
             }
@@ -303,7 +303,7 @@ function PriceTile({ indicator }: { indicator: Indicator }) {
   const change = indicator.change ?? 0;
   const rising = change > 0;
   return (
-    <Link href="/facts" className="block min-w-0 px-5 py-4 transition-colors hover:bg-sunken/60">
+    <Link href="/costs/prices" className="block min-w-0 px-5 py-4 transition-colors hover:bg-sunken/60">
       <div className="flex items-baseline justify-between gap-2">
         <span className="truncate text-small font-medium text-text-muted">
           {titleCase(indicator.label)}

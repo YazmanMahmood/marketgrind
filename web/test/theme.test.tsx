@@ -101,17 +101,15 @@ describe("the boot script", () => {
 });
 
 describe("the toggle", () => {
-  it("offers all three choices and marks the current one", () => {
+  it("offers all three choices and marks the current one", async () => {
     stubSystem(false);
     render(<ThemeToggle />);
 
-    const radios = screen.getAllByRole("radio");
-    expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
-      "Light",
-      "Follow system",
-      "Dark",
-    ]);
-    expect(screen.getByRole("radio", { name: "Follow system" })).toHaveAttribute(
+    await userEvent.click(screen.getByRole("button", { name: "Theme" }));
+
+    const radios = await screen.findAllByRole("menuitemradio");
+    expect(radios.map((radio) => radio.textContent)).toEqual(["Light", "Dark", "Follow system"]);
+    expect(screen.getByRole("menuitemradio", { name: "Follow system" })).toHaveAttribute(
       "aria-checked",
       "true"
     );
@@ -121,12 +119,10 @@ describe("the toggle", () => {
     stubSystem(false);
     render(<ThemeToggle />);
 
-    await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    await userEvent.click(screen.getByRole("button", { name: "Theme" }));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
 
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    expect(getThemePreference()).toBe("dark");
   });
 });

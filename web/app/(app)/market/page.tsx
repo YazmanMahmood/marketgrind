@@ -204,7 +204,7 @@ function MarketDetail({ market }: { market: Market }) {
                   className="flex items-baseline justify-between gap-3 px-4 py-2.5"
                 >
                   <Link
-                    href={`/facts?commodity=${encodeURIComponent(item.commodity)}`}
+                    href={`/costs/prices?commodity=${encodeURIComponent(item.commodity)}`}
                     className="text-body hover:underline"
                   >
                     {titleCase(item.commodity)}

@@ -25,7 +25,7 @@ import type { Alert } from "@/lib/types";
  * digest can see whether one was sent, and a reader who got too many can
  * see which setting is making the noise and go and change it.
  */
-export default function AlertsPage() {
+export function AlertsPage({ embedded = false }: { embedded?: boolean }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["alerts"],
     queryFn: () => api.alerts({ limit: 50 }),
@@ -39,13 +39,10 @@ export default function AlertsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
+        as={embedded ? "h2" : "h1"}
+        id="alerts"
         title="Alerts"
         lede="Every email we sent you, newest first."
-        action={
-          <Link href="/settings" className="text-small text-text-subtle hover:text-text">
-            Change what you get →
-          </Link>
-        }
       />
 
       <Card>

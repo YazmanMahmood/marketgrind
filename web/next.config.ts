@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { REDIRECTS } from "./lib/redirects";
+
 /**
  * One origin, on purpose.
  *
@@ -92,6 +94,13 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
+  },
+  // The addresses pages had before the UI rebuild put them under six
+  // destinations. Permanent, and the query string travels: a bookmarked
+  // filtered feed or a dated report keeps its filters. The table lives in
+  // lib/redirects.ts so a test can hold every destination to a page.
+  async redirects() {
+    return REDIRECTS.map(({ from, to }) => ({ source: from, destination: to, permanent: true }));
   },
   async rewrites() {
     return [

@@ -19,8 +19,11 @@ describe("page titles", () => {
   });
 
   it("resolves a nested route to the most specific entry", () => {
-    expect(titleFor("/analysis/market")).toBe("Market analysis");
-    expect(titleFor("/analysis/competitive")).toBe("Competitive analysis");
+    expect(titleFor("/market/analysis")).toBe("Analysis · Market");
+    expect(titleFor("/competitors/analysis")).toBe("Analysis · Competitors");
+    expect(titleFor("/costs/prices")).toBe("Prices · Costs & prices");
+    expect(titleFor("/costs")).toBe("Costs & prices");
+    expect(titleFor("/settings/account")).toBe("Account and devices · Settings");
     expect(titleFor("/feed/123")).toBe("Feed");
   });
 

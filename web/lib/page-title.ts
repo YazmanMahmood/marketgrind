@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
-import { NAV } from "@/lib/nav";
+import { NAV, sectionFor, tabFor } from "@/lib/nav";
 import { SITE_NAME } from "@/lib/site";
 
 /**
@@ -31,8 +31,15 @@ export function titleFor(pathname: string): string | null {
   const exact = items.find((item) => item.href === pathname);
   if (exact) return exact.label;
   if (EXTRA[pathname]) return EXTRA[pathname];
-  // The longest prefix wins, so /analysis/market is "Market analysis" and
-  // not whatever /analysis would have been.
+  // A tab inside a section is named by both: "Prices · Costs & prices".
+  // The section's own root is named by the section alone.
+  const section = sectionFor(pathname);
+  if (section) {
+    const tab = tabFor(pathname);
+    if (!tab || tab.href === section.root) return section.label;
+    return `${tab.label} · ${section.label}`;
+  }
+  // Otherwise the longest prefix wins, so /feed/123 is "Feed".
   const prefix = items
     .filter((item) => pathname.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];

@@ -177,15 +177,29 @@ export function PageHeader({
   title,
   lede,
   action,
+  as: level = "h1",
+  id,
 }: {
   title: string;
   lede?: React.ReactNode;
   action?: React.ReactNode;
+  /** `h2` when the header opens a section inside another page. */
+  as?: "h1" | "h2";
+  /** An anchor a link can reach, for a section inside a page. */
+  id?: string;
 }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="font-serif text-h1 leading-tight tracking-tight">{title}</h1>
+        {level === "h1" ? (
+          <h1 id={id} className="scroll-mt-20 font-serif text-h1 font-semibold tracking-tight">
+            {title}
+          </h1>
+        ) : (
+          <h2 id={id} className="scroll-mt-20 text-h2 font-semibold tracking-tight">
+            {title}
+          </h2>
+        )}
         {lede && <p className="mt-1.5 max-w-xl text-body text-text-subtle">{lede}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}

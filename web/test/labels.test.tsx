@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AskPage from "@/app/(app)/ask/page";
-import DependenciesPage from "@/app/(app)/dependencies/page";
+import DependenciesPage from "@/app/(app)/costs/buying/page";
 import type { Dependencies } from "@/lib/types";
 
 /**
