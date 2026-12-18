@@ -67,6 +67,7 @@ import type {
   Regulations,
   Tenders,
   NoteData,
+  Freshness,
   SharedItem,
   PushStatus,
 } from "@/lib/types";
@@ -289,6 +290,7 @@ export const api = {
   setFeedback: (id: number, verdict: "useful" | "not_relevant" | null) =>
     post<{ verdict: string | null }>(`/api/v1/events/${id}/feedback`, { verdict }),
   relevance: () => request<Relevance>("/api/v1/relevance"),
+  freshness: () => request<Freshness>("/api/v1/freshness"),
   saveItemNote: (id: number, note: string, tags: string[]) => post<NoteData>(`/api/v1/events/${id}/note`, { note, tags }),
   companyNote: (id: number) => request<NoteData>(`/api/v1/competitors/${id}/note`),
   saveCompanyNote: (id: number, note: string, tags: string[]) =>

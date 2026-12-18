@@ -193,6 +193,12 @@ class SessionOut(Camel):
 class SourceOut(Camel):
     id: int | None = None
     name: str
+    #: "Why this source": its tier in words, its country, and when we last
+    #: read it successfully.
+    tier: str | None = None
+    tier_label: str | None = None
+    country: str | None = None
+    last_success_at: dt.datetime | None = None
     domain: str | None = None
     credibility: int | None = None
 
@@ -605,6 +611,17 @@ class ShareOut(Camel):
     comment: str | None = None
     created_at: dt.datetime
     read: bool = False
+
+
+class FreshnessOut(Camel):
+    """When each kind of data last changed, so a page can say "Updated 2 hours ago"."""
+
+    #: The newest successful read of any source in the reader's markets.
+    sources_checked_at: dt.datetime | None = None
+    #: The newest item that reached this business.
+    feed_updated_at: dt.datetime | None = None
+    #: The newest figure read from an article in the reader's markets.
+    prices_updated_at: dt.datetime | None = None
 
 
 class FeedbackIn(Camel):

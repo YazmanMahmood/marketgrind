@@ -102,8 +102,14 @@ def _visit_line(user):
 def source(article: Article) -> schemas.SourceOut | None:
     if article.source is None:
         return None
+    from app.sources.tiers import tier_label
+
     return schemas.SourceOut(
         id=article.source.id,
+        tier=article.source.tier,
+        tier_label=tier_label(article.source.tier),
+        country=article.source.country,
+        last_success_at=article.source.last_success_at,
         name=article.source.name,
         domain=article.source.domain,
         credibility=article.source.credibility,

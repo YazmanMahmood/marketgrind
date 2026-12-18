@@ -24,6 +24,7 @@ import {
   SkeletonKpis,
   SkeletonRows,
 } from "@/components/ui/primitives";
+import { Freshness } from "@/components/freshness";
 import { SharedWithYou } from "@/components/notes-share";
 import { api } from "@/lib/api";
 import { byTopic } from "@/lib/topics";
@@ -96,6 +97,7 @@ export default function TodayPage() {
             ? `${today} · ${stats.totalItems} development${stats.totalItems === 1 ? "" : "s"} this week`
             : `${today} · a quiet week`
         }
+        action={<Freshness kind="sourcesCheckedAt" />}
       />
 
       {missing.length > 0 && <ProfileBanner missing={missing} />}

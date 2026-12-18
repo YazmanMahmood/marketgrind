@@ -237,6 +237,10 @@ export interface Settings {
 export interface Source {
   id?: number | null;
   name: string;
+  tier?: string | null;
+  tierLabel?: string | null;
+  country?: string | null;
+  lastSuccessAt?: string | null;
   domain: string | null;
   credibility: number | null;
 }
@@ -279,6 +283,13 @@ export interface Impact {
   assumptions: string[];
   actions: string[];
   formulaVersion: string | null;
+}
+
+/** When the reader's data last changed (`/api/v1/freshness`). */
+export interface Freshness {
+  sourcesCheckedAt: string | null;
+  feedUpdatedAt: string | null;
+  pricesUpdatedAt: string | null;
 }
 
 /** A note and tags (`/api/v1/events/:id/note`, `/api/v1/competitors/:id/note`). */

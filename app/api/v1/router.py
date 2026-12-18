@@ -1554,6 +1554,29 @@ def toggle_save(
     return schemas.OkOut(ok=True, message="Saved." if saved else "Removed from saved.")
 
 
+@router.get("/freshness", response_model=schemas.FreshnessOut)
+def freshness(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """When the reader's data last changed. Three small max() queries."""
+    from sqlalchemy import func
+
+    from app.models.content import Article, ExtractedFact
+    from app.models.matching import Match
+    from app.models.source import Source
+
+    markets = list(user.profile.market_codes if user.profile else (countries.DEFAULT_COUNTRY,))
+    checked = db.scalar(
+        select(func.max(Source.last_success_at)).where(Source.country.in_(markets), Source.enabled.is_(True))
+    )
+    feed_at = db.scalar(select(func.max(Match.matched_at)).where(Match.user_id == user.id))
+    prices_at = db.scalar(
+        select(func.max(Article.fetched_at))
+        .join(ExtractedFact, ExtractedFact.article_id == Article.id)
+        .join(Source, Source.id == Article.source_id)
+        .where(Source.country.in_(markets), ExtractedFact.new_value.is_not(None))
+    )
+    return schemas.FreshnessOut(sources_checked_at=checked, feed_updated_at=feed_at, prices_updated_at=prices_at)
+
+
 @router.post(
     "/events/{article_id}/feedback",
     response_model=schemas.FeedbackIn,

@@ -1,7 +1,12 @@
 "use client";
 
 import { ExportLink } from "@/components/export-link";
-import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { Freshness } from "@/components/freshness";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -27,9 +32,18 @@ import { label } from "@/lib/format";
 import { useShortcuts } from "@/lib/shortcuts";
 
 const TOPICS = [
-  "fuel", "exchange_rate", "interest_rate_sbp", "tax_fbr", "import_duty_customs",
-  "commodity_prices", "energy_tariffs", "supply_disruption", "road_closure_protest",
-  "regulation_secp", "stock_market_psx", "tenders",
+  "fuel",
+  "exchange_rate",
+  "interest_rate_sbp",
+  "tax_fbr",
+  "import_duty_customs",
+  "commodity_prices",
+  "energy_tariffs",
+  "supply_disruption",
+  "road_closure_protest",
+  "regulation_secp",
+  "stock_market_psx",
+  "tenders",
 ];
 
 const PAGE = 25;
@@ -71,7 +85,11 @@ function Feed() {
     saved: params.get("saved") === "1" || undefined,
   };
   const active = Boolean(
-    filters.q || filters.topic || filters.urgency || filters.unread || filters.saved
+    filters.q ||
+    filters.topic ||
+    filters.urgency ||
+    filters.unread ||
+    filters.saved,
   );
 
   // The box keeps its own draft so typing does not fire a request per
@@ -83,17 +101,22 @@ function Feed() {
     queryFn: ({ pageParam }) => api.feed({ ...filters, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last) =>
-      last.offset + last.limit < last.total ? last.offset + last.limit : undefined,
+      last.offset + last.limit < last.total
+        ? last.offset + last.limit
+        : undefined,
   });
 
   function update(patch: Record<string, string | boolean | undefined>) {
     const next = new URLSearchParams(params.toString());
     for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined || value === "" || value === false) next.delete(key);
+      if (value === undefined || value === "" || value === false)
+        next.delete(key);
       else next.set(key, value === true ? "1" : String(value));
     }
     const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    router.replace(query ? `${pathname}?${query}` : pathname, {
+      scroll: false,
+    });
   }
 
   function clear() {
@@ -114,31 +137,40 @@ function Feed() {
   const queryClient = useQueryClient();
   const toast = useToast();
   function step(by: number) {
-    const all = Array.from(document.querySelectorAll<HTMLElement>("[data-row-id]"));
+    const all = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-row-id]"),
+    );
     if (all.length === 0) return;
     const at = all.indexOf(document.activeElement as HTMLElement);
-    const next = at === -1 ? all[0] : all[Math.min(Math.max(at + by, 0), all.length - 1)];
+    const next =
+      at === -1 ? all[0] : all[Math.min(Math.max(at + by, 0), all.length - 1)];
     next.focus();
     next.scrollIntoView({ block: "nearest" });
   }
   async function toggleFocused() {
-    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-row-id]");
+    const focused = (
+      document.activeElement as HTMLElement | null
+    )?.closest<HTMLElement>("[data-row-id]");
     const id = Number(focused?.dataset.rowId);
     if (!id) return;
     const wasSaved = items.find((item) => item.id === id)?.saved ?? false;
     // Optimistic: the row shows its new state before the server answers,
     // and goes back if the server refuses.
     const flip = (saved: boolean) =>
-      queryClient.setQueriesData<InfiniteData<Feed>>({ queryKey: ["feed", filters] }, (data) =>
-        data
-          ? {
-              ...data,
-              pages: data.pages.map((page) => ({
-                ...page,
-                items: page.items.map((item) => (item.id === id ? { ...item, saved } : item)),
-              })),
-            }
-          : data
+      queryClient.setQueriesData<InfiniteData<Feed>>(
+        { queryKey: ["feed", filters] },
+        (data) =>
+          data
+            ? {
+                ...data,
+                pages: data.pages.map((page) => ({
+                  ...page,
+                  items: page.items.map((item) =>
+                    item.id === id ? { ...item, saved } : item,
+                  ),
+                })),
+              }
+            : data,
       );
     flip(!wasSaved);
     try {
@@ -150,7 +182,11 @@ function Feed() {
           label: "Undo",
           onClick: () => {
             flip(wasSaved);
-            void api.toggleSave(id).finally(() => queryClient.invalidateQueries({ queryKey: ["feed"] }));
+            void api
+              .toggleSave(id)
+              .finally(() =>
+                queryClient.invalidateQueries({ queryKey: ["feed"] }),
+              );
           },
         },
       });
@@ -160,7 +196,9 @@ function Feed() {
     }
   }
   function expandFocused() {
-    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-feed-item]");
+    const focused = (
+      document.activeElement as HTMLElement | null
+    )?.closest<HTMLElement>("[data-feed-item]");
     focused?.querySelector<HTMLButtonElement>("[data-expand-toggle]")?.click();
   }
   useShortcuts({
@@ -172,7 +210,16 @@ function Feed() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Feed" lede="Everything that reached you, newest first." action={<ExportLink kind="feed" />} />
+      <PageHeader
+        title="Feed"
+        lede="Everything that reached you, newest first."
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <Freshness kind="feedUpdatedAt" />
+            <ExportLink kind="feed" />
+          </div>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         <form
@@ -182,7 +229,11 @@ function Feed() {
           }}
           className="flex h-9 min-w-[14rem] flex-1 items-center gap-2 rounded-control border border-border-control bg-sunken px-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus pointer-coarse:h-10"
         >
-          <Search className="h-4 w-4 shrink-0 text-text-subtle" strokeWidth={1.75} aria-hidden="true" />
+          <Search
+            className="h-4 w-4 shrink-0 text-text-subtle"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
           <input
             value={draft}
             onChange={(inputEvent) => setDraft(inputEvent.target.value)}
@@ -207,7 +258,9 @@ function Feed() {
 
         <select
           value={filters.topic ?? ""}
-          onChange={(selectEvent) => update({ topic: selectEvent.target.value || undefined })}
+          onChange={(selectEvent) =>
+            update({ topic: selectEvent.target.value || undefined })
+          }
           aria-label="Topic"
           className="h-9 rounded-control border border-border-control bg-sunken px-2.5 text-body pointer-coarse:h-10"
         >
@@ -226,10 +279,16 @@ function Feed() {
           onChange={(value) => update({ urgency: value || undefined })}
         />
 
-        <Toggle on={Boolean(filters.unread)} onClick={() => update({ unread: !filters.unread })}>
+        <Toggle
+          on={Boolean(filters.unread)}
+          onClick={() => update({ unread: !filters.unread })}
+        >
           Unread
         </Toggle>
-        <Toggle on={Boolean(filters.saved)} onClick={() => update({ saved: !filters.saved })}>
+        <Toggle
+          on={Boolean(filters.saved)}
+          onClick={() => update({ saved: !filters.saved })}
+        >
           Saved
         </Toggle>
 
@@ -242,14 +301,16 @@ function Feed() {
 
       <SavedSearches
         query={filters.q}
-        filters={Object.fromEntries(
-          Object.entries({
-            topic: filters.topic,
-            urgency: filters.urgency,
-            unread: filters.unread ? "1" : undefined,
-            saved: filters.saved ? "1" : undefined,
-          }).filter(([, value]) => Boolean(value))
-        ) as Record<string, string>}
+        filters={
+          Object.fromEntries(
+            Object.entries({
+              topic: filters.topic,
+              urgency: filters.urgency,
+              unread: filters.unread ? "1" : undefined,
+              saved: filters.saved ? "1" : undefined,
+            }).filter(([, value]) => Boolean(value)),
+          ) as Record<string, string>
+        }
         active={active}
       />
 
@@ -272,7 +333,9 @@ function Feed() {
               ? "Nothing matches these filters."
               : "Nothing has reached your business yet. Review what you watch in your business profile."
           }
-          action={active ? <Button onClick={clear}>Clear filters</Button> : undefined}
+          action={
+            active ? <Button onClick={clear}>Clear filters</Button> : undefined
+          }
         />
       ) : (
         <>
@@ -292,7 +355,10 @@ function Feed() {
               {items.length} of {total}
             </span>
             {feed.hasNextPage && (
-              <Button onClick={() => feed.fetchNextPage()} loading={feed.isFetchingNextPage}>
+              <Button
+                onClick={() => feed.fetchNextPage()}
+                loading={feed.isFetchingNextPage}
+              >
                 Load more
               </Button>
             )}
@@ -321,7 +387,7 @@ function Toggle({
         "h-9 rounded-control border px-2.5 text-small font-medium transition-colors duration-150 pointer-coarse:h-10",
         on
           ? "border-primary bg-primary text-on-primary"
-          : "border-border bg-surface text-text-muted hover:text-text"
+          : "border-border bg-surface text-text-muted hover:text-text",
       )}
     >
       {children}

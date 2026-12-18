@@ -1,6 +1,7 @@
 "use client";
 
 import { ExportLink } from "@/components/export-link";
+import { Freshness } from "@/components/freshness";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -99,6 +100,7 @@ function FactsPage() {
         lede="Every figure the press printed, with the sentence it came from."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <Freshness kind="pricesUpdatedAt" />
             <ExportLink kind="prices" />
             <Segmented
               label="Period"
