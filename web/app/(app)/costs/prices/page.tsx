@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportLink } from "@/components/export-link";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -57,7 +58,8 @@ function FactsPage() {
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["facts", commodity, days, page],
-    queryFn: () => api.facts({ commodity, days, offset: (page - 1) * PAGE, limit: PAGE }),
+    queryFn: () =>
+      api.facts({ commodity, days, offset: (page - 1) * PAGE, limit: PAGE }),
   });
 
   function update(patch: Record<string, string | number | undefined>) {
@@ -68,15 +70,23 @@ function FactsPage() {
     }
     if (!("page" in patch)) next.delete("page");
     const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    router.replace(query ? `${pathname}?${query}` : pathname, {
+      scroll: false,
+    });
   }
 
   if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <EmptyState title="Could not load the figures." description={(error as Error | null)?.message} />;
+    return (
+      <EmptyState
+        title="Could not load the figures."
+        description={(error as Error | null)?.message}
+      />
+    );
   }
 
-  const selected = data.commodities.find((item) => item.commodity === commodity) ?? null;
+  const selected =
+    data.commodities.find((item) => item.commodity === commodity) ?? null;
   const moved = data.commodities
     .filter((item) => item.change !== null)
     .sort((a, b) => Math.abs(b.change!) - Math.abs(a.change!))
@@ -88,15 +98,21 @@ function FactsPage() {
         title="Prices"
         lede="Every figure the press printed, with the sentence it came from."
         action={
-          <Segmented
-            label="Period"
-            options={(data.windowChoices.length ? data.windowChoices : [90]).map((choice) => ({
-              value: choice,
-              label: WINDOW_LABELS[choice] ?? `${choice} days`,
-            }))}
-            value={data.windowDays}
-            onChange={(value) => update({ days: value })}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportLink kind="prices" />
+            <Segmented
+              label="Period"
+              options={(data.windowChoices.length
+                ? data.windowChoices
+                : [90]
+              ).map((choice) => ({
+                value: choice,
+                label: WINDOW_LABELS[choice] ?? `${choice} days`,
+              }))}
+              value={data.windowDays}
+              onChange={(value) => update({ days: value })}
+            />
+          </div>
         }
       />
 
@@ -124,11 +140,13 @@ function FactsPage() {
                       "rounded-control border px-3 py-2 text-start transition-colors",
                       item.commodity === commodity
                         ? "border-positive bg-positive-soft"
-                        : "border-border hover:border-border-control"
+                        : "border-border hover:border-border-control",
                     )}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-body font-medium">{label(item.commodity)}</span>
+                      <span className="text-body font-medium">
+                        {label(item.commodity)}
+                      </span>
                       <span
                         className={cn(
                           "tabular text-body font-semibold",
@@ -136,15 +154,17 @@ function FactsPage() {
                             ? "text-negative-text"
                             : item.change! < 0
                               ? "text-positive-text"
-                              : "text-text-subtle"
+                              : "text-text-subtle",
                         )}
                       >
-                        {item.change === 0 ? "unchanged" : percent(item.change, true)}
+                        {item.change === 0
+                          ? "unchanged"
+                          : percent(item.change, true)}
                       </span>
                     </div>
                     <p className="tabular mt-0.5 text-small text-text-subtle">
-                      {figure(item.latestValue)}{" "}
-                      {unitLabel(item.unit)} · {item.count} reading{item.count === 1 ? "" : "s"}
+                      {figure(item.latestValue)} {unitLabel(item.unit)} ·{" "}
+                      {item.count} reading{item.count === 1 ? "" : "s"}
                     </p>
                     {/* The move, drawn: every tile carries its own line, so
                         the page shows prices going up or down at a glance
@@ -169,8 +189,12 @@ function FactsPage() {
 
           {/* ------------------------------------------------ commodities */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <FilterChip on={!commodity} onClick={() => update({ commodity: undefined })}>
-              Everything · {data.commodities.reduce((sum, item) => sum + item.count, 0)}
+            <FilterChip
+              on={!commodity}
+              onClick={() => update({ commodity: undefined })}
+            >
+              Everything ·{" "}
+              {data.commodities.reduce((sum, item) => sum + item.count, 0)}
             </FilterChip>
             {data.commodities.map((item) => (
               <FilterChip
@@ -200,7 +224,10 @@ function FactsPage() {
                 ) : (
                   <p className="tabular py-4 text-center text-body text-text-muted">
                     {figure(selected.latestValue)} {unitLabel(selected.unit)}
-                    <span className="text-text-subtle"> on {fullDate(selected.latestDate)}</span>
+                    <span className="text-text-subtle">
+                      {" "}
+                      on {fullDate(selected.latestDate)}
+                    </span>
                   </p>
                 )}
                 <PriceWatchPanel
@@ -238,12 +265,15 @@ function FactsPage() {
               <Button
                 variant="secondary"
                 disabled={page <= 1}
-                onClick={() => update({ page: page - 1 > 1 ? page - 1 : undefined })}
+                onClick={() =>
+                  update({ page: page - 1 > 1 ? page - 1 : undefined })
+                }
               >
                 Newer
               </Button>
               <span className="tabular text-small text-text-subtle">
-                {data.offset + 1}–{Math.min(data.offset + data.limit, data.total)} of {data.total}
+                {data.offset + 1}–
+                {Math.min(data.offset + data.limit, data.total)} of {data.total}
               </span>
               <Button
                 variant="secondary"
@@ -270,14 +300,18 @@ function FactLine({ row }: { row: FactRow }) {
             {row.commodity ? label(row.commodity) : "Figure"}
           </span>
           {row.direction && row.direction !== "unchanged" && (
-            <Badge tone={row.direction === "up" ? "negative" : "positive"}>{row.direction}</Badge>
+            <Badge tone={row.direction === "up" ? "negative" : "positive"}>
+              {row.direction}
+            </Badge>
           )}
           {row.direction === "unchanged" && <Badge>unchanged</Badge>}
         </div>
         <span className="tabular text-body">
           {hasMove ? (
             <>
-              <span className="text-text-subtle">{figure(row.previousValue)} → </span>
+              <span className="text-text-subtle">
+                {figure(row.previousValue)} →{" "}
+              </span>
               <strong>{figure(row.newValue)}</strong>
             </>
           ) : row.newValue !== null ? (
@@ -287,7 +321,11 @@ function FactLine({ row }: { row: FactRow }) {
           ) : (
             <span className="text-text-subtle">no figure</span>
           )}
-          {row.unit && <span className="ms-1 text-small text-text-subtle">{unitLabel(row.unit)}</span>}
+          {row.unit && (
+            <span className="ms-1 text-small text-text-subtle">
+              {unitLabel(row.unit)}
+            </span>
+          )}
         </span>
       </div>
       {row.evidence && (
@@ -301,7 +339,9 @@ function FactLine({ row }: { row: FactRow }) {
           {row.articleTitle ? `: ${row.articleTitle}` : ""}
         </Link>
         {" · "}
-        {row.effectiveDate ? `effective ${fullDate(row.effectiveDate)}` : fullDate(row.publishedAt)}
+        {row.effectiveDate
+          ? `effective ${fullDate(row.effectiveDate)}`
+          : fullDate(row.publishedAt)}
       </p>
     </li>
   );
@@ -323,7 +363,9 @@ function FilterChip({
       onClick={onClick}
       className={cn(
         "rounded-control border px-2.5 py-1 text-small transition-colors",
-        on ? "border-primary bg-primary text-on-primary" : "border-border text-text-muted hover:text-text"
+        on
+          ? "border-primary bg-primary text-on-primary"
+          : "border-border text-text-muted hover:text-text",
       )}
     >
       {children}
@@ -369,7 +411,14 @@ function asHistory(item: FactCommodity): DependencyHistory {
     previous,
     change: item.change,
     windowChange: item.change,
-    direction: item.change === null ? "flat" : item.change > 0 ? "up" : item.change < 0 ? "down" : "flat",
+    direction:
+      item.change === null
+        ? "flat"
+        : item.change > 0
+          ? "up"
+          : item.change < 0
+            ? "down"
+            : "flat",
     hasData: points.length > 0,
     plottable: item.plottable,
   };

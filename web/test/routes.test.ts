@@ -63,6 +63,8 @@ function linkedRoutes(file: string): string[] {
   for (const match of source.matchAll(/href=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
     const raw = match[1] ?? match[2];
     if (!raw.startsWith("/")) continue;
+    // A link to the API is a file download served by FastAPI, not a page.
+    if (raw.startsWith("/api/")) continue;
     const path = raw.split(/[?#]/)[0];
     const segments = path
       .split("/")

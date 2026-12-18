@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportLink } from "@/components/export-link";
 import { useQuery } from "@tanstack/react-query";
 import { Receipt } from "lucide-react";
 import Link from "next/link";
@@ -110,7 +111,12 @@ export default function CostsPage() {
       <PageHeader
         title="What it costs you"
         lede={`${data.pricedCount} of ${data.considered} change${data.considered === 1 ? "" : "s"} in this period could be priced against your business. Ranges, not point estimates: the smaller end is the better outcome for you.`}
-        action={period}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportLink kind="estimates" />
+            {period}
+          </div>
+        }
       />
 
       {/* ---------------------------------------------------- the two totals */}

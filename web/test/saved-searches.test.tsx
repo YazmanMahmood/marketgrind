@@ -16,3 +16,14 @@ describe("saved searches", () => {
     expect(nameFor(undefined, {})).toBe("All items");
   });
 });
+
+import { render, screen } from "@testing-library/react";
+
+import { ExportLink } from "@/components/export-link";
+
+describe("exports", () => {
+  it("links straight to the CSV download", () => {
+    render(<ExportLink kind="prices" />);
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", "/api/v1/export/prices.csv");
+  });
+});

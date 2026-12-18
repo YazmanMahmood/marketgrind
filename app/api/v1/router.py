@@ -1097,6 +1097,40 @@ def monitoring(
     )
 
 
+# -- exports -------------------------------------------------------------------
+
+EXPORTS = ("feed", "prices", "estimates")
+
+
+@router.get("/export/{kind}.csv")
+def export_csv(kind: str, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """The feed, the prices or the estimates as a CSV the reader keeps.
+
+    The same rows the pages show, both ends of every range, a link back to
+    each source. A file download, so the browser saves it under a dated name.
+    """
+    from app.alerts.render import base_url
+    from app.users import export
+
+    if kind not in EXPORTS:
+        raise HTTPException(status_code=404, detail="No such export.")
+    if kind == "feed":
+        body = export.feed_csv(db, user, base_url())
+    elif kind == "prices":
+        body = export.prices_csv(db, user)
+    else:
+        body = export.estimates_csv(db, user)
+    stamp = dt.date.today().isoformat()
+    return Response(
+        content="﻿" + body,  # a byte-order mark so Excel reads UTF-8
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="marketgrind-{kind}-{stamp}.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 #: The feed filters a saved search may carry; anything else is dropped.
 SAVED_FILTER_KEYS = ("topic", "urgency", "unread", "saved")
 

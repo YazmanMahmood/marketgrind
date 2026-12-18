@@ -1,5 +1,6 @@
 "use client";
 
+import { ExportLink } from "@/components/export-link";
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -171,7 +172,7 @@ function Feed() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Feed" lede="Everything that reached you, newest first." />
+      <PageHeader title="Feed" lede="Everything that reached you, newest first." action={<ExportLink kind="feed" />} />
 
       <div className="flex flex-wrap items-center gap-2">
         <form
