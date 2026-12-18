@@ -595,7 +595,12 @@ function useColumns() {
       header: "Company",
       cell: (info) => (
         <span>
-          <span className="font-medium">{info.getValue()}</span>
+          <Link
+            href={`/competitors/${info.row.original.id}`}
+            className="font-medium underline-offset-2 hover:underline"
+          >
+            {info.getValue()}
+          </Link>
           {(info.row.original.flags ?? []).length > 0 && (
             <span className="mt-0.5 flex items-center gap-1 text-small text-negative-text">
               {info.row.original.flags.join(" · ")}

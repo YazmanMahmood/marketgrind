@@ -595,7 +595,7 @@ def search(
         q=term,
         companies=[
             schemas.SearchHitOut(
-                kind="company", label=row.name, href=f"/competitors?company={row.id}",
+                kind="company", label=row.name, href=f"/competitors/{row.id}",
                 detail=row.status.value if row.status else None,
             )
             for row in companies

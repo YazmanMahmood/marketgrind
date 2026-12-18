@@ -249,7 +249,12 @@ export default function TodayPage() {
                           className="flex items-baseline justify-between gap-3 py-2"
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-body font-medium">{company.name}</p>
+                            <Link
+                              href={`/competitors/${company.id}`}
+                              className="block truncate text-body font-medium underline-offset-2 hover:underline"
+                            >
+                              {company.name}
+                            </Link>
                             {company.latestHeadline && company.latestArticleId ? (
                               <Link
                                 href={`/feed/${company.latestArticleId}`}
