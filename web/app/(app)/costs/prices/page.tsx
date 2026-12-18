@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { PriceHistoryChart, SparkChart } from "@/components/charts";
+import { PriceWatchPanel } from "@/components/price-watch";
 import {
   Button,
   Card,
@@ -202,6 +203,11 @@ function FactsPage() {
                     <span className="text-text-subtle"> on {fullDate(selected.latestDate)}</span>
                   </p>
                 )}
+                <PriceWatchPanel
+                  commodity={selected.commodity}
+                  unit={selected.unit}
+                  latest={selected.latestValue}
+                />
               </CardBody>
             </Card>
           )}

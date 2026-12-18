@@ -57,6 +57,7 @@ import type {
   Sources,
   SearchResults,
   CalendarAnswer,
+  PriceWatch,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -270,6 +271,12 @@ export const api = {
 
   /** The reader is here; returns where "new since your last visit" is drawn. */
   recordVisit: () => post<{ since: string | null }>("/api/v1/visits"),
+
+  priceWatches: () => request<PriceWatch[]>("/api/v1/price-watches"),
+  addPriceWatch: (payload: { commodity: string; direction: "above" | "below"; threshold: number; unit?: string | null }) =>
+    post<PriceWatch>("/api/v1/price-watches", payload),
+  rearmPriceWatch: (id: number) => post<PriceWatch>(`/api/v1/price-watches/${id}/rearm`),
+  deletePriceWatch: (id: number) => post<Ok>(`/api/v1/price-watches/${id}/delete`),
 
   /** Scheduled events in the reader's markets, from official calendars only. */
   calendar: (days = 14) => request<CalendarAnswer>(`/api/v1/calendar?days=${days}`),

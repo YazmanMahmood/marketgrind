@@ -273,6 +273,20 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** A threshold on a tracked price (`/api/v1/price-watches`). */
+export interface PriceWatch {
+  id: number;
+  commodity: string;
+  unit: string | null;
+  direction: "above" | "below";
+  threshold: number;
+  active: boolean;
+  createdAt: string;
+  triggeredAt: string | null;
+  triggeredValue: number | null;
+  triggeredArticleId: number | null;
+}
+
 /** One scheduled event from an official calendar (`GET /api/v1/calendar`). */
 export interface CalendarEvent {
   country: string;

@@ -37,6 +37,7 @@ from app.models.monitoring import (
 )
 from app.models.social import CompanySocialProfile, SocialFinding, SocialPost
 from app.models.source import Source, SourceFetchLog
+from app.models.workspace import PriceWatch
 from app.models.user import (
     BusinessBrief,
     BusinessDependency,

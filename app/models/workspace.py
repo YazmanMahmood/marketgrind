@@ -1,0 +1,50 @@
+"""Things a reader sets up for themselves: price watches, and later notes,
+tags, mutes and teams. Kept apart from `user.py`, which is the profile.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+class PriceWatch(Base):
+    """"Tell me when diesel goes above Rs X."
+
+    Keyed by the commodity as the facts ledger names it, and by the unit the
+    reader saw when they set it, so a per-bag figure never trips a per-litre
+    watch. Fires once, on the first verified figure printed after the watch
+    was set that is on the far side of the threshold; the reader re-arms it.
+    """
+
+    __tablename__ = "price_watches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    commodity: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    unit: Mapped[str | None] = mapped_column(String(40))
+    direction: Mapped[str] = mapped_column(String(5), nullable=False)
+    threshold: Mapped[float] = mapped_column(Numeric(18, 4), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now
+    )
+    triggered_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    triggered_value: Mapped[float | None] = mapped_column(Numeric(18, 4))
+    triggered_fact_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("extracted_facts.id", ondelete="SET NULL")
+    )
+
+    __table_args__ = (
+        CheckConstraint("direction IN ('above', 'below')", name="price_watch_direction"),
+    )

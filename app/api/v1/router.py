@@ -389,6 +389,75 @@ def feed(
     )
 
 
+def _watch_out(db: Session, watch) -> schemas.PriceWatchOut:
+    from app.models.content import ExtractedFact
+
+    article_id = None
+    if watch.triggered_fact_id:
+        fact = db.get(ExtractedFact, watch.triggered_fact_id)
+        article_id = fact.article_id if fact else None
+    return schemas.PriceWatchOut(
+        id=watch.id, commodity=watch.commodity, unit=watch.unit, direction=watch.direction,
+        threshold=float(watch.threshold), active=watch.active, created_at=watch.created_at,
+        triggered_at=watch.triggered_at,
+        triggered_value=float(watch.triggered_value) if watch.triggered_value is not None else None,
+        triggered_article_id=article_id,
+    )
+
+
+def _own_watch(db: Session, user: User, watch_id: int):
+    from app.models.workspace import PriceWatch
+
+    watch = db.get(PriceWatch, watch_id)
+    if watch is None or watch.user_id != user.id:
+        raise HTTPException(status_code=404, detail="No such price watch.")
+    return watch
+
+
+@router.get("/price-watches", response_model=list[schemas.PriceWatchOut])
+def list_price_watches(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """The reader's price watches, newest first."""
+    from app.users import price_watches
+
+    return [_watch_out(db, watch) for watch in price_watches.for_user(db, user)]
+
+
+@router.post("/price-watches", response_model=schemas.PriceWatchOut, dependencies=[Depends(require_csrf)])
+def add_price_watch(
+    body: schemas.PriceWatchIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Watch a price. Fires on the first verified figure printed from now on
+    that is on the far side of the threshold, in the same unit."""
+    from app.users import price_watches
+
+    try:
+        watch = price_watches.create(db, user, body.commodity, body.direction, body.threshold, body.unit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _watch_out(db, watch)
+
+
+@router.post("/price-watches/{watch_id}/rearm", response_model=schemas.PriceWatchOut, dependencies=[Depends(require_csrf)])
+def rearm_price_watch(watch_id: int, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """Watch again from now, after it fired."""
+    from app.users import price_watches
+
+    watch = _own_watch(db, user, watch_id)
+    price_watches.rearm(db, watch)
+    return _watch_out(db, watch)
+
+
+@router.post("/price-watches/{watch_id}/delete", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def delete_price_watch(watch_id: int, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """Stop watching. The reader's own row; removing it loses nothing else."""
+    watch = _own_watch(db, user, watch_id)
+    db.delete(watch)
+    db.commit()
+    return schemas.OkOut(message="Price watch removed.")
+
+
 @router.get("/calendar", response_model=schemas.CalendarOut)
 def calendar(
     user: User = Depends(require_api_user),

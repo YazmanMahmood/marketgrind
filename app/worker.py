@@ -373,6 +373,13 @@ def send_immediate() -> None:
     )
 
 
+def price_watches() -> None:
+    """Fire the price watches a newly verified figure crossed."""
+    from app.users.price_watches import check_all
+
+    _job("price_watches", lambda db: len(check_all(db)))
+
+
 def prune_logs() -> None:
     """Once a night: drop the operational rows nobody will read again."""
     from app.maintenance import prune
@@ -554,6 +561,16 @@ def build_scheduler() -> BlockingScheduler:
         max_instances=1,
         # A weekly job missed by a restart should still run that day.
         misfire_grace_time=6 * 3600,
+    )
+    scheduler.add_job(
+        price_watches,
+        trigger="interval",
+        minutes=30,
+        id="price_watches",
+        name="Fire price watches crossed by new figures",
+        coalesce=True,
+        max_instances=1,
+        next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=9),
     )
     scheduler.add_job(
         prune_logs,

@@ -879,6 +879,27 @@ class EventOut(Camel):
     implication: ImplicationOut | None = None
 
 
+class PriceWatchOut(Camel):
+    id: int
+    commodity: str
+    unit: str | None = None
+    direction: str
+    threshold: float
+    active: bool
+    created_at: dt.datetime
+    triggered_at: dt.datetime | None = None
+    triggered_value: float | None = None
+    #: The feed item whose verified figure fired it.
+    triggered_article_id: int | None = None
+
+
+class PriceWatchIn(Camel):
+    commodity: str = Field(min_length=1, max_length=80)
+    direction: str = Field(pattern="^(above|below)$")
+    threshold: float = Field(gt=0, lt=1e12)
+    unit: str | None = Field(default=None, max_length=40)
+
+
 class CalendarEventOut(Camel):
     """One scheduled event from an official calendar. Never a prediction."""
 
