@@ -55,6 +55,7 @@ export const PRIVATE_PREFIXES = [
   "/ask",
   "/settings",
   "/onboarding",
+  "/style-guide",
   // The addresses these pages had before the UI rebuild. They redirect,
   // but a crawler that follows an old link must be told no at the old
   // address too, not only at the new one.

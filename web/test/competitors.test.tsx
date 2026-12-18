@@ -133,7 +133,7 @@ describe("what stands behind a suggestion", () => {
     mount();
 
     // Once as the chip and once in the legend that explains the chips.
-    expect(await screen.findAllByText("verified on their website")).toHaveLength(2);
+    expect(await screen.findAllByText("Verified on their website")).toHaveLength(2);
     const proof = screen.getByRole("link", { name: "Kohinoor Mills Limited" });
     expect(proof).toHaveAttribute("href", "https://www.kohinoormills.com/");
     expect(proof).toHaveAttribute("rel", expect.stringContaining("noopener"));
@@ -148,7 +148,7 @@ describe("what stands behind a suggestion", () => {
     });
     mount();
 
-    expect(await screen.findAllByText("unverified")).toHaveLength(2);
+    expect(await screen.findAllByText("Unverified")).toHaveLength(2);
     expect(
       screen.getByText(/Not verified: suggested from the model.s general knowledge/)
     ).toBeInTheDocument();

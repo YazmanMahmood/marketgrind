@@ -104,8 +104,8 @@ describe("checking a competitor's latest posts", () => {
 
     expect(await screen.findByText("New Pezu line now running.")).toBeInTheDocument();
     expect(mocks.checkLatestPosts).toHaveBeenCalledWith(1);
-    expect(screen.getByText("found by Google Search")).toBeInTheDocument();
-    expect(screen.getByText("model's own, unverified")).toBeInTheDocument();
+    expect(screen.getByText("Found by Google Search")).toBeInTheDocument();
+    expect(screen.getByText("Model's own, unverified")).toBeInTheDocument();
     expect(screen.getByText("about them, not by them")).toBeInTheDocument();
     expect(screen.getByText("AI summary of search results")).toBeInTheDocument();
     expect(screen.getByText("Promoting the new Pezu line and a dealer offer.")).toBeInTheDocument();

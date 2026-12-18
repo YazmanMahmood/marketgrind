@@ -2,7 +2,6 @@
 
 import type { EChartsOption } from "echarts";
 import dynamic from "next/dynamic";
-import { useSyncExternalStore } from "react";
 
 // Loaded when the first chart renders, not with every page: echarts is the
 // largest thing in the bundle by a distance, and the feed, the settings and
@@ -12,8 +11,8 @@ const ReactECharts = dynamic(() => import("echarts-for-react"), {
   loading: () => <div className="h-full min-h-[6rem] w-full animate-pulse rounded-control bg-border/60" />,
 });
 
+import { axisStyle, chartBase, useChartPalette } from "@/lib/chart-theme";
 import { fullDate, percent, shortDate, titleCase } from "@/lib/format";
-import { getResolvedTheme, getServerTheme, subscribeTheme } from "@/lib/theme";
 import type { TopicRow } from "@/lib/topics";
 import type { DependencyHistory, Indicator, SocialPost } from "@/lib/types";
 
@@ -54,100 +53,6 @@ function esc(value: unknown): string {
   );
 }
 
-interface Palette {
-  ink: string;
-  muted: string;
-  subtle: string;
-  line: string;
-  paper: string;
-  olive: string;
-  terracotta: string;
-  gold: string;
-}
-
-/** Light values, for the server and for a document with no stylesheet. */
-const LIGHT: Palette = {
-  ink: "#1f211f",
-  muted: "#555953",
-  subtle: "#696d67",
-  line: "#e6e3db",
-  paper: "#ffffff",
-  olive: "#5f7a4e",
-  terracotta: "#b5603f",
-  gold: "#b8872e",
-};
-
-// The palette keys keep their old names inside this file for now (Stage 3
-// rebuilds the chart theme); the variables they read are the new tokens.
-const VARIABLES: Record<keyof Palette, string> = {
-  ink: "--text",
-  muted: "--text-muted",
-  subtle: "--text-subtle",
-  line: "--border",
-  paper: "--surface",
-  olive: "--positive",
-  terracotta: "--negative",
-  gold: "--attention",
-};
-
-function readPalette(): Palette {
-  if (typeof document === "undefined") return LIGHT;
-  const style = getComputedStyle(document.documentElement);
-  const out = { ...LIGHT };
-  for (const key of Object.keys(VARIABLES) as Array<keyof Palette>) {
-    const value = style.getPropertyValue(VARIABLES[key]).trim();
-    if (value) out[key] = value;
-  }
-  return out;
-}
-
-/**
- * The palette the page is currently painted in.
- *
- * Subscribed to the theme store so a chart repaints when the reader flips
- * the switch. The variables are read on every render rather than cached:
- * eight property reads cost nothing, and a cache keyed on anything other
- * than the stylesheet itself would one day be stale.
- */
-export function useChartPalette(): Palette {
-  useSyncExternalStore(subscribeTheme, getResolvedTheme, getServerTheme);
-  return readPalette();
-}
-
-function base(palette: Palette): EChartsOption {
-  return {
-    backgroundColor: "transparent",
-    // ECharts writes a description of the series onto the canvas's
-    // container for assistive technology — which series, how many points,
-    // the extremes — from the same option it draws. Without it a chart is
-    // a blank region to a screen reader. The decal patterns it can also
-    // add are off: colour is never the only channel here already.
-    aria: { enabled: true, decal: { show: false } },
-    animationDuration: 300,
-    animationEasing: "cubicOut",
-    textStyle: { fontFamily: "inherit", fontSize: 11, color: palette.muted },
-    grid: { left: 8, right: 12, top: 16, bottom: 8, containLabel: true },
-    tooltip: {
-      trigger: "axis",
-      backgroundColor: palette.paper,
-      borderColor: palette.line,
-      borderWidth: 1,
-      padding: [6, 10],
-      textStyle: { color: palette.ink, fontSize: 12 },
-      extraCssText: "box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); border-radius: 5px;",
-    },
-  };
-}
-
-function axisStyle(palette: Palette, showLabels: boolean) {
-  return {
-    axisLine: { lineStyle: { color: palette.line } },
-    axisTick: { show: false },
-    axisLabel: { show: showLabels, color: palette.subtle, fontSize: 10 },
-    splitLine: { lineStyle: { color: palette.line, type: "dashed" as const } },
-  };
-}
-
 const RENDER = { renderer: "svg" as const };
 
 /**
@@ -175,8 +80,8 @@ export function IndicatorChart({
   }
 
   const rising = (indicator.change ?? 0) > 0;
-  const colour = rising ? palette.terracotta : palette.olive;
-  const BASE = base(palette);
+  const colour = rising ? palette.negative : palette.positive;
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -241,8 +146,8 @@ export function ComparisonChart({
     new Set(plottable.flatMap((indicator) => indicator.points.map((p) => p.date)))
   ).sort();
 
-  const colours = [palette.olive, palette.terracotta, palette.gold, palette.muted];
-  const BASE = base(palette);
+  const colours = [palette.positive, palette.negative, palette.attention, palette.muted];
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -306,7 +211,7 @@ export function ExposureChart({
   const palette = useChartPalette();
   if (rows.length === 0) return null;
   const ordered = [...rows].sort((a, b) => a.pct - b.pct);
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -331,7 +236,7 @@ export function ExposureChart({
         type: "bar",
         data: ordered.map((row) => Number((row.pct * 100).toFixed(3))),
         barMaxWidth: 14,
-        itemStyle: { color: palette.terracotta, borderRadius: [0, 2, 2, 0] },
+        itemStyle: { color: palette.negative, borderRadius: [0, 2, 2, 0] },
         label: {
           show: true,
           position: "right",
@@ -379,7 +284,7 @@ export function MonthlyImpactChart({
       timeZone: "UTC",
     })
   );
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -412,7 +317,7 @@ export function MonthlyImpactChart({
         stack: "band",
         data: months.map((row) => row.low),
         barMaxWidth: 28,
-        itemStyle: { color: palette.terracotta },
+        itemStyle: { color: palette.negative },
       },
       {
         // The width of the uncertainty, not a second quantity. Lighter, and
@@ -421,7 +326,7 @@ export function MonthlyImpactChart({
         stack: "band",
         data: months.map((row) => Math.max(row.high - row.low, 0)),
         barMaxWidth: 28,
-        itemStyle: { color: palette.terracotta, opacity: 0.3 },
+        itemStyle: { color: palette.negative, opacity: 0.3 },
       },
     ],
   };
@@ -476,7 +381,7 @@ export function SparkChart({
       return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
-  const colour = rising ? palette.terracotta : palette.olive;
+  const colour = rising ? palette.negative : palette.positive;
   const last = dated[dated.length - 1];
   const lastX = pad + (dated.length - 1) * step;
   const lastY = height - pad - ((last.value - low) / span) * (height - pad * 2);
@@ -506,9 +411,9 @@ export function PriceHistoryChart({
 }) {
   const palette = useChartPalette();
   const rising = (history.change ?? 0) > 0;
-  const colour = rising ? palette.terracotta : palette.olive;
+  const colour = rising ? palette.negative : palette.positive;
   const unit = history.unit ?? "";
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -590,7 +495,7 @@ export function TopicBreakdownChart({
 
   const ordered = [...rows].sort((a, b) => a.count - b.count);
   const height = Math.max(96, ordered.length * 26 + 16);
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -605,7 +510,7 @@ export function TopicBreakdownChart({
       type: "category",
       data: ordered.map((row) => row.label),
       ...axisStyle(palette, true),
-      axisLabel: { color: palette.muted, fontSize: 11 },
+      axisLabel: { color: palette.muted, fontSize: 11, fontFamily: palette.font, width: 150, overflow: "truncate" },
       axisLine: { show: false },
       splitLine: { show: false },
     },
@@ -628,7 +533,7 @@ export function TopicBreakdownChart({
         data: ordered.map((row) => row.urgent),
         barMaxWidth: 12,
         cursor: onSelect ? "pointer" : "default",
-        itemStyle: { color: palette.terracotta },
+        itemStyle: { color: palette.negative },
       },
       {
         type: "bar",
@@ -715,7 +620,7 @@ export function ActivityStripChart({
   // push the chart off the card.
   const longest = Math.max(...companies.map((name) => name.length));
   const labelWidth = Math.min(180, Math.round(longest * 6.4) + 16);
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
   const quoted = dated.filter((mark) => mark.verification !== "assessed");
   const assessed = dated.filter((mark) => mark.verification === "assessed");
 
@@ -765,7 +670,7 @@ export function ActivityStripChart({
       max: Math.max(latest, earliest + 7 * DAY) + pad,
       minInterval: DAY,
       ...axisStyle(palette, true),
-      splitLine: { show: true, lineStyle: { color: palette.line, type: "dashed" } },
+      splitLine: { show: true, lineStyle: { color: palette.border, type: "dashed" } },
       axisLabel: {
         color: palette.subtle,
         fontSize: 10,
@@ -792,7 +697,7 @@ export function ActivityStripChart({
         formatter: (value: number) => companies[value] ?? "",
       },
       axisLine: { show: false },
-      splitLine: { show: true, lineStyle: { color: palette.line } },
+      splitLine: { show: true, lineStyle: { color: palette.border } },
     },
     tooltip: {
       ...BASE.tooltip,
@@ -820,7 +725,7 @@ export function ActivityStripChart({
         data: quoted.map(toPoint),
         symbolSize: 10,
         cursor: onSelect ? "pointer" : "default",
-        itemStyle: { color: palette.ink, opacity: 0.85 },
+        itemStyle: { color: palette.text, opacity: 0.85 },
         emphasis: { scale: 1.4 },
       },
       {
@@ -830,8 +735,8 @@ export function ActivityStripChart({
         symbolSize: 10,
         cursor: onSelect ? "pointer" : "default",
         itemStyle: {
-          color: palette.paper,
-          borderColor: palette.gold,
+          color: palette.surface,
+          borderColor: palette.attention,
           borderWidth: 1.5,
         },
         emphasis: { scale: 1.4 },
@@ -890,9 +795,9 @@ export function BandByTopicChart({
   if (rows.length === 0) return null;
 
   const ordered = [...rows].sort((a, b) => a.high - b.high);
-  const colour = tone === "cost" ? palette.terracotta : palette.olive;
+  const colour = tone === "cost" ? palette.negative : palette.positive;
   const height = Math.max(90, ordered.length * 30 + 16);
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
 
   const option: EChartsOption = {
     ...BASE,
@@ -910,7 +815,7 @@ export function BandByTopicChart({
       type: "category",
       data: ordered.map((row) => row.label),
       ...axisStyle(palette, true),
-      axisLabel: { color: palette.muted, fontSize: 11 },
+      axisLabel: { color: palette.muted, fontSize: 11, fontFamily: palette.font, width: 150, overflow: "truncate" },
       axisLine: { show: false },
       splitLine: { show: false },
     },
@@ -969,7 +874,7 @@ export function PostReachChart({ posts }: { posts: SocialPost[] }) {
     .sort((a, b) => Date.parse(a.publishedAt!) - Date.parse(b.publishedAt!));
   if (counted.length < 2) return null;
 
-  const BASE = base(palette);
+  const BASE = chartBase(palette);
   const option: EChartsOption = {
     ...BASE,
     grid: { left: 4, right: 8, top: 8, bottom: 4, containLabel: true },
@@ -1033,3 +938,5 @@ function compact(value: number): string {
   if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
   return String(value);
 }
+
+export { useChartPalette };

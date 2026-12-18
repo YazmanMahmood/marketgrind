@@ -245,10 +245,10 @@ export default function CompetitorsPage() {
               against. Both are suggestions until you confirm them.
             </p>
             <p className="text-min leading-relaxed text-text-subtle">
-              Candidates marked <em>seen in our sources</em> were named in articles we
+              Candidates marked <em>Seen in our sources</em> were named in articles we
               collected, and the link shows which. Ones marked{" "}
-              <em>verified on their website</em> were found by a web search and their
-              own site, which we fetched, names them. Ones marked <em>unverified</em>{" "}
+              <em>Verified on their website</em> were found by a web search and their
+              own site, which we fetched, names them. Ones marked <em>Unverified</em>{" "}
               came from the model&rsquo;s own knowledge because neither gave us a name
               — they may well be real, but nothing of ours stands behind them. We have
               made no claim about any of them: not their size, their customers, nor

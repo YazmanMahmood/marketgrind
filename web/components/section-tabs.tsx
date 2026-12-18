@@ -3,6 +3,7 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { useRouter } from "next/navigation";
 
+import { TAB_LIST, TAB_TRIGGER } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import type { Section } from "@/lib/nav";
 
@@ -33,20 +34,9 @@ export function SectionTabs({
       }}
       className={cn("border-b border-border", className)}
     >
-      <Tabs.List
-        aria-label={`${section.label} sections`}
-        className="-mb-px flex gap-1 overflow-x-auto"
-      >
+      <Tabs.List aria-label={`${section.label} sections`} className={TAB_LIST}>
         {section.tabs.map((tab) => (
-          <Tabs.Trigger
-            key={tab.href}
-            value={tab.href}
-            className={cn(
-              "relative min-h-10 whitespace-nowrap px-3 text-body font-medium transition-colors duration-150",
-              "border-b-2 border-transparent text-text-muted hover:text-text",
-              "data-[state=active]:border-primary data-[state=active]:text-text"
-            )}
-          >
+          <Tabs.Trigger key={tab.href} value={tab.href} className={TAB_TRIGGER}>
             {tab.label}
           </Tabs.Trigger>
         ))}

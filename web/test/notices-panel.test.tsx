@@ -68,7 +68,7 @@ describe("a website notice", () => {
     expect(
       await screen.findByText(/Deliveries to Rawalakot and Kotli are suspended/)
     ).toBeInTheDocument();
-    expect(screen.getByText("showing now")).toBeInTheDocument();
+    expect(screen.getByText("Showing now")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /their own page/i })).toHaveAttribute(
       "href",
       "https://rival.invalid/service_alerts"
@@ -82,7 +82,7 @@ describe("a website notice", () => {
     });
 
     expect(await screen.findByText(/taken down 5 Dec 2026/)).toBeInTheDocument();
-    expect(screen.queryByText("showing now")).not.toBeInTheDocument();
+    expect(screen.queryByText("Showing now")).not.toBeInTheDocument();
   });
 
   it("explains an empty section instead of hiding it", async () => {

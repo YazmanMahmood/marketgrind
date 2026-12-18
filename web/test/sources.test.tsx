@@ -102,7 +102,7 @@ describe("the sources page", () => {
     mount();
 
     const row = (await screen.findByText("Business Recorder")).closest("li") as HTMLElement;
-    expect(within(row).getByText("quiet")).toBeInTheDocument();
+    expect(within(row).getByText("Quiet")).toBeInTheDocument();
     expect(within(row).getByText("30")).toBeInTheDocument();
     expect(within(row).getByText("4")).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "Petrol up Rs2" })).toHaveAttribute(
@@ -110,7 +110,7 @@ describe("the sources page", () => {
       "/feed/42"
     );
     const quiet = screen.getByText("Dawn").closest("li") as HTMLElement;
-    expect(within(quiet).getByText("reading")).toBeInTheDocument();
+    expect(within(quiet).getByText("Reading")).toBeInTheDocument();
     expect(within(quiet).queryByText(/Latest for you/)).not.toBeInTheDocument();
   });
 

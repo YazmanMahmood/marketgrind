@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -14,6 +14,8 @@ const FILES = [
   "components/section-tabs.tsx",
   "components/theme-toggle.tsx",
   "components/public-shell.tsx",
+  "components/style-guide.tsx",
+  ...readdirSync(resolve(process.cwd(), "components/ui")).map((name) => `components/ui/${name}`),
 ];
 const PHYSICAL =
   /(?:^|[\s"'`])(?:[a-z-]+:)*-?(?:pl|pr|ml|mr|left|right|border-l|border-r|rounded-l|rounded-r|text-left|text-right|inset-l|inset-r)-/;

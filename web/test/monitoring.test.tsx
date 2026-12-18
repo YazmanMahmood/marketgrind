@@ -91,8 +91,8 @@ describe("the monitoring page", () => {
     mount();
 
     const card = (await screen.findByText("2. Something you buy or sell")).closest("li") as HTMLElement;
-    expect(within(card).getByText("diesel")).toBeInTheDocument();
-    expect(within(card).getByText("cement")).toBeInTheDocument();
+    expect(within(card).getByText("Diesel")).toBeInTheDocument();
+    expect(within(card).getByText("Cement")).toBeInTheDocument();
     expect(within(card).getByText(/come from your industry/)).toBeInTheDocument();
     expect(within(card).getByText(/fired 5 times/)).toBeInTheDocument();
     expect(within(card).getByText(/diesel \(4\)/)).toBeInTheDocument();
