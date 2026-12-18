@@ -27,6 +27,7 @@ import pytest
 from app.competitors import discovery, timeline
 from app.models.content import Article
 from app.models.enums import (
+    CompanyVerification,
     AnalysisStatus,
     BusinessType,
     CompanyRelationship,
@@ -74,6 +75,49 @@ def make_article() -> Article:
         analysis_status=AnalysisStatus.DONE, analysis_attempts=1,
         body_status=ExtractionStatus.DONE, urgency=Urgency.MEDIUM,
     )
+
+
+# -- a website given by hand ---------------------------------------------------
+
+
+class _Db:
+    def commit(self):
+        self.committed = True
+
+
+def _given_by_hand(**extra) -> TrackedCompany:
+    return TrackedCompany(
+        user_id=7, name="Lucky Cement", normalized_name="lucky cement",
+        status=WatchStatus.CONFIRMED, enabled=True, **extra,
+    )
+
+
+def test_a_website_given_by_hand_is_stored_with_a_scheme_and_left_for_the_check() -> None:
+    """The person types "lucky-cement.com"; the row gets a URL the collector
+    can fetch, and the weekly check decides whether the page names them."""
+    company = _given_by_hand(verification_status=CompanyVerification.NAME_MISSING, verification_note="old")
+    db = _Db()
+
+    site = discovery.set_website(db, company, "lucky-cement.com")
+
+    assert site == "https://lucky-cement.com"
+    assert company.website == "https://lucky-cement.com"
+    assert company.verification_status == CompanyVerification.UNCHECKED
+    assert company.verification_note is None
+    assert db.committed
+
+
+def test_an_empty_website_clears_what_was_there() -> None:
+    company = _given_by_hand(website="https://old.example")
+    discovery.set_website(_Db(), company, "   ")
+    assert company.website is None
+
+
+def test_a_website_that_cannot_be_an_address_is_refused_rather_than_stored() -> None:
+    company = _given_by_hand()
+    with pytest.raises(ValueError):
+        discovery.set_website(_Db(), company, "not a website")
+    assert company.website is None
 
 
 # -- a suggestion is a question, not a competitor ----------------------------

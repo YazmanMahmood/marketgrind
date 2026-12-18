@@ -281,6 +281,12 @@ class WatchCompanyIn(Camel):
     relationship: str = "competitor"
 
 
+class CompanyWebsiteIn(Camel):
+    """The website a person gives for a company they watch. Empty clears it."""
+
+    website: str | None = Field(default=None, max_length=300)
+
+
 class EvidenceItemOut(Camel):
     """One numbered piece of evidence the brief may cite."""
 

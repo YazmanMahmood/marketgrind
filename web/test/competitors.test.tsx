@@ -18,6 +18,7 @@ import type { Competitor, Competitors } from "@/lib/types";
  */
 
 const mocks = vi.hoisted(() => ({
+  setCompetitorWebsite: vi.fn(),
   competitors: vi.fn(),
   decideCompetitor: vi.fn(),
   suggestCompetitors: vi.fn(),
@@ -152,5 +153,46 @@ describe("what stands behind a suggestion", () => {
     expect(
       screen.getByText(/Not verified: suggested from the model.s general knowledge/)
     ).toBeInTheDocument();
+  });
+});
+
+describe("a company we cannot read yet", () => {
+  it("takes a website by hand and marks the watchlist stale", async () => {
+    const user = userEvent.setup();
+    mocks.competitors.mockResolvedValue({
+      ...DATA,
+      suggested: [],
+      confirmed: [{ ...SUGGESTED, id: 50, name: "Lucky Cement", status: "confirmed", website: null }],
+    });
+    mocks.setCompetitorWebsite.mockResolvedValue({ ok: true, message: "We will read it from the next collection." });
+    const client = mount();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    const box = await screen.findByLabelText("Website for Lucky Cement");
+    expect(screen.getByText("No website yet")).toBeInTheDocument();
+    await user.type(box, "lucky-cement.com");
+    await user.click(screen.getByRole("button", { name: "Add website" }));
+
+    await waitFor(() => expect(mocks.setCompetitorWebsite).toHaveBeenCalledWith(50, "lucky-cement.com"));
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+      expect(keys).toContainEqual(["competitors"]);
+    });
+  });
+
+  it("shows the server's reason when the address is refused", async () => {
+    const user = userEvent.setup();
+    mocks.competitors.mockResolvedValue({
+      ...DATA,
+      suggested: [],
+      confirmed: [{ ...SUGGESTED, id: 50, name: "Lucky Cement", status: "confirmed", website: null }],
+    });
+    mocks.setCompetitorWebsite.mockRejectedValue(new Error("That does not look like a website address."));
+    mount();
+
+    await user.type(await screen.findByLabelText("Website for Lucky Cement"), "not a site");
+    await user.click(screen.getByRole("button", { name: "Add website" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("That does not look like a website address.");
   });
 });

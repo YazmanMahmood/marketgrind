@@ -23,6 +23,7 @@ import {
   CardHeader,
   EmptyState,
   EvidenceQuote,
+  Input,
   PageHeader,
   Segmented,
   SkeletonCard,
@@ -484,21 +485,73 @@ export default function CompetitorsPage() {
         <Card>
           <CardHeader
             title="Nothing to read yet"
-            help="We read a competitor's own website for notices and accounts. Without one there is nothing to collect, and we do not guess."
+            help="We read a competitor's own website for notices and accounts. Without one there is nothing to collect, and we do not guess. Give us the address and the weekly check confirms the page names them."
           />
           <CardBody className="py-1">
             <ul className="divide-y divide-border">
               {withoutSite.map((row) => (
-                <li key={row.id} className="flex items-baseline justify-between gap-3 py-2 text-body">
-                  <span className="font-medium">{row.name}</span>
-                  <span className="text-small text-text-subtle">No website yet</span>
-                </li>
+                <WebsiteRow key={row.id} company={row} />
               ))}
             </ul>
           </CardBody>
         </Card>
       )}
     </div>
+  );
+}
+
+/**
+ * One company we cannot read yet, with the box that fixes it. The address
+ * is checked for shape here and for truth by the weekly verification, so
+ * a wrong one is caught rather than trusted.
+ */
+function WebsiteRow({ company }: { company: Competitor }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const save = useMutation({
+    mutationFn: (website: string) => api.setCompetitorWebsite(company.id, website),
+    onSuccess: (result) => {
+      setProblem(null);
+      toast({ title: "Website added", description: result.message, tone: "positive" });
+      return Promise.all(
+        [["competitors"], ["overview"]].map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+      );
+    },
+    onError: (error) => setProblem((error as Error).message || "That did not save."),
+  });
+
+  return (
+    <li className="py-2">
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.trim()) save.mutate(draft.trim());
+        }}
+      >
+        <span className="min-w-[10rem] text-body font-medium">{company.name}</span>
+        <span className="text-small text-text-subtle">No website yet</span>
+        <Input
+          aria-label={`Website for ${company.name}`}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="example.com"
+          className="w-auto min-w-[14rem] flex-1"
+          maxLength={300}
+        />
+        <Button type="submit" size="sm" disabled={!draft.trim()} loading={save.isPending}>
+          Add website
+        </Button>
+      </form>
+      {problem && (
+        <p role="alert" className="mt-1 text-small text-negative-text">
+          {problem}
+        </p>
+      )}
+    </li>
   );
 }
 

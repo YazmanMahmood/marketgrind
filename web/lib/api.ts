@@ -345,6 +345,11 @@ export const api = {
 
   suggestCompetitors: () => post<Ok>("/api/v1/competitors/suggest"),
 
+  /** The website for a watched company, given by hand. Empty clears it;
+   *  the weekly check then verifies the page names the company. */
+  setCompetitorWebsite: (id: number, website: string | null) =>
+    post<Ok>(`/api/v1/competitors/${id}/website`, { website }),
+
   /** Every industry and what it buys, so onboarding can offer a list to
    *  tick instead of a box to fill. */
   industries: () => request<IndustryOption[]>("/api/v1/industries"),

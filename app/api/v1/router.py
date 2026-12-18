@@ -1210,6 +1210,40 @@ def decide_competitor(
 
 
 @router.post(
+    "/competitors/{company_id}/website",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def set_competitor_website(
+    company_id: int,
+    body: schemas.CompanyWebsiteIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """The website for a company this reader watches, given by hand.
+
+    Discovery finds most of them; this is for the ones it could not. The
+    weekly check then verifies the page names the company, so a wrong
+    address is caught rather than trusted.
+    """
+    from app.competitors import discovery
+
+    company = _own_company(db, user, company_id)
+    try:
+        site = discovery.set_website(db, company, body.website)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return schemas.OkOut(
+        ok=True,
+        message=(
+            f"We will read {site} for {company.name} from the next collection."
+            if site
+            else f"Website removed for {company.name}."
+        ),
+    )
+
+
+@router.post(
     "/competitors/{company_id}/posts/check",
     response_model=schemas.LatestPostsOut,
     dependencies=[Depends(require_csrf)],

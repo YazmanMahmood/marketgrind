@@ -41,6 +41,7 @@ from app.business.industries import industry_by_slug
 from app.competitors import candidates
 from app.logging import get_logger
 from app.models.enums import (
+    CompanyVerification,
     BusinessSize,
     CompanyRelationship,
     CompetitorScale,
@@ -761,6 +762,29 @@ def decide(db: Session, company: TrackedCompany, confirmed: bool) -> None:
     company.status = WatchStatus.CONFIRMED if confirmed else WatchStatus.REJECTED
     company.decided_at = dt.datetime.now(dt.UTC)
     db.commit()
+
+
+def set_website(db: Session, company: TrackedCompany, value: str | None) -> str | None:
+    """Record the website a person gave for a company they watch.
+
+    Shape is checked here (a host with a dot, a scheme added if missing);
+    whether the page really names the company is the weekly check's job,
+    so the verification state goes back to UNCHECKED and the next pass
+    settles it. An empty value clears the website. Nonsense raises
+    ValueError, which the route turns into a 422 the form can show.
+    """
+    text = (value or "").strip()
+    if not text:
+        site = None
+    else:
+        site = _plausible_site(text)
+        if site is None:
+            raise ValueError("That does not look like a website address.")
+    company.website = site
+    company.verification_status = CompanyVerification.UNCHECKED
+    company.verification_note = None
+    db.commit()
+    return site
 
 
 def pending(db: Session, user: User) -> list[TrackedCompany]:
