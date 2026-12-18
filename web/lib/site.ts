@@ -20,9 +20,9 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3
 export const SITE_TAGLINE = "What moved in your market, and what it costs you.";
 
 export const SITE_DESCRIPTION =
-  "Market and competitive intelligence for businesses operating in Pakistan: " +
-  "a daily feed of developments from Pakistani news sources, the prices you buy, " +
-  "what each change may cost you, and what your competitors are doing.";
+  "Market and competitive intelligence for small and mid-sized businesses in Pakistan " +
+  "and the Gulf: a daily feed of developments from local news and official sources, the " +
+  "prices you buy, what each change may cost you, and what your competitors are doing.";
 
 /**
  * Where a reader writes to about their data. The policies name it, so it

@@ -396,3 +396,39 @@ def test_no_live_string_in_the_application_hard_codes_a_currency_symbol() -> Non
         "these strings spell out a currency symbol instead of asking "
         "app/countries.py for one:\n  " + "\n  ".join(offenders)
     )
+
+
+def test_the_landing_page_names_only_sources_we_collect():
+    """web/lib/landing.ts lists, per open market, sources the landing page
+    names to a stranger. Each must be an enabled source for one of that
+    market's countries, so the page cannot advertise a feed we do not have;
+    and the open markets together must be exactly the launched ones."""
+    import pathlib
+    import re
+
+    with open("config/sources.yaml", encoding="utf-8") as handle:
+        config = yaml.safe_load(handle)
+    enabled = {
+        (source["name"], (source.get("country") or "PK").upper())
+        for source in config.get("sources", [])
+        if source.get("enabled")
+    }
+
+    text = pathlib.Path("web/lib/landing.ts").read_text(encoding="utf-8")
+    blocks = re.findall(
+        r"countries: \[([^\]]*)\],\s*open: (true|false),\s*sources: \[([^\]]*)\]", text
+    )
+    assert blocks, "could not read LANDING_MARKETS"
+    opened: set[str] = set()
+    for codes_text, is_open, sources_text in blocks:
+        codes = set(re.findall(r'"([A-Z]{2})"', codes_text))
+        names = re.findall(r'"([^"]+)"', sources_text)
+        if is_open == "true":
+            opened |= codes
+            assert names, codes
+            for name in names:
+                assert any((name, code) in enabled for code in codes), (name, codes)
+        else:
+            assert not names, "a market that is not open names no sources"
+    assert opened == {country.code for country in countries.launched_countries()}
+

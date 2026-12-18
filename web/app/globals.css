@@ -276,3 +276,16 @@ textarea {
     scroll-behavior: auto !important;
   }
 }
+
+/* An image drawn in one theme, shown only in that theme. Follows the app's
+   own .dark class rather than the system setting, as every token does. */
+.theme-dark-only {
+  display: none;
+}
+.dark .theme-dark-only {
+  display: block;
+}
+.dark .theme-light-only {
+  display: none;
+}
+
