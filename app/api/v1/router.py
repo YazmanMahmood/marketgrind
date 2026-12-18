@@ -753,6 +753,63 @@ def what_if(
     return schemas.WhatIfOut(scenarios=choices, commodities=bought, impact=impact)
 
 
+@router.get("/tenders", response_model=schemas.TendersOut)
+def tenders_list(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """Open tenders from official registers that match this business, soonest
+    closing first, and for each market whether a register is covered."""
+    from app import tenders
+    from app.models.workspace import TenderMatch
+
+    watched = {
+        row.tender_id: row
+        for row in db.scalars(select(TenderMatch).where(TenderMatch.user_id == user.id))
+    }
+    markets = list(user.profile.market_codes if user.profile else (countries.DEFAULT_COUNTRY,))
+    return schemas.TendersOut(
+        items=[
+            schemas.TenderOut(
+                id=tender.id, country=tender.source.country if tender.source else "", source=tenders.SOURCE_NAME,
+                title=tender.title, buyer=tender.organisation, category=tender.sector, url=tender.url,
+                closes_at=tender.closing_at, days_left=tenders.days_left(user, tender.closing_at), matched_term=term,
+                watching=bool(watched.get(tender.id) and watched[tender.id].watching),
+                value_amount=float(tender.estimated_value) if tender.estimated_value is not None else None,
+                value_currency=tender.currency if tender.estimated_value is not None else None,
+            )
+            for tender, term in tenders.matches_for(db, user)
+        ],
+        coverage=[
+            schemas.RegulationCoverageOut(
+                country=code,
+                source=(tenders.COVERAGE.get(code) or {}).get("source"),
+                note=(tenders.COVERAGE.get(code) or {}).get("note")
+                or (None if code in tenders.COVERAGE else "No official tender register verified for this market yet."),
+            )
+            for code in markets
+        ],
+        terms=tenders.terms_for(user),
+    )
+
+
+@router.post("/tenders/{tender_id}/remind", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def tender_remind(tender_id: int, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """Turn reminders on or off for one matched tender."""
+    from app import tenders
+    from app.models.workspace import TenderMatch
+
+    found = {tender.id: term for tender, term in tenders.matches_for(db, user)}
+    if tender_id not in found:
+        raise HTTPException(status_code=404, detail="No such open tender for your business.")
+    row = db.scalar(select(TenderMatch).where(TenderMatch.user_id == user.id, TenderMatch.tender_id == tender_id))
+    if row is None:
+        row = TenderMatch(user_id=user.id, tender_id=tender_id, matched_term=found[tender_id])
+        db.add(row)
+    row.watching = not row.watching
+    db.commit()
+    return schemas.OkOut(
+        message="We will remind you 7 and 2 days before it closes." if row.watching else "Reminders off."
+    )
+
+
 @router.get("/regulations", response_model=schemas.RegulationsOut)
 def regulations_list(
     upcoming: bool = Query(False),

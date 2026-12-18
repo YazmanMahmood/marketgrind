@@ -65,6 +65,7 @@ import type {
   SavedSearch,
   Relevance,
   Regulations,
+  Tenders,
   PushStatus,
 } from "@/lib/types";
 
@@ -286,6 +287,8 @@ export const api = {
   setFeedback: (id: number, verdict: "useful" | "not_relevant" | null) =>
     post<{ verdict: string | null }>(`/api/v1/events/${id}/feedback`, { verdict }),
   relevance: () => request<Relevance>("/api/v1/relevance"),
+  tenders: () => request<Tenders>("/api/v1/tenders"),
+  tenderRemind: (id: number) => post<Ok>(`/api/v1/tenders/${id}/remind`),
   regulations: (upcoming = false) => request<Regulations>(`/api/v1/regulations${upcoming ? "?upcoming=true" : ""}`),
   mute: (kind: "topic" | "source" | "company", value: string, label: string) =>
     post<Relevance>("/api/v1/mutes", { kind, value, label }),

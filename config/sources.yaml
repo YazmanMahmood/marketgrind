@@ -1123,3 +1123,20 @@ sources:
   max_retries: 2
   polite_delay_seconds: 3
   notes: 'The Daily Tribune''s site; general feed with Bahrain and GCC business among world news, which the prefilter sorts. Verified 2026-12-10: 30 items, same-day. GDN and BNA refuse feeds.'
+- slug: find-tender-service-gov-uk
+  name: Find a Tender
+  domain: find-tender.service.gov.uk
+  tier: '1'
+  category: economy
+  language: en
+  method: html
+  feed_url: null
+  page_url: https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 360
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 2
+  notes: 'UK government register of higher-value contract notices. Read by app/tenders.py from its OCDS API, not by the article collector, so it stays switched off here. Each release package states the Open Government Licence v3. Verified 2026-12-19: open tenders with closing dates.'

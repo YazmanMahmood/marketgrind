@@ -380,6 +380,20 @@ def price_watches() -> None:
     _job("price_watches", lambda db: len(check_all(db)))
 
 
+def tender_register() -> None:
+    """New open tenders from official registers."""
+    from app.tenders import collect
+
+    _job("tenders", collect)
+
+
+def tender_alerts() -> None:
+    """New matching tenders, and reminders 7 and 2 days before closing."""
+    from app.tenders import run
+
+    _job("tender_alerts", run)
+
+
 def regulation_register() -> None:
     """New official regulations and the dates they take effect."""
     from app.regulations import collect
@@ -593,6 +607,24 @@ def build_scheduler() -> BlockingScheduler:
         coalesce=True,
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=9),
+    )
+    scheduler.add_job(
+        tender_register,
+        trigger="interval",
+        hours=6,
+        id="tenders",
+        name="Read new open tenders",
+        coalesce=True,
+        max_instances=1,
+    )
+    scheduler.add_job(
+        tender_alerts,
+        trigger="cron",
+        minute=40,
+        id="tender_alerts",
+        name="Alert matching tenders and remind before closing",
+        coalesce=True,
+        max_instances=1,
     )
     scheduler.add_job(
         regulation_register,

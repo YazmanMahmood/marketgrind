@@ -18,6 +18,7 @@ import {
   SkeletonCard,
   Kpi,
 } from "@/components/ui/primitives";
+import { OpenTenders } from "@/components/open-tenders";
 import { api } from "@/lib/api";
 import { fullDate, moneyIn, percent, range, safeHttpUrl, label } from "@/lib/format";
 
@@ -194,6 +195,8 @@ function OpportunitiesPage() {
           </CardBody>
         </Card>
       )}
+
+      <OpenTenders />
 
       {data.tenders.length > 0 && (
         <Card>

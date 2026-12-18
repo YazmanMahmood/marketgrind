@@ -274,6 +274,27 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** Open tenders matched to the business (`/api/v1/tenders`). */
+export interface Tenders {
+  items: Array<{
+    id: number;
+    country: string;
+    source: string;
+    title: string;
+    buyer: string | null;
+    category: string | null;
+    url: string;
+    closesAt: string;
+    daysLeft: number;
+    matchedTerm: string;
+    watching: boolean;
+    valueAmount: number | null;
+    valueCurrency: string | null;
+  }>;
+  coverage: Array<{ country: string; source: string | null; note: string | null }>;
+  terms: string[];
+}
+
 /** Official regulations (`/api/v1/regulations`). */
 export interface Regulation {
   id: number;

@@ -956,6 +956,28 @@ class RegulationCoverageOut(Camel):
     note: str | None = None
 
 
+class TenderOut(Camel):
+    id: int
+    country: str
+    source: str
+    title: str
+    buyer: str | None = None
+    category: str | None = None
+    url: str
+    closes_at: dt.datetime
+    days_left: int
+    matched_term: str
+    watching: bool = False
+    value_amount: float | None = None
+    value_currency: str | None = None
+
+
+class TendersOut(Camel):
+    items: list[TenderOut] = Field(default_factory=list)
+    coverage: list[RegulationCoverageOut] = Field(default_factory=list)
+    terms: list[str] = Field(default_factory=list)
+
+
 class RegulationsOut(Camel):
     items: list[RegulationOut] = Field(default_factory=list)
     coverage: list[RegulationCoverageOut] = Field(default_factory=list)

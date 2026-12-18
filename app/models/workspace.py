@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -151,4 +151,22 @@ class Regulation(Base):
     #: The publisher's subject headings.
     sectors: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class TenderMatch(Base):
+    """A tender that matched one business, and its reminders."""
+
+    __tablename__ = "tender_matches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    tender_id: Mapped[int] = mapped_column(ForeignKey("tenders.id", ondelete="CASCADE"), nullable=False)
+    matched_term: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    #: "Remind me": reminders 7 and 2 days before closing.
+    watching: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    reminded_7_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    reminded_2_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (UniqueConstraint("user_id", "tender_id", name="uq_tender_match"),)
 
