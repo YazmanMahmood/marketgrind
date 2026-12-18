@@ -928,6 +928,17 @@ class ShareLinkOut(Camel):
     expires_at: dt.datetime
 
 
+class TelegramOut(Camel):
+    """Whether Telegram exists here, and whether this person connected it."""
+
+    available: bool
+    connected: bool = False
+    bot_link: str | None = None
+    #: Present just after asking to connect: send the bot "/start CODE".
+    code: str | None = None
+    code_expires_at: dt.datetime | None = None
+
+
 class TeamMemberOut(Camel):
     id: int
     email: str

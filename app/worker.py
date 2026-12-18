@@ -380,6 +380,14 @@ def price_watches() -> None:
     _job("price_watches", lambda db: len(check_all(db)))
 
 
+def telegram_links() -> None:
+    """Link readers who sent the bot their one-time code. Idle without a token."""
+    from app.alerts.telegram import configured, poll_links
+
+    if configured():
+        _job("telegram_links", poll_links)
+
+
 def weekly_briefs() -> None:
     """Send the weekly brief to readers whose Monday digest hour is now."""
     from app.users.weekly_brief import send_due
@@ -578,6 +586,15 @@ def build_scheduler() -> BlockingScheduler:
         coalesce=True,
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=9),
+    )
+    scheduler.add_job(
+        telegram_links,
+        trigger="interval",
+        minutes=1,
+        id="telegram_links",
+        name="Link Telegram chats that sent their code",
+        coalesce=True,
+        max_instances=1,
     )
     scheduler.add_job(
         weekly_briefs,

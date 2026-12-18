@@ -417,6 +417,12 @@ def send_immediate_to(
         unsubscribe,
     )
     _record(result, stats, user, 1)
+    if result.ok:
+        # The same alert on Telegram, for a reader who connected it. Only
+        # after the email went: a refused or duplicate send stays refused.
+        from app.alerts import telegram
+
+        telegram.send_to(db, user, subject, text)
 
 
 def _record(result: SendResult, stats: SendStats, user: User, items: int) -> None:

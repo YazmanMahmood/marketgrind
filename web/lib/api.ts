@@ -61,6 +61,7 @@ import type {
   WhatIf,
   WeeklyBrief,
   Team,
+  TelegramStatus,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -278,6 +279,9 @@ export const api = {
   /** The what-if choices, or a priced hypothetical when one is asked. */
   whatIf: (ask?: { scenario: string; change: number; commodity?: string }) =>
     request<WhatIf>(`/api/v1/what-if${ask ? query(ask) : ""}`),
+  telegram: () => request<TelegramStatus>("/api/v1/telegram"),
+  connectTelegram: () => post<TelegramStatus>("/api/v1/telegram/connect"),
+  disconnectTelegram: () => post<TelegramStatus>("/api/v1/telegram/disconnect"),
   team: () => request<Team>("/api/v1/team"),
   inviteMember: (email: string) =>
     post<{ id: number; email: string; expiresAt: string; path: string }>("/api/v1/team/invites", { email }),

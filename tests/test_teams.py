@@ -54,6 +54,9 @@ PERSONAL = (
     "/me",
     "/team/join/{token}",
     "/team/leave",
+    "/telegram",
+    "/telegram/connect",
+    "/telegram/disconnect",
 )
 
 

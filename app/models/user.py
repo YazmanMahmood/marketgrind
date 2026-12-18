@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -68,6 +69,11 @@ class User(TimestampMixin, Base):
     )
     #: "member" when on someone's team; null otherwise.
     team_role: Mapped[str | None] = mapped_column(String(10))
+    #: The Telegram chat urgent alerts also go to, once the reader connected
+    #: it by sending the bot a one-time code (app/alerts/telegram.py).
+    telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    telegram_link_code: Mapped[str | None] = mapped_column(String(16), index=True)
+    telegram_link_expires_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     business_owner: Mapped["User | None"] = relationship(
         remote_side="User.id", foreign_keys=[business_owner_id]
     )

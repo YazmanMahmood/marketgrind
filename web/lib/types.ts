@@ -273,6 +273,15 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** The person's Telegram channel (`/api/v1/telegram`). */
+export interface TelegramStatus {
+  available: boolean;
+  connected: boolean;
+  botLink: string | null;
+  code: string | null;
+  codeExpiresAt: string | null;
+}
+
 /** Who reads this business (`/api/v1/team`). */
 export interface Team {
   ownerEmail: string;

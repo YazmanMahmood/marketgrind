@@ -532,6 +532,45 @@ def shared_weekly_brief(token: str, db: Session = Depends(get_db)):
     return _brief_out(brief_module.build(db, user))
 
 
+# -- telegram ------------------------------------------------------------------
+
+
+def _telegram_out(person: User, code: str | None = None) -> schemas.TelegramOut:
+    from app.alerts import telegram
+
+    return schemas.TelegramOut(
+        available=telegram.configured(),
+        connected=bool(person.telegram_chat_id),
+        bot_link=telegram.bot_link(),
+        code=code,
+        code_expires_at=person.telegram_link_expires_at if code else None,
+    )
+
+
+@router.get("/telegram", response_model=schemas.TelegramOut)
+def telegram_status(person: User = Depends(require_person)):
+    """The person's own channel, so a team member connects their own phone."""
+    return _telegram_out(person)
+
+
+@router.post("/telegram/connect", response_model=schemas.TelegramOut, dependencies=[Depends(require_csrf)])
+def telegram_connect(person: User = Depends(require_person), db: Session = Depends(get_db)):
+    """A one-time code to send the bot. Refused when the channel is off here."""
+    from app.alerts import telegram
+
+    if not telegram.configured():
+        raise HTTPException(status_code=409, detail="Telegram is not available on this installation.")
+    return _telegram_out(person, telegram.start_link(db, person))
+
+
+@router.post("/telegram/disconnect", response_model=schemas.TelegramOut, dependencies=[Depends(require_csrf)])
+def telegram_disconnect(person: User = Depends(require_person), db: Session = Depends(get_db)):
+    from app.alerts import telegram
+
+    telegram.disconnect(db, person)
+    return _telegram_out(person)
+
+
 # -- teams ---------------------------------------------------------------------
 
 

@@ -98,6 +98,11 @@ class Settings(BaseSettings):
     # company's uploads costs two of them. Leave it empty and the collector
     # reports that it is not configured rather than failing.
     youtube_api_key: SecretStr = SecretStr("")
+    # Urgent alerts by Telegram (app/alerts/telegram.py). Empty means the
+    # channel does not exist on this installation: nothing is called and the
+    # settings page says so. The username is the bot's, for the t.me link.
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_bot_username: str = ""
     youtube_timeout_seconds: float = Field(default=30.0, gt=0)
     #: How many recent uploads to read per channel per pass. The API caps a
     #: single page at 50.
@@ -225,6 +230,7 @@ class Settings(BaseSettings):
                 self.youtube_api_key.get_secret_value(),
                 self.email_api_key.get_secret_value(),
                 self.tavily_api_key.get_secret_value(),
+                self.telegram_bot_token.get_secret_value(),
             )
             if len(value) >= 8
         ]
