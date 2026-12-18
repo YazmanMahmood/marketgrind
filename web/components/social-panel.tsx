@@ -8,12 +8,12 @@ import {
   CardBody,
   CardHeader,
   Button,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   Skeleton,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, percent, safeHttpUrl, titleCase } from "@/lib/format";
+import { figure, fullDate, label, percent, safeHttpUrl } from "@/lib/format";
 import type {
   CompanyNotice,
   SocialEngagement,
@@ -80,17 +80,17 @@ export function SocialPanel({
           </ul>
         ) : (
           data.profiles.length > 0 && (
-            <Empty
+            <EmptyState
               title="Nothing announced"
-              hint={data.findingsLimitation || undefined}
+              description={data.findingsLimitation || undefined}
             />
           )
         )}
 
         {data.profiles.length === 0 && (
-          <Empty
+          <EmptyState
             title="No accounts verified"
-            hint={data.limitation || "Nothing found on their website yet."}
+            description={data.limitation || "Nothing found on their website yet."}
           />
         )}
 
@@ -175,15 +175,15 @@ function NoticeList({
             <li key={notice.id} className="py-2 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center gap-2">
                 {notice.stillUp ? (
-                  <Chip tone="cost">showing now</Chip>
+                  <Badge tone="negative">showing now</Badge>
                 ) : (
-                  <Chip>taken down {fullDate(notice.goneAt)}</Chip>
+                  <Badge>taken down {fullDate(notice.goneAt)}</Badge>
                 )}
                 <span className="text-min text-text-subtle">
                   since {fullDate(notice.firstSeenAt)}
                 </span>
               </div>
-              <blockquote className="mt-1 border-l-2 border-border pl-2 text-body text-text">
+              <blockquote className="mt-1 border-s-2 border-border ps-2 text-body text-text">
                 “{notice.text}”
               </blockquote>
               <p className="mt-1 text-min text-text-subtle">
@@ -215,12 +215,12 @@ function FindingRow({ finding }: { finding: SocialFinding }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Chip>{titleCase(finding.kind)}</Chip>
-        {assessed && <Chip tone="caution">our reading</Chip>}
+        <Badge>{label(finding.kind)}</Badge>
+        {assessed && <Badge tone="attention">our reading</Badge>}
         {finding.location && (
           <span className="text-min text-text-subtle">{finding.location}</span>
         )}
-        <span className="ml-auto text-min text-text-subtle">
+        <span className="ms-auto text-min text-text-subtle">
           {fullDate(finding.occurredOn)}
         </span>
       </div>
@@ -228,7 +228,7 @@ function FindingRow({ finding }: { finding: SocialFinding }) {
       <p className="mt-1 text-body">{finding.headline}</p>
 
       {finding.evidence && (
-        <blockquote className="mt-1 border-l-2 border-border pl-2 text-small text-text-muted">
+        <blockquote className="mt-1 border-s-2 border-border ps-2 text-small text-text-muted">
           “{finding.evidence}”
         </blockquote>
       )}
@@ -258,7 +258,7 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Chip>{profile.platformLabel}</Chip>
+        <Badge>{profile.platformLabel}</Badge>
         <a
           href={safeHttpUrl(profile.url)}
           target="_blank"
@@ -271,16 +271,16 @@ function ProfileRow({ profile }: { profile: SocialProfile }) {
             difference is the whole claim the panel makes, so it is said
             beside the handle rather than left to the note underneath. */}
         {profile.verification !== "declared" && (
-          <Chip tone="caution">found by search, not verified</Chip>
+          <Badge tone="attention">found by search, not verified</Badge>
         )}
         {profile.postCount > 0 ? (
           <span className="text-min text-text-subtle">
             {profile.postCount} post{profile.postCount === 1 ? "" : "s"}
           </span>
         ) : (
-          <Chip tone={blocked ? "neutral" : "caution"}>
+          <Badge tone={blocked ? "neutral" : "attention"}>
             {blocked ? "cannot be collected" : "nothing collected yet"}
-          </Chip>
+          </Badge>
         )}
       </div>
 
@@ -344,17 +344,17 @@ function EngagementRow({
 
       {figures.length > 0 && (
         <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {figures.map(({ label, figure }) => (
+          {figures.map(({ label, figure: measured }) => (
             <div key={label}>
               <p className="text-min text-text-subtle">Typical {label.toLowerCase()}</p>
               <p className="tabular text-body font-medium">
-                {figure!.typical.toLocaleString()}
+                {figure(measured!.typical)}
               </p>
-              {/* The denominator travels with the figure. Separating them is
+              {/* The denominator travels with the measured. Separating them is
                   how "typical views" quietly becomes a claim about every
                   post rather than about the three that carried a count. */}
               <p className="text-min text-text-subtle">
-                from {figure!.counted} post{figure!.counted === 1 ? "" : "s"}
+                from {measured!.counted} post{measured!.counted === 1 ? "" : "s"}
               </p>
             </div>
           ))}
@@ -372,9 +372,9 @@ function EngagementRow({
 
       {direction && (
         <p className="mt-2 text-small">
-          <Chip tone={direction === "falling" ? "caution" : "neutral"}>
+          <Badge tone={direction === "falling" ? "attention" : "neutral"}>
             {direction}
-          </Chip>{" "}
+          </Badge>{" "}
           <span className="text-text-muted">
             {direction === "steady"
               ? "against their own earlier posts"
@@ -386,7 +386,7 @@ function EngagementRow({
       {engagement.bestPostUrl && (
         <p className="mt-2 text-min text-text-subtle">
           Their furthest-travelling post reached{" "}
-          {engagement.bestPostViews?.toLocaleString()} views —{" "}
+          {figure(engagement.bestPostViews)} views —{" "}
           <a
             href={safeHttpUrl(engagement.bestPostUrl)}
             target="_blank"
@@ -464,15 +464,15 @@ function LatestPostsCheck({ companyId }: { companyId: number }) {
                 {result.posts.map((item) => (
                   <li key={item.url} className="py-2 first:pt-0">
                     <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
-                      <Chip>{item.platformLabel}</Chip>
+                      <Badge>{item.platformLabel}</Badge>
                       {item.account && <span>@{item.account}</span>}
                       {!item.byCompany && <span>about them, not by them</span>}
                       {item.publishedAt && (
                         <time dateTime={item.publishedAt}>{fullDate(item.publishedAt)}</time>
                       )}
-                      <Chip tone={item.origin === "search" ? "saving" : "caution"}>
+                      <Badge tone={item.origin === "search" ? "positive" : "attention"}>
                         {item.originLabel}
-                      </Chip>
+                      </Badge>
                     </div>
                     {item.text && <p className="mt-1 text-body">{item.text}</p>}
                     <a

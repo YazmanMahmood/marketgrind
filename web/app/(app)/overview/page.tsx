@@ -1,79 +1,93 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { Inbox, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
 
-import { SparkChart, TopicBreakdownChart } from "@/components/charts";
+import { TopicBreakdownChart } from "@/components/charts";
 import { EventCard } from "@/components/event-card";
 import {
+  Button,
   Card,
   CardBody,
   CardHeader,
-  Empty,
+  EmptyState,
   EstimateFootnote,
+  Kpi,
+  MoneyRange,
   PageHeader,
-  Skeleton,
-  Stat,
+  SkeletonCard,
+  SkeletonKpis,
+  SkeletonRows,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/cn";
-import { percent, range, titleCase } from "@/lib/format";
 import { byTopic } from "@/lib/topics";
-import type { Indicator } from "@/lib/types";
+import type { CostProfile } from "@/lib/types";
 
 /**
- * The overview.
+ * Today.
  *
- * Four numbers, the prices this business buys drawn as lines, what needs
- * attention, and the rest. Nothing on the page explains itself in a
+ * What needs attention, then four numbers, then who is in the news and
+ * what the week was about. Nothing on the page explains itself in a
  * paragraph: a figure a reader cannot understand from its label and the
- * page it opens is a figure that should not be on an overview.
+ * page it opens is a figure that should not be here.
  *
- * Every figure comes from a row the pipeline wrote; where there is nothing,
- * the page says what is missing rather than filling the space. Exposure is
- * a percentage of monthly cost, as the brief asks: a share of cost is
- * comparable between businesses and survives a reader declining to say
- * what they turn over.
+ * Every figure comes from a row the pipeline wrote; where there is nothing
+ * the tile says what would produce something, in words, never a dash. The
+ * one banner on the page is the one that unlocks the figures: the three
+ * inputs that let a change be priced, named, with a link to the form.
  */
-export default function OverviewPage() {
+export default function TodayPage() {
   const router = useRouter();
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["overview"],
-    queryFn: api.overview,
-  });
+  const overview = useQuery({ queryKey: ["overview"], queryFn: api.overview });
+  // The same query the settings page uses, cached a minute with it: the
+  // banner needs to know which of three inputs are missing, and the API
+  // already answers that in the cost profile.
+  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-9 w-48" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-72" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return <Empty title="Could not load the overview." hint={(error as Error).message} />;
-  }
-  if (!data) return null;
-
-  const { stats, risks, opportunities, recent, companies, indicators } = data;
-  const hasAnything = risks.length + opportunities.length + recent.length > 0;
-  const topics = byTopic([...risks, ...opportunities, ...recent]);
-  const prices = indicators.filter((indicator) => indicator.plottable).slice(0, 4);
-  const inTheNews = companies.filter((company) => company.mentions > 0);
   const today = new Date().toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
 
+  if (overview.isLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Today" lede={today} />
+        <SkeletonRows rows={5} />
+        <SkeletonKpis />
+        <SkeletonCard />
+      </div>
+    );
+  }
+
+  if (overview.error || !overview.data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Today" lede={today} />
+        <EmptyState
+          title="Today could not be loaded. Try again in a moment."
+          action={<Button onClick={() => overview.refetch()}>Try again</Button>}
+        />
+      </div>
+    );
+  }
+
+  const { stats, risks, opportunities, recent, companies } = overview.data;
+  const hasAnything = risks.length + opportunities.length + recent.length > 0;
+  const topics = byTopic([...risks, ...opportunities, ...recent]);
+  const attention = risks.slice(0, 5);
+  const inTheNews = companies.filter((company) => company.mentions > 0);
+  const watched = (inTheNews.length > 0 ? inTheNews : companies).slice(0, 6);
+  const missing = settings.data ? missingInputs(settings.data.costs) : [];
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Overview"
+        title="Today"
         lede={
           stats.totalItems > 0
             ? `${today} · ${stats.totalItems} development${stats.totalItems === 1 ? "" : "s"} this week`
@@ -81,154 +95,137 @@ export default function OverviewPage() {
         }
       />
 
-      {/* ------------------------------------------------------ the numbers */}
-      {stats.totalItems > 0 && (
-        <Card>
-          <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4">
-            <Stat
-              flush
-              label="Needs attention"
-              value={stats.urgentCount}
-              hint="within days"
-              tone={stats.urgentCount > 0 ? "cost" : "neutral"}
-              href="/feed?urgency=high"
-            />
-            <Stat
-              flush
-              label="About your business"
-              value={stats.specificCount}
-              hint={`of ${stats.totalItems} this week`}
-              href="/feed"
-            />
-            {stats.canPrice ? (
-              <Stat
-                flush
-                label="Cost exposure"
-                value={
-                  stats.exposurePctHigh > 0
-                    ? range(stats.exposurePctLow, stats.exposurePctHigh, percent)
-                    : "—"
-                }
-                hint={
-                  stats.exposurePctHigh > 0
-                    ? `of monthly cost · ${stats.pricedCount} priced`
-                    : "nothing priced yet"
-                }
-                tone={stats.exposurePctHigh > 0 ? "cost" : "neutral"}
-                href="/costs"
-              />
-            ) : (
-              <Stat
-                flush
-                label="Cost exposure"
-                value="—"
-                hint="add your cost split to price this"
-                tone="caution"
-                href="/settings"
-              />
-            )}
-            <Stat
-              flush
-              label="In your favour"
-              value={opportunities.length}
-              hint={
-                opportunities.length === 1
-                  ? "change that saves you money"
-                  : "changes that save you money"
-              }
-              tone={opportunities.length > 0 ? "saving" : "neutral"}
-              href="/market/opportunities"
-            />
-          </div>
-        </Card>
-      )}
-
-      {/* ---------------------------------------------------------- prices */}
-      {prices.length > 0 && (
-        <Card>
-          <CardHeader
-            title="Prices you buy"
-            help="Figures printed in an article and checked against its text. Nothing is estimated."
-            action={
-              <Link href="/costs/prices" className="text-small text-text-subtle hover:text-text">
-                All prices
-              </Link>
-            }
-          />
-          <div
-            className={cn(
-              "grid divide-y divide-border sm:divide-y-0 sm:divide-x",
-              prices.length >= 4
-                ? "sm:grid-cols-2 lg:grid-cols-4"
-                : prices.length === 3
-                  ? "sm:grid-cols-3"
-                  : "sm:grid-cols-2"
-            )}
-          >
-            {prices.map((indicator) => (
-              <PriceTile key={indicator.commodity} indicator={indicator} />
-            ))}
-          </div>
-        </Card>
-      )}
+      {missing.length > 0 && <ProfileBanner missing={missing} />}
 
       {!hasAnything ? (
-        <Empty
-          title="Nothing yet."
-          hint="Nothing has matched your business in the last seven days."
+        <EmptyState
+          icon={Inbox}
+          title="Nothing has matched your business in the last seven days."
           action={
-            <Link href="/settings" className="text-body font-medium text-positive-text hover:underline">
-              Review what you watch →
+            <Link
+              href="/settings"
+              className="text-body font-medium text-text underline-offset-2 hover:underline"
+            >
+              Review what you watch
             </Link>
           }
         />
       ) : (
         <>
           <div className="grid gap-6 xl:grid-cols-3">
-            {/* ------------------------------------------------ attention */}
-            <div className="xl:col-span-2">
+            <div className="space-y-6 xl:col-span-2">
+              {/* ------------------------------------------------ attention */}
               <Card>
                 <CardHeader
                   title="Needs your attention"
+                  hint={
+                    attention.length > 0 ? `${attention.length} of ${stats.urgentCount}` : undefined
+                  }
                   help="Ranked by what it may cost you, then by how specific it is to your business."
+                  action={
+                    stats.urgentCount > attention.length ? (
+                      <Link
+                        href="/feed?urgency=high"
+                        className="text-small text-text-subtle hover:text-text"
+                      >
+                        See all
+                      </Link>
+                    ) : undefined
+                  }
                 />
-                <CardBody className="py-0">
-                  {risks.length > 0 ? (
-                    risks.map((event) => <EventCard key={event.id} event={event} compact />)
+                <CardBody className="py-1">
+                  {attention.length > 0 ? (
+                    attention.map((event) => <EventCard key={event.id} event={event} />)
                   ) : (
-                    <p className="py-8 text-center text-small text-text-subtle">Nothing pressing.</p>
+                    <p className="py-6 text-center text-body text-text-subtle">
+                      Nothing pressing this week.
+                    </p>
                   )}
                 </CardBody>
               </Card>
-            </div>
 
-            <div className="space-y-6">
-              {topics.length > 0 && (
+              {/* ------------------------------------------------ the numbers */}
+              <div className="grid grid-cols-2 divide-y divide-border rounded-card border border-border bg-surface md:grid-cols-4 md:divide-x md:divide-y-0">
+                <Kpi
+                  flush
+                  label="Needs attention"
+                  value={stats.urgentCount}
+                  caption="within days"
+                  tone={stats.urgentCount > 0 ? "negative" : "neutral"}
+                  href="/feed?urgency=high"
+                />
+                <Kpi
+                  flush
+                  label="About your business"
+                  value={stats.specificCount}
+                  caption={`of ${stats.totalItems} this week`}
+                  href="/feed"
+                />
+                {stats.canPrice ? (
+                  <Kpi
+                    flush
+                    label="Cost exposure"
+                    value={
+                      stats.exposureAmountHigh > 0 ? (
+                        <MoneyRange
+                          low={stats.exposureAmountLow}
+                          high={stats.exposureAmountHigh}
+                          currency={stats.currency}
+                        />
+                      ) : undefined
+                    }
+                    caption={
+                      stats.exposureAmountHigh > 0
+                        ? `a month · ${stats.pricedCount} priced`
+                        : "Nothing priced yet this week"
+                    }
+                    tone="negative"
+                    href="/costs"
+                  />
+                ) : (
+                  <Kpi
+                    flush
+                    label="Cost exposure"
+                    caption="Add your costs to see this"
+                    href="/settings#costs"
+                  />
+                )}
+                <Kpi
+                  flush
+                  label="In your favour"
+                  value={opportunities.length}
+                  caption={
+                    opportunities.length === 1
+                      ? "change that saves you money"
+                      : "changes that save you money"
+                  }
+                  tone={opportunities.length > 0 ? "positive" : "neutral"}
+                  href="/market/opportunities"
+                />
+              </div>
+
+              {/* ------------------------------------------------ the rest */}
+              {recent.length > 0 && (
                 <Card>
                   <CardHeader
-                    title="By topic"
-                    help="How many items reached you under each topic. The solid part was marked urgent. Click a bar to open the feed on it."
+                    title="Also this week"
+                    action={
+                      <Link href="/feed" className="text-small text-text-subtle hover:text-text">
+                        See all
+                      </Link>
+                    }
                   />
-                  <CardBody className="py-2">
-                    <TopicBreakdownChart
-                      rows={topics}
-                      onSelect={(topic) => router.push(`/feed?topic=${encodeURIComponent(topic)}`)}
-                    />
-                  </CardBody>
-                </Card>
-              )}
-
-              {opportunities.length > 0 && (
-                <Card>
-                  <CardHeader title="In your favour" />
-                  <CardBody className="py-0">
-                    {opportunities.map((event) => (
-                      <EventCard key={event.id} event={event} compact />
+                  <CardBody className="py-1">
+                    {recent.slice(0, 5).map((event) => (
+                      <EventCard key={event.id} event={event} />
                     ))}
                   </CardBody>
                 </Card>
               )}
+            </div>
 
+            {/* ---------------------------------------------------- side */}
+            <div className="space-y-6">
               {companies.length > 0 && (
                 <Card>
                   <CardHeader
@@ -240,51 +237,53 @@ export default function OverviewPage() {
                     }
                   />
                   <CardBody className="py-1">
-                    {(inTheNews.length > 0 ? inTheNews : companies.slice(0, 5)).map((company) => (
-                      <div
-                        key={company.id}
-                        className="flex items-baseline justify-between gap-3 border-b border-border py-2 last:border-b-0"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-body">{company.name}</p>
-                          {company.latestHeadline && company.latestArticleId && (
-                            <Link
-                              href={`/feed/${company.latestArticleId}`}
-                              className="line-clamp-1 text-min text-text-subtle hover:underline"
-                            >
-                              {company.latestHeadline}
-                            </Link>
+                    <ul className="divide-y divide-border">
+                      {watched.map((company) => (
+                        <li
+                          key={company.id}
+                          className="flex items-baseline justify-between gap-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-body font-medium">{company.name}</p>
+                            {company.latestHeadline && company.latestArticleId ? (
+                              <Link
+                                href={`/feed/${company.latestArticleId}`}
+                                className="line-clamp-1 text-small text-text-subtle underline-offset-2 hover:text-text hover:underline"
+                              >
+                                {company.latestHeadline}
+                              </Link>
+                            ) : (
+                              <p className="text-small text-text-subtle">Nothing this week</p>
+                            )}
+                          </div>
+                          {company.mentions > 0 && (
+                            <span className="tabular shrink-0 text-small text-text-subtle">
+                              {company.mentions}
+                            </span>
                           )}
-                        </div>
-                        <span className="tabular shrink-0 text-min text-text-subtle">
-                          {company.mentions > 0 ? company.mentions : "quiet"}
-                        </span>
-                      </div>
-                    ))}
+                        </li>
+                      ))}
+                    </ul>
+                  </CardBody>
+                </Card>
+              )}
+
+              {topics.length > 0 && (
+                <Card>
+                  <CardHeader
+                    title="By topic"
+                    help="How many items reached you under each topic. The darker part was marked urgent. Click a bar to open the feed on it."
+                  />
+                  <CardBody className="py-2">
+                    <TopicBreakdownChart
+                      rows={topics}
+                      onSelect={(topic) => router.push(`/feed?topic=${encodeURIComponent(topic)}`)}
+                    />
                   </CardBody>
                 </Card>
               )}
             </div>
           </div>
-
-          {/* ------------------------------------------------ everything else */}
-          {recent.length > 0 && (
-            <Card>
-              <CardHeader
-                title="Also this week"
-                action={
-                  <Link href="/feed" className="text-small text-text-subtle hover:text-text">
-                    See all
-                  </Link>
-                }
-              />
-              <CardBody className="py-0">
-                {recent.slice(0, 8).map((event) => (
-                  <EventCard key={event.id} event={event} compact />
-                ))}
-              </CardBody>
-            </Card>
-          )}
 
           <EstimateFootnote />
         </>
@@ -293,39 +292,96 @@ export default function OverviewPage() {
   );
 }
 
+/* -- the profile banner ------------------------------------------------- */
+
+export type MissingInput = "monthly revenue" | "cost split" | "imported or USD share";
+
 /**
- * One price the business buys: its name, the latest printed figure, how far
- * it has moved over the window, and the line itself. Terracotta when it is
- * rising, because the reader is watching their costs, not a portfolio.
+ * Which of the three inputs that let a change be priced are still empty.
+ *
+ * A cost split of all zeros is one nobody filled in; so is an imported
+ * share of zero beside a USD share of zero. Monthly revenue is null until
+ * given. The list is the banner's text, so the reader is told exactly
+ * what to add rather than "complete your profile".
  */
-function PriceTile({ indicator }: { indicator: Indicator }) {
-  const last = indicator.points[indicator.points.length - 1];
-  const change = indicator.change ?? 0;
-  const rising = change > 0;
+export function missingInputs(costs: CostProfile): MissingInput[] {
+  const out: MissingInput[] = [];
+  if (costs.monthlyRevenue === null) out.push("monthly revenue");
+  const split =
+    costs.pctRawMaterials +
+    costs.pctFuelTransport +
+    costs.pctEnergy +
+    costs.pctLabour +
+    costs.pctOther;
+  if (split <= 0) out.push("cost split");
+  if (costs.pctImportedMaterials <= 0 && costs.pctUsdExposure <= 0) {
+    out.push("imported or USD share");
+  }
+  return out;
+}
+
+const DISMISS_KEY = "mg-profile-banner";
+
+/** Nothing outside this tab changes the flag, so there is nothing to subscribe to. */
+function subscribeNothing(): () => void {
+  return () => {};
+}
+
+/** Whether this session already put the banner away. False on the server. */
+function readDismissed(): boolean {
+  try {
+    return sessionStorage.getItem(DISMISS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function ProfileBanner({ missing }: { missing: MissingInput[] }) {
+  // Session storage is outside React, so it is read as an external store:
+  // the server snapshot says "not dismissed" and the browser's own answer
+  // replaces it on hydration without a second render pass.
+  const stored = useSyncExternalStore(subscribeNothing, readDismissed, () => false);
+  const [dismissed, setDismissed] = useState(false);
+  if (stored || dismissed) return null;
+
+  const count = missing.length;
   return (
-    <Link href="/costs/prices" className="block min-w-0 px-5 py-4 transition-colors hover:bg-sunken/60">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-small font-medium text-text-muted">
-          {titleCase(indicator.label)}
-        </span>
-        {indicator.change !== null && (
-          <span
-            className={cn(
-              "tabular text-small",
-              rising ? "text-negative-text" : change < 0 ? "text-positive-text" : "text-text-subtle"
-            )}
-          >
-            {percent(indicator.change, true)}
-          </span>
-        )}
+    <div
+      role="region"
+      aria-label="Complete your profile"
+      className="flex items-start gap-3 rounded-card border border-attention/30 bg-attention-soft px-4 py-3 text-attention-text"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-medium">
+          Add {count === 1 ? "one detail" : `${count} details`} to see what changes cost you
+        </p>
+        <p className="mt-0.5 text-small">
+          Still needed: {list(missing)}.{" "}
+          <Link href="/settings#costs" className="font-medium underline underline-offset-2">
+            Add them in your business profile
+          </Link>
+        </p>
       </div>
-      <p className="tabular mt-1 font-serif text-h2 leading-none">
-        {last.value.toLocaleString()}
-        {indicator.unit && (
-          <span className="ml-1.5 font-sans text-min text-text-subtle">{indicator.unit}</span>
-        )}
-      </p>
-      <SparkChart points={indicator.points} rising={rising} height={34} />
-    </Link>
+      <button
+        type="button"
+        aria-label="Dismiss for now"
+        onClick={() => {
+          setDismissed(true);
+          try {
+            sessionStorage.setItem(DISMISS_KEY, "1");
+          } catch {
+            // Dismissed for this render anyway; storage was a convenience.
+          }
+        }}
+        className="-m-2 grid h-10 w-10 shrink-0 place-items-center rounded-control hover:bg-attention/15"
+      >
+        <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </div>
   );
+}
+
+function list(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }

@@ -7,16 +7,14 @@ import { describe, expect, it } from "vitest";
  * reader (Urdu is next) gets a mirrored interface for free. `pl-` and
  * `ml-` are the two that creep back in; this is the net.
  */
-const FILES = [
-  "components/shell.tsx",
-  "components/account-menu.tsx",
-  "components/mobile-nav.tsx",
-  "components/section-tabs.tsx",
-  "components/theme-toggle.tsx",
-  "components/public-shell.tsx",
-  "components/style-guide.tsx",
-  ...readdirSync(resolve(process.cwd(), "components/ui")).map((name) => `components/ui/${name}`),
-];
+function walk(dir: string): string[] {
+  return readdirSync(resolve(process.cwd(), dir), { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? walk(`${dir}/${entry.name}`) : entry.name.endsWith(".tsx") ? [`${dir}/${entry.name}`] : []
+  );
+}
+
+/** Every page and component: the whole interface is written in logical properties. */
+const FILES = [...walk("app"), ...walk("components")];
 const PHYSICAL =
   /(?:^|[\s"'`])(?:[a-z-]+:)*-?(?:pl|pr|ml|mr|left|right|border-l|border-r|rounded-l|rounded-r|text-left|text-right|inset-l|inset-r)-/;
 

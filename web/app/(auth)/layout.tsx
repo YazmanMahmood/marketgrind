@@ -19,7 +19,7 @@ import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative grid min-h-screen place-items-center bg-bg px-4 py-10">
-      <ThemeToggle className="absolute top-4 right-4" />
+      <ThemeToggle className="absolute top-4 end-4" />
       <main id="main" className="w-full max-w-sm">
         <div className="mb-6 text-center">
           <Link href="/" className="font-serif text-h2 tracking-tight">

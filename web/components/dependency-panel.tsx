@@ -7,7 +7,7 @@ import { IndicatorChart } from "@/components/charts";
 import { Card, CardBody, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { percent } from "@/lib/format";
+import { figure, percent } from "@/lib/format";
 
 /**
  * "What you depend on", on the overview.
@@ -97,8 +97,8 @@ export function DependencyPanel() {
                       )}
                     </div>
                     <p className="tabular mt-0.5 text-h3 font-semibold">
-                      {item.latestValue !== null ? item.latestValue.toLocaleString() : "—"}
-                      <span className="ml-1 text-min font-normal text-text-subtle">
+                      {item.latestValue !== null ? figure(item.latestValue) : <span className="text-text-subtle">No price yet</span>}
+                      <span className="ms-1 text-min font-normal text-text-subtle">
                         {item.unit}
                       </span>
                     </p>

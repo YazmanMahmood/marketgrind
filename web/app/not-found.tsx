@@ -32,7 +32,7 @@ export default function NotFound() {
             href="/overview"
             className="rounded-control bg-primary px-3 py-1.5 text-body font-medium text-on-primary hover:bg-primary/90"
           >
-            Go to your overview
+            Go to Today
           </Link>
           <Link
             href="/"

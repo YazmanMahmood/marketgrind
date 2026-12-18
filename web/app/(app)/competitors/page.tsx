@@ -8,77 +8,76 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ActivityStripChart } from "@/components/charts";
+import { SocialPanel } from "@/components/social-panel";
 import {
+  Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  EmptyState,
+  EvidenceQuote,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
+  SkeletonTable,
+  Tooltip,
+  useToast,
 } from "@/components/ui/primitives";
-import { SocialPanel } from "@/components/social-panel";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, titleCase } from "@/lib/format";
+import { fullDate, label } from "@/lib/format";
 import type { Competitor } from "@/lib/types";
 
 /**
- * Competitor intelligence.
+ * Competitors.
  *
- * Two rules from the backend are load-bearing in this interface, and both are
- * easy to break by accident:
+ * Two rules from the backend are load-bearing here, and both are easy to
+ * break by accident:
  *
  *   **A suggestion is a question.** Anything with `status: "suggested"` is
- *   rendered in its own panel, phrased as a question, with the reason beside
- *   it and a way to say no. It never appears in the comparison table, is
- *   never counted, and carries no claim about the company.
+ *   rendered in its own panel, phrased as a question, with the reason
+ *   beside it and a way to say no. It never appears in the table, is never
+ *   counted, and carries no claim about the company.
  *
- *   **A claim shows its evidence.** Every development prints the sentence it
- *   was read from and links the article. An assessment — our reading rather
- *   than a quote — is labelled as one.
+ *   **A claim shows its evidence.** Every development prints the sentence
+ *   it was read from and links the article. An assessment, our reading
+ *   rather than a quote, is labelled as one.
  *
- * The comparison table has no revenue, market-share or pricing column,
- * because there is no evidence for those. A column invites a value.
+ * The table has no revenue, market-share or pricing column, because there
+ * is no evidence for those. A column invites a value.
  */
 export default function CompetitorsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [sorting, setSorting] = useState<SortingState>([
-    { id: "developmentCount", desc: true },
-  ]);
+  const toast = useToast();
+  const [sorting, setSorting] = useState<SortingState>([{ id: "developmentCount", desc: true }]);
 
-  // The window and order live in the query key, so changing either refetches
-  // rather than filtering what is already here. The server decides what is
-  // in range; filtering client-side would quietly show a different answer
-  // from the one the limitation sentence is describing.
+  // The window and order live in the query key, so changing either
+  // refetches rather than filtering what is already here. The server
+  // decides what is in range.
   const [days, setDays] = useState(90);
   const [order, setOrder] = useState("newest");
 
-  // Which company the timeline is narrowed to, if any. This one *is*
-  // client-side, and honestly so: it hides rows the server sent rather than
-  // asking for different ones, the chip says whose are showing, and the
-  // limitation sentence is never shown for a narrowed list.
+  // Which company the timeline is narrowed to, if any. Client-side, and
+  // honestly so: it hides rows the server sent rather than asking for
+  // different ones, and the badge says whose are showing.
   const [only, setOnly] = useState<number | null>(null);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["competitors", days, order],
     queryFn: () => api.competitors(days, order),
   });
 
   // Confirming or dismissing a company changes who is watched, and four
-  // other pages repeat that: the overview's competitor tiles, the feed
-  // (the matcher's first rule is "a company you track"), the companies
-  // list, and the competitive analysis, all cached for a minute with no
-  // refetch on focus. A reader who confirmed a competitor and then opened
-  // the overview to see it would otherwise find it missing.
+  // other pages repeat that, all cached for a minute with no refetch on
+  // focus.
   const invalidate = () =>
     Promise.all(
       [["competitors"], ["overview"], ["feed"], ["companies"], ["competitive-analysis"]].map(
@@ -89,7 +88,10 @@ export default function CompetitorsPage() {
   const decide = useMutation({
     mutationFn: ({ id, confirm }: { id: number; confirm: boolean }) =>
       api.decideCompetitor(id, confirm),
-    onSuccess: invalidate,
+    onSuccess: (_result, { confirm }) => {
+      toast({ title: confirm ? "Now watching" : "Not a competitor", tone: "positive" });
+      return invalidate();
+    },
   });
 
   const suggest = useMutation({
@@ -97,10 +99,8 @@ export default function CompetitorsPage() {
     onSuccess: invalidate,
   });
 
-  // TanStack Table v9. Features are opted into explicitly rather than by
-  // importing a `getXRowModel()` for each, and the row models themselves
-  // default to the built-ins, so only the sorting feature is named here. The
-  // v8 shape -- `useReactTable` with `getCoreRowModel()` -- does not exist.
+  // TanStack Table v9: features are opted into explicitly, and only the
+  // sorting feature is named here.
   const columns = useColumns();
   const table = useTable<typeof FEATURES, Competitor>({
     features: FEATURES,
@@ -110,17 +110,31 @@ export default function CompetitorsPage() {
     onSortingChange: setSorting,
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
-  if (error) {
-    return <Empty title="Could not load competitors." hint={(error as Error).message} />;
+  if (isLoading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Competitors" lede="What the companies you watch did, with the sentence it came from." />
+        <SkeletonTable rows={4} cols={5} />
+        <SkeletonCard lines={6} />
+      </div>
+    );
   }
-  if (!data) return null;
+  if (error || !data) {
+    return (
+      <EmptyState
+        title="Competitors could not be loaded. Try again in a moment."
+        action={<Button onClick={() => refetch()}>Try again</Button>}
+      />
+    );
+  }
 
   const onlyName = data.confirmed.find((row) => row.id === only)?.name ?? null;
   const shown =
     only === null
       ? data.developments
       : data.developments.filter((development) => development.companyId === only);
+  const withSite = data.confirmed.filter((row) => row.website);
+  const withoutSite = data.confirmed.filter((row) => !row.website);
 
   return (
     <div className="space-y-5">
@@ -129,12 +143,8 @@ export default function CompetitorsPage() {
         lede="What the companies you watch did, with the sentence it came from."
         action={
           data.discoveryAvailable && (
-            <Button
-              variant="secondary"
-              onClick={() => suggest.mutate()}
-              disabled={suggest.isPending}
-            >
-              {suggest.isPending ? "Looking…" : "Suggest some for me"}
+            <Button onClick={() => suggest.mutate()} loading={suggest.isPending}>
+              Suggest some for me
             </Button>
           )
         }
@@ -145,83 +155,76 @@ export default function CompetitorsPage() {
         <Card>
           <CardHeader
             title="Are these your competitors?"
-            help="Suggested from your industry and city. Nothing is watched until you say so."
+            help={
+              "Suggested from your industry and city. Nothing is watched until you say so. " +
+              "Your size means a company you realistically win or lose work against; Market leader means one worth knowing about, whose pricing sets the ceiling, but not somebody you bid against. " +
+              "Seen in our sources means an article we collected named them. Verified on their website means a web search found them and their own site, which we fetched, names them. " +
+              "Unverified means the name came from the model's own knowledge and nothing of ours stands behind it. We have made no claim about any of them."
+            }
           />
-          <CardBody className="space-y-3">
+          <CardBody className="divide-y divide-border py-0">
             {data.suggested.map((company) => (
               <div
                 key={company.id}
-                className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3 last:border-b-0 last:pb-0"
+                className="flex flex-wrap items-start justify-between gap-3 py-3"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-body font-medium">{company.name}</span>
+                    <span className="text-h3 font-semibold">{company.name}</span>
                     {company.competitorType !== "unknown" && (
-                      <Chip>{titleCase(company.competitorType)}</Chip>
+                      <Badge>{label(company.competitorType)}</Badge>
                     )}
-                    {/*
-                      The legend below explains "Your size" and "Market
-                      leader"; the cards did not show either, so a reader
-                      read a key to marks that were nowhere on the page.
-                    */}
-                    {company.scale === "peer" && <Chip>Your size</Chip>}
-                    {company.scale === "major" && <Chip tone="caution">Market leader</Chip>}
-                    {/*
-                      The distinction the whole feature rests on. A cited name
-                      can be checked by opening the article; an unverified one
-                      is the model's recall and says so, in the same place a
-                      reader is deciding whether to trust it.
-                    */}
+                    {company.scale === "peer" && <Badge>Your size</Badge>}
+                    {company.scale === "major" && <Badge tone="attention">Market leader</Badge>}
                     {company.evidenceLevel === "observed" ? (
-                      <Chip tone="saving">seen in our sources</Chip>
+                      <Badge tone="positive">Seen in our sources</Badge>
                     ) : company.evidenceLevel === "verified" ? (
-                      <Chip tone="saving">verified on their website</Chip>
+                      <Badge tone="positive">Verified on their website</Badge>
                     ) : (
-                      <Chip tone="caution">unverified</Chip>
+                      <Badge tone="attention">Unverified</Badge>
                     )}
                     {company.confidence !== null && (
-                      <span className="tabular text-min text-text-subtle">
+                      <span className="tabular text-small text-text-subtle">
                         {Math.round(company.confidence * 100)}% overlap
                       </span>
                     )}
                   </div>
                   {company.suggestionNote && (
-                    <p className="mt-0.5 text-small text-text-muted">
-                      {company.suggestionNote}
-                    </p>
+                    <p className="mt-0.5 text-body text-text-muted">{company.suggestionNote}</p>
                   )}
                   {company.evidenceLevel === "observed" && company.evidenceArticleId ? (
-                    <p className="mt-1 text-min text-text-subtle">
+                    <p className="mt-1 text-small text-text-subtle">
                       Named in{" "}
                       <Link
                         href={`/feed/${company.evidenceArticleId}`}
-                        className="underline hover:text-text"
+                        className="underline underline-offset-2 hover:text-text"
                       >
                         {company.evidenceSnippet ?? "an article we collected"}
                       </Link>
                     </p>
                   ) : company.evidenceLevel === "verified" && company.evidenceUrl ? (
-                    <p className="mt-1 text-min text-text-subtle">
+                    <p className="mt-1 text-small text-text-subtle">
                       Found by a web search; their own site names them:{" "}
                       <a
                         href={company.evidenceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline hover:text-text"
+                        className="underline underline-offset-2 hover:text-text"
                       >
                         {company.evidenceSnippet ?? company.evidenceUrl}
                       </a>
                     </p>
                   ) : (
-                    <p className="mt-1 text-min text-text-subtle">
-                      Not verified: suggested from the model&rsquo;s general knowledge. We
-                      have no article and no website of theirs. Check it before watching it.
+                    <p className="mt-1 text-small text-text-subtle">
+                      Not verified: suggested from the model&rsquo;s general knowledge. We have
+                      no article and no website of theirs. Check it before watching it.
                     </p>
                   )}
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Button
-                    variant="secondary"
+                    variant="primary"
+                    size="sm"
                     onClick={() => decide.mutate({ id: company.id, confirm: true })}
                     disabled={decide.isPending}
                   >
@@ -229,6 +232,7 @@ export default function CompetitorsPage() {
                   </Button>
                   <Button
                     variant="ghost"
+                    size="sm"
                     onClick={() => decide.mutate({ id: company.id, confirm: false })}
                     disabled={decide.isPending}
                   >
@@ -237,59 +241,65 @@ export default function CompetitorsPage() {
                 </div>
               </div>
             ))}
-            <p className="text-min leading-relaxed text-text-subtle">
-              Ones marked <Chip>Your size</Chip> are companies you realistically win
-              or lose work against. <Chip tone="caution">Market leader</Chip> means a
-              company worth knowing about — their pricing sets the ceiling and their
-              service failures are your opportunity — but not somebody you are bidding
-              against. Both are suggestions until you confirm them.
-            </p>
-            <p className="text-min leading-relaxed text-text-subtle">
-              Candidates marked <em>Seen in our sources</em> were named in articles we
-              collected, and the link shows which. Ones marked{" "}
-              <em>Verified on their website</em> were found by a web search and their
-              own site, which we fetched, names them. Ones marked <em>Unverified</em>{" "}
-              came from the model&rsquo;s own knowledge because neither gave us a name
-              — they may well be real, but nothing of ours stands behind them. We have
-              made no claim about any of them: not their size, their customers, nor
-              what they have been doing.
-            </p>
           </CardBody>
         </Card>
       )}
 
       {/* ------------------------------------------------------- comparison */}
       {data.confirmed.length === 0 ? (
-        <Empty
-          title="Not watching anyone yet."
-          hint="Confirm a suggestion above, or add a competitor from your business profile."
+        <EmptyState
+          icon={Users}
+          title="You are not watching anyone yet. Confirm a suggestion above, or add a competitor in your business profile."
+          action={
+            <Link
+              href="/settings"
+              className="text-body font-medium text-text underline-offset-2 hover:underline"
+            >
+              Business profile
+            </Link>
+          }
         />
       ) : (
         <Card>
           <CardHeader
             title="Side by side"
-            help="Only what an article has actually said. Nothing inferred. Click a row to narrow the timeline below to that company."
+            help="Only what an article has actually said; nothing inferred. There is no revenue, market share or pricing column because we have no evidence for them. Click a row to narrow the timeline below to that company."
           />
-          <CardBody className="overflow-x-auto p-0">
-            <table className="w-full text-body">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-body">
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id} className="border-b border-border">
-                    {headerGroup.headers.map((header) => (
-                      <th
-                        key={header.id}
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="cursor-pointer px-4 py-2 text-left text-min font-medium uppercase tracking-[0.07em] text-text-subtle select-none hover:text-text"
-                      >
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext()
-                        )}
-                        {{ asc: " ↑", desc: " ↓" }[
-                          header.column.getIsSorted() as string
-                        ] ?? ""}
-                      </th>
-                    ))}
+                    {headerGroup.headers.map((header, index) => {
+                      const sorted = header.column.getIsSorted();
+                      return (
+                        <th
+                          key={header.id}
+                          scope="col"
+                          className={cn(
+                            "bg-surface px-4 py-2 text-start text-overline font-semibold tracking-[0.06em] text-text-subtle uppercase",
+                            index === 0 && "sticky start-0 z-10 border-e border-border"
+                          )}
+                        >
+                          {header.column.getCanSort() ? (
+                            <button
+                              type="button"
+                              onClick={header.column.getToggleSortingHandler()}
+                              className="inline-flex min-h-8 items-center gap-1 hover:text-text"
+                              aria-sort={
+                                sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
+                              }
+                            >
+                              {flexRender(header.column.columnDef.header, header.getContext())}
+                              {sorted === "asc" && <ArrowUp className="h-3 w-3" aria-hidden="true" />}
+                              {sorted === "desc" && <ArrowDown className="h-3 w-3" aria-hidden="true" />}
+                            </button>
+                          ) : (
+                            flexRender(header.column.columnDef.header, header.getContext())
+                          )}
+                        </th>
+                      );
+                    })}
                   </tr>
                 ))}
               </thead>
@@ -309,12 +319,19 @@ export default function CompetitorsPage() {
                         }
                       }}
                       className={cn(
-                        "cursor-pointer border-b border-border transition-colors last:border-b-0",
-                        selected ? "bg-positive-soft" : "hover:bg-sunken"
+                        "cursor-pointer border-b border-border transition-colors duration-150 last:border-b-0",
+                        selected ? "bg-sunken" : "hover:bg-sunken"
                       )}
                     >
-                      {row.getAllCells().map((cell) => (
-                        <td key={cell.id} className="px-4 py-2.5 align-top">
+                      {row.getAllCells().map((cell, index) => (
+                        <td
+                          key={cell.id}
+                          className={cn(
+                            "px-4 py-2.5 align-top",
+                            index === 0 && "sticky start-0 z-10 border-e border-border bg-surface",
+                            index === 0 && selected && "bg-sunken"
+                          )}
+                        >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}
@@ -323,22 +340,11 @@ export default function CompetitorsPage() {
                 })}
               </tbody>
             </table>
-            <p className="px-4 py-3 text-min text-text-subtle">
-              There is no revenue, market share or pricing column because we have no
-              evidence for them. We would rather leave a column out than fill it with
-              a figure nobody published.
-            </p>
-          </CardBody>
+          </div>
         </Card>
       )}
 
       {/* -------------------------------------------------------- in time */}
-      {/*
-        The same developments as the list below, laid out by when they
-        happened. Only drawn when there is something to place: a strip with
-        the company names and no marks says less than the limitation
-        sentence the list already carries.
-      */}
       {data.developments.length > 0 && (
         <Card>
           <CardHeader
@@ -365,27 +371,19 @@ export default function CompetitorsPage() {
       )}
 
       {/* ------------------------------------------------------ developments */}
-      {/*
-        Rendered whether or not there is anything in it. It used to be hidden
-        behind `developments.length > 0`, so a reader who had just confirmed
-        six competitors saw the card vanish — which reads as a broken page,
-        not as "we hold nothing about them". The limitation below says which.
-      */}
       <Card>
         <CardHeader
-          title="What they have been doing"
-          help="Each line is what an article said, with the sentence it came from."
+          title="What they've been doing"
+          help="Each line is what an article said, with the sentence it came from. Rendered even when empty, so a reader who has just confirmed six competitors sees that we hold nothing yet rather than a page with a card missing."
           action={
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Segmented
                 label="How far back"
                 size="xs"
-                options={(data.windowChoices?.length ? data.windowChoices : [90]).map(
-                  (choice) => ({
-                    value: choice,
-                    label: WINDOW_LABELS[choice] ?? `${choice} days`,
-                  })
-                )}
+                options={(data.windowChoices?.length ? data.windowChoices : [90]).map((choice) => ({
+                  value: choice,
+                  label: WINDOW_LABELS[choice] ?? `${choice} days`,
+                }))}
                 value={days}
                 onChange={setDays}
               />
@@ -402,17 +400,17 @@ export default function CompetitorsPage() {
             </div>
           }
         />
-        <CardBody className="divide-y divide-border">
+        <CardBody>
           {onlyName && (
-            <p className="flex flex-wrap items-center gap-2 pb-3 text-small text-text-muted">
-              <Chip tone="saving">{onlyName} only</Chip>
+            <p className="mb-3 flex flex-wrap items-center gap-2 text-small text-text-muted">
+              <Badge tone="positive">{`${onlyName} only`}</Badge>
               <span>
                 {shown.length} of {data.developments.length} in this period
               </span>
               <button
                 type="button"
                 onClick={() => setOnly(null)}
-                className="underline-offset-2 hover:text-text hover:underline"
+                className="min-h-8 underline-offset-2 hover:text-text hover:underline"
               >
                 Show everyone
               </button>
@@ -420,88 +418,107 @@ export default function CompetitorsPage() {
           )}
           {data.developments.length === 0 ? (
             <p className="text-body text-text-muted">
-              {data.developmentsLimitation ||
-                "Nothing reported in this period."}
+              {data.developmentsLimitation || "Nothing reported in this period."}
             </p>
           ) : shown.length === 0 ? (
-            <p className="pt-3 text-body text-text-muted">
-              Nothing reported about {onlyName} in this period.
-            </p>
+            <p className="text-body text-text-muted">Nothing reported about {onlyName} in this period.</p>
           ) : (
-            shown.map((development) => (
-              <div key={development.id} className="rise py-3 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {only === null && development.companyName && (
-                    <span className="text-body font-medium">{development.companyName}</span>
-                  )}
-                  <Chip>{titleCase(development.kind)}</Chip>
-                  {development.verification === "assessed" && (
-                    <Chip tone="caution">our reading, not a quote</Chip>
-                  )}
-                  <span className="text-min text-text-subtle">
-                    {fullDate(development.occurredOn)}
-                  </span>
-                </div>
-                <p className="mt-1 text-body">{development.headline}</p>
-                {development.evidence && (
-                  <p className="mt-1 border-l-2 border-border pl-3 text-small italic text-text-muted">
-                    “{development.evidence}”
+            <ol className="relative ms-1.5 border-s border-border">
+              {shown.map((development) => (
+                <li key={development.id} className="rise relative ps-5 pb-5 last:pb-1">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute -start-[5px] top-2 h-[9px] w-[9px] rounded-full border-2",
+                      development.verification === "assessed"
+                        ? "border-chart-neutral bg-surface"
+                        : "border-chart-neutral bg-chart-neutral"
+                    )}
+                  />
+                  <p className="text-small text-text-subtle">
+                    <time dateTime={development.occurredOn ?? undefined}>
+                      {fullDate(development.occurredOn)}
+                    </time>
                   </p>
-                )}
-                <p className="mt-1 text-min text-text-subtle">
-                  <Link
-                    href={`/feed/${development.articleId}`}
-                    className="hover:underline"
-                  >
-                    {development.sourceName ?? "source"}
-                  </Link>
-                </p>
-              </div>
-            ))
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                    {only === null && development.companyName && (
+                      <span className="text-h3 font-semibold">{development.companyName}</span>
+                    )}
+                    <Badge>{label(development.kind)}</Badge>
+                    {development.verification === "assessed" && (
+                      <Badge tone="attention">Our reading, not a quote</Badge>
+                    )}
+                  </div>
+                  <p className="mt-1 text-body">{development.headline}</p>
+                  {development.evidence && (
+                    <EvidenceQuote
+                      className="mt-2"
+                      quote={development.evidence}
+                      sourceName={development.sourceName ?? "Source"}
+                      sourceUrl={`/feed/${development.articleId}`}
+                    />
+                  )}
+                  {!development.evidence && (
+                    <p className="mt-1 text-small text-text-subtle">
+                      <Link href={`/feed/${development.articleId}`} className="underline-offset-2 hover:underline">
+                        {development.sourceName ?? "Source"}
+                      </Link>
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
           )}
         </CardBody>
       </Card>
 
       {/* ------------------------------------------------------------ social */}
-      {data.confirmed.length > 0 && (
+      {withSite.length > 0 && (
         <div className="space-y-4">
-          {data.confirmed.map((row) => (
-            <SocialPanel
-              key={row.id}
-              companyId={row.id}
-              companyName={row.name}
-            />
+          {withSite.map((row) => (
+            <SocialPanel key={row.id} companyId={row.id} companyName={row.name} />
           ))}
         </div>
+      )}
+      {withoutSite.length > 0 && (
+        <Card>
+          <CardHeader
+            title="Nothing to read yet"
+            help="We read a competitor's own website for notices and accounts. Without one there is nothing to collect, and we do not guess."
+          />
+          <CardBody className="py-1">
+            <ul className="divide-y divide-border">
+              {withoutSite.map((row) => (
+                <li key={row.id} className="flex items-baseline justify-between gap-3 py-2 text-body">
+                  <span className="font-medium">{row.name}</span>
+                  <span className="text-small text-text-subtle">No website yet</span>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
       )}
     </div>
   );
 }
 
-// v9 parameterises the helper by the feature set as well as the row type, so
-// the feature list is declared once and shared with `useTable` below.
 const FEATURES = { rowSortingFeature };
 const helper = createColumnHelper<typeof FEATURES, Competitor>();
 
 function useColumns() {
-  // `helper.columns` rather than a bare array: it preserves each column's
-  // own value type through a variadic tuple instead of widening the array
-  // to a union, which v9's table generics then reject.
   return helper.columns([
     helper.accessor("name", {
       header: "Company",
       cell: (info) => (
         <span>
           <span className="font-medium">{info.getValue()}</span>
-          {/*
-            The weekly check's notes: a site gone for three weeks, a domain
-            that now redirects elsewhere, a page that no longer says the
-            name, a company out of the news for half a year. Said here,
-            beside the name, and nothing is removed on the strength of it.
-          */}
           {(info.row.original.flags ?? []).length > 0 && (
-            <span className="mt-0.5 block text-min text-negative-text">
+            <span className="mt-0.5 flex items-center gap-1 text-small text-negative-text">
               {info.row.original.flags.join(" · ")}
+              <Tooltip
+                label="About this note"
+                content="From the weekly check of their website: a site gone for three weeks, a domain that now goes elsewhere, a page that no longer says the name, or a company out of the news for half a year. Nothing is removed on the strength of it."
+              />
             </span>
           )}
         </span>
@@ -509,29 +526,22 @@ function useColumns() {
     }),
     helper.accessor("relationship", {
       header: "Relationship",
-      cell: (info) => (
-        <span className="text-text-muted">{titleCase(info.getValue())}</span>
-      ),
+      cell: (info) => <span className="text-text-muted">{label(info.getValue())}</span>,
     }),
-    // Whether the reader is actually in this fight. A separate question from
-    // the relationship, and the one that decides whether a row is worth
-    // their attention: a six-van courier and Pakistan Post are both
-    // logistics, and only one of them takes work off the other.
     helper.accessor("scale", {
       header: "Rival",
       cell: (info) =>
         info.getValue() === "peer" ? (
-          <Chip>Your size</Chip>
+          <Badge>Your size</Badge>
         ) : info.getValue() === "major" ? (
-          <Chip tone="caution">Market leader</Chip>
+          <Badge tone="attention">Market leader</Badge>
         ) : (
           <span className="text-text-subtle">Not classified</span>
         ),
     }),
     helper.accessor("sector", {
       header: "Sector",
-      cell: (info) =>
-        info.getValue() ?? <span className="text-text-subtle">Not recorded</span>,
+      cell: (info) => info.getValue() ?? <span className="text-text-subtle">Not recorded</span>,
     }),
     helper.accessor("mentions", {
       header: "Mentions",
@@ -550,9 +560,7 @@ function useColumns() {
         return (
           <span>
             {latest.headline}
-            <span className="ml-1.5 text-min text-text-subtle">
-              {fullDate(latest.occurredOn)}
-            </span>
+            <span className="ms-1.5 text-small text-text-subtle">{fullDate(latest.occurredOn)}</span>
           </span>
         );
       },

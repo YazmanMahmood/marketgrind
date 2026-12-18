@@ -12,15 +12,15 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, titleCase } from "@/lib/format";
+import { fullDate, label } from "@/lib/format";
 import type { Cited, MarketEvidence } from "@/lib/types";
 
 const WINDOW_LABELS: Record<number, string> = {
@@ -59,9 +59,9 @@ function MarketAnalysisPage() {
     onSuccess: (fresh) => queryClient.setQueryData(["market-analysis", days], fresh),
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load the analysis." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load the analysis." description={(error as Error | null)?.message} />;
   }
 
   const topics = new Map<string, { count: number; urgent: number }>();
@@ -74,7 +74,7 @@ function MarketAnalysisPage() {
   }
   const topicRows = Array.from(topics, ([topic, row]) => ({
     topic,
-    label: titleCase(topic),
+    label: label(topic),
     ...row,
   }));
 
@@ -101,7 +101,7 @@ function MarketAnalysisPage() {
       />
 
       {data.items.length === 0 ? (
-        <Empty title="Nothing reached you in this period." hint={data.limitation} />
+        <EmptyState title="Nothing reached you in this period." description={data.limitation} />
       ) : (
         <>
           {topicRows.length > 0 && (
@@ -167,7 +167,7 @@ function MarketAnalysisPage() {
                       <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">
                         What this evidence cannot tell you
                       </p>
-                      <ul className="list-disc space-y-0.5 pl-4 text-small text-text-muted">
+                      <ul className="list-disc space-y-0.5 ps-4 text-small text-text-muted">
                         {data.gaps.map((gap, index) => (
                           <li key={index}>{gap}</li>
                         ))}
@@ -230,7 +230,7 @@ function Section({
                 key={ref}
                 type="button"
                 onClick={() => onCite(ref)}
-                className="tabular ml-0.5 rounded-control border border-border px-1 text-min text-text-subtle hover:border-positive hover:text-text"
+                className="tabular ms-0.5 rounded-control border border-border px-1 text-min text-text-subtle hover:border-positive hover:text-text"
                 title="Show the evidence"
               >
                 {ref}
@@ -261,8 +261,8 @@ function EvidenceLine({
     >
       <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
         <span className="tabular rounded-control border border-border px-1">{item.index}</span>
-        {item.urgency === "high" && <Chip tone="cost">urgent</Chip>}
-        {item.topic && <Chip>{titleCase(item.topic)}</Chip>}
+        {item.urgency === "high" && <Badge tone="negative">urgent</Badge>}
+        {item.topic && <Badge>{label(item.topic)}</Badge>}
         <span>{item.sourceName}</span>
         <span aria-hidden="true">·</span>
         <span>{fullDate(item.publishedAt)}</span>
@@ -278,7 +278,7 @@ function EvidenceLine({
         <p className="tabular mt-1 text-min text-text-subtle">
           {item.figures.join(" · ")}
           {item.band && (
-            <span className={cn(item.figures.length > 0 && "ml-2", "font-medium text-text")}>
+            <span className={cn(item.figures.length > 0 && "ms-2", "font-medium text-text")}>
               {item.band}
             </span>
           )}
@@ -291,7 +291,7 @@ function EvidenceLine({
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <MarketAnalysisPage />
     </Suspense>
   );

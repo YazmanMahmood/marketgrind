@@ -11,14 +11,14 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, titleCase } from "@/lib/format";
+import { fullDate, label } from "@/lib/format";
 import type { CompanyEntry } from "@/lib/types";
 
 const WINDOW_LABELS: Record<number, string> = {
@@ -87,9 +87,9 @@ function CompaniesPage() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load companies." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load companies." description={(error as Error | null)?.message} />;
   }
 
   const watched = data.items.filter((item) => item.trackedId !== null).length;
@@ -172,9 +172,9 @@ function CompaniesPage() {
       </Card>
 
       {data.items.length === 0 ? (
-        <Empty
+        <EmptyState
           title={q ? "No company by that name." : scope === "all" ? "No companies named yet." : "Nothing relevant named yet."}
-          hint={
+          description={
             q
               ? "Only names the reporting actually used are here. Try a shorter form."
               : scope === "all"
@@ -230,11 +230,11 @@ function CompanyRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-body font-medium">{item.name}</span>
-          <Chip>
+          <Badge>
             {item.mentions} mention{item.mentions === 1 ? "" : "s"}
-          </Chip>
+          </Badge>
           {item.relationship && (
-            <Chip tone="saving">watching as {titleCase(item.relationship)}</Chip>
+            <Badge tone="positive">watching as {label(item.relationship)}</Badge>
           )}
         </div>
         {item.latestTitle && item.latestArticleId && (
@@ -281,7 +281,7 @@ function CompanyRow({
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <CompaniesPage />
     </Suspense>
   );

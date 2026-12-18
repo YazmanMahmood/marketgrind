@@ -11,15 +11,15 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, safeHttpUrl, titleCase } from "@/lib/format";
+import { fullDate, safeHttpUrl, label } from "@/lib/format";
 import type { CompanyBrief, CompetitorRow, EvidenceItem } from "@/lib/types";
 
 const WINDOW_LABELS: Record<number, string> = {
@@ -62,9 +62,9 @@ function CompetitiveAnalysisPage() {
     onSuccess: (fresh) => queryClient.setQueryData(["competitive-analysis", days], fresh),
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load the analysis." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load the analysis." description={(error as Error | null)?.message} />;
   }
 
   const kinds = Array.from(new Set(data.rows.flatMap((row) => Object.keys(row.kinds)))).sort();
@@ -95,9 +95,9 @@ function CompetitiveAnalysisPage() {
       />
 
       {data.rows.length === 0 ? (
-        <Empty
+        <EmptyState
           title="Not watching anyone yet."
-          hint={data.limitation}
+          description={data.limitation}
           action={
             <Link
               href="/competitors"
@@ -118,7 +118,7 @@ function CompetitiveAnalysisPage() {
             <CardBody className="overflow-x-auto p-0">
               <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b border-border text-left text-min font-medium tracking-[0.07em] text-text-subtle uppercase">
+                  <tr className="border-b border-border text-start text-min font-medium tracking-[0.07em] text-text-subtle uppercase">
                     <th className="px-4 py-2">Company</th>
                     <th className="px-3 py-2">Mentions</th>
                     <th className="px-3 py-2">Reported</th>
@@ -126,7 +126,7 @@ function CompetitiveAnalysisPage() {
                     <th className="px-3 py-2">Notices</th>
                     {kinds.map((kind) => (
                       <th key={kind} className="px-3 py-2">
-                        {titleCase(kind)}
+                        {label(kind)}
                       </th>
                     ))}
                     <th className="px-3 py-2">Latest</th>
@@ -206,7 +206,7 @@ function CompetitiveAnalysisPage() {
                       <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">
                         What this evidence cannot tell you
                       </p>
-                      <ul className="list-disc space-y-0.5 pl-4 text-small text-text-muted">
+                      <ul className="list-disc space-y-0.5 ps-4 text-small text-text-muted">
                         {data.gaps.map((gap, index) => (
                           <li key={index}>{gap}</li>
                         ))}
@@ -295,8 +295,8 @@ function MatrixRow({
     >
       <td className="px-4 py-2.5">
         <span className="font-medium">{row.name}</span>
-        <span className="ml-2 text-min text-text-subtle">
-          {titleCase(row.relationship)}
+        <span className="ms-2 text-min text-text-subtle">
+          {label(row.relationship)}
           {row.scale === "major" ? " · market leader" : row.scale === "peer" ? " · your size" : ""}
         </span>
       </td>
@@ -308,7 +308,7 @@ function MatrixRow({
         <Count key={kind} value={row.kinds[kind] ?? 0} shade />
       ))}
       <td className="px-3 py-2.5 text-small text-text-subtle">
-        {row.latest ? fullDate(row.latest) : "—"}
+        {row.latest ? fullDate(row.latest) : <span className="text-text-subtle">Nothing yet</span>}
       </td>
     </tr>
   );
@@ -347,17 +347,17 @@ function BriefCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-body font-medium">{brief.name}</span>
         {brief.pressure && (
-          <Chip
+          <Badge
             tone={
               brief.pressure === "high"
-                ? "cost"
+                ? "negative"
                 : brief.pressure === "medium"
-                  ? "caution"
+                  ? "attention"
                   : "neutral"
             }
           >
             {brief.pressure} pressure
-          </Chip>
+          </Badge>
         )}
       </div>
       {brief.summary && <p className="mt-1 text-body text-text-muted">{brief.summary}</p>}
@@ -371,7 +371,7 @@ function BriefCard({
                   key={ref}
                   type="button"
                   onClick={() => onCite(ref)}
-                  className="tabular ml-0.5 rounded-control border border-border px-1 text-min text-text-subtle hover:border-positive hover:text-text"
+                  className="tabular ms-0.5 rounded-control border border-border px-1 text-min text-text-subtle hover:border-positive hover:text-text"
                   title="Show the evidence"
                 >
                   {ref}
@@ -412,20 +412,20 @@ function EvidenceLine({
           {item.index}
         </span>
         <span className="text-body font-medium">{item.company}</span>
-        <Chip>{titleCase(item.kind)}</Chip>
-        <Chip tone={item.source === "article" ? "neutral" : "caution"}>
+        <Badge>{label(item.kind)}</Badge>
+        <Badge tone={item.source === "article" ? "neutral" : "attention"}>
           {item.source === "article"
             ? "reported"
             : item.source === "post"
               ? "they announced"
               : "on their website"}
-        </Chip>
-        {item.verification === "assessed" && <Chip tone="caution">our reading</Chip>}
-        <span className="ml-auto text-min text-text-subtle">{fullDate(item.occurredOn)}</span>
+        </Badge>
+        {item.verification === "assessed" && <Badge tone="attention">our reading</Badge>}
+        <span className="ms-auto text-min text-text-subtle">{fullDate(item.occurredOn)}</span>
       </div>
       <p className="mt-1 text-body">{item.headline}</p>
       {item.evidence && item.evidence !== item.headline && (
-        <blockquote className="mt-1 border-l-2 border-border pl-3 text-small text-text-muted italic">
+        <blockquote className="mt-1 border-s-2 border-border ps-3 text-small text-text-muted italic">
           “{item.evidence}”
         </blockquote>
       )}
@@ -448,7 +448,7 @@ function EvidenceLine({
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <CompetitiveAnalysisPage />
     </Suspense>
   );

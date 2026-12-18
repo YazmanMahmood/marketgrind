@@ -9,21 +9,23 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Field,
   PageHeader,
-  Skeleton,
+  SkeletonCard,
+  Textarea,
+  Tooltip,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
 /**
- * Ask AI.
+ * Ask.
  *
  * Every answer comes from this business's own rows, retrieved before the
- * question is asked, and the sources are listed beneath it. The footnote and
- * the source list are not decoration: an assistant that cannot show its
- * working is a confident voice with nothing behind it, and this is the
- * easiest surface in the product on which to sound authoritative about
- * nothing.
+ * question is asked, and the sources are listed beneath it. The source list
+ * is not decoration: an assistant that cannot show its working is a
+ * confident voice with nothing behind it, and this is the easiest surface
+ * in the product on which to sound authoritative about nothing.
  */
 export default function AskPage() {
   const [question, setQuestion] = useState("");
@@ -51,7 +53,7 @@ export default function AskPage() {
       />
 
       <Card>
-        <CardBody>
+        <CardBody className="py-4">
           <form
             onSubmit={(formEvent) => {
               formEvent.preventDefault();
@@ -59,61 +61,62 @@ export default function AskPage() {
             }}
             className="space-y-3"
           >
-            <textarea
-              value={question}
-              onChange={(textEvent) => setQuestion(textEvent.target.value)}
-              aria-label="Your question"
-              rows={2}
-              maxLength={500}
-              placeholder="How are fuel prices affecting my business?"
-              className="w-full rounded-control border border-border bg-surface px-3 py-2 text-body outline-none placeholder:text-text-subtle"
-            />
-            <Button variant="primary" type="submit" disabled={ask.isPending}>
-              {ask.isPending ? "Thinking…" : "Ask"}
+            <Field label="Your question">
+              <Textarea
+                value={question}
+                onChange={(textEvent) => setQuestion(textEvent.target.value)}
+                rows={2}
+                maxLength={500}
+                placeholder="How are fuel prices affecting my business?"
+              />
+            </Field>
+            <Button variant="primary" type="submit" loading={ask.isPending}>
+              Ask
             </Button>
           </form>
         </CardBody>
       </Card>
 
-      {ask.isPending && <Skeleton className="h-32" />}
+      {ask.isPending && <SkeletonCard lines={4} />}
 
       {answer && !answer.ok && (
         <Card>
           <CardBody>
-            <p className="rounded-control bg-attention-soft px-3 py-2 text-body text-attention-text">
-              {answer.error}
-            </p>
+            <p className="text-body text-attention-text">{answer.error}</p>
           </CardBody>
         </Card>
       )}
 
       {answer?.ok && (
         <Card>
-          <CardHeader title="Answer" />
-          <CardBody>
+          <CardHeader
+            title="Answer"
+            help="Answered only from your own data. Any figure quoted was calculated by MarketGrind, not by the model. Not financial advice."
+          />
+          <CardBody className="py-4">
             {!answer.confident && (
-              <p className="mb-3 rounded-control bg-attention-soft px-3 py-2 text-small text-attention-text">
-                Answered from thin material — treat it as a steer rather than a
-                finding.
+              <p className="mb-3 text-small text-attention-text">
+                Answered from thin material. Treat it as a steer rather than a finding.
               </p>
             )}
-            <p className="leading-relaxed">{answer.answer}</p>
+            <p className="text-body leading-relaxed">{answer.answer}</p>
 
             {answer.sources.length > 0 ? (
               <div className="mt-4">
-                <p className="text-min font-medium uppercase tracking-[0.07em] text-text-subtle">
+                <p className="flex items-center gap-1 text-overline font-semibold tracking-[0.06em] text-text-subtle uppercase">
                   What this used
+                  <Tooltip content="The items from your own feed that were read before the question was answered. Nothing outside them went in." />
                 </p>
-                <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-body">
+                <ol className="mt-1.5 list-decimal space-y-1 ps-5 text-body">
                   {answer.sources.map((source) => (
                     <li key={source.articleId}>
                       <Link
                         href={`/feed/${source.articleId}`}
-                        className="hover:underline"
+                        className="underline-offset-2 hover:underline"
                       >
                         {source.title}
                       </Link>
-                      <span className="ml-1.5 text-min text-text-subtle">
+                      <span className="ms-1.5 text-small text-text-subtle">
                         {source.sourceName} · {shortDate(source.publishedAt)}
                       </span>
                     </li>
@@ -121,15 +124,10 @@ export default function AskPage() {
                 </ol>
               </div>
             ) : (
-              <p className="mt-3 text-min text-text-subtle">
+              <p className="mt-3 text-small text-text-subtle">
                 No specific item was cited for this answer.
               </p>
             )}
-
-            <p className="mt-4 border-t border-border pt-2.5 text-min text-text-subtle">
-              Answered only from your own data. Any figure quoted was calculated by
-              MarketGrind, not by the model. Not financial advice.
-            </p>
           </CardBody>
         </Card>
       )}
@@ -137,16 +135,17 @@ export default function AskPage() {
       {suggestions && suggestions.length > 0 && (
         <Card>
           <CardHeader title="Things you could ask" />
-          <CardBody className="flex flex-col items-start gap-1.5">
+          <CardBody className="flex flex-col items-start gap-0.5 py-2">
             {suggestions.map((suggestion) => (
-              <button
+              <Button
                 key={suggestion}
-                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-auto min-h-9 justify-start whitespace-normal py-1.5 text-start"
                 onClick={() => submit(suggestion)}
-                className="rounded-control px-2 py-1 text-left text-body text-text-muted hover:bg-sunken hover:text-text"
               >
                 {suggestion}
-              </button>
+              </Button>
             ))}
           </CardBody>
         </Card>

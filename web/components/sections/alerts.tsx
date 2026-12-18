@@ -7,13 +7,13 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { ago, fullDate, titleCase } from "@/lib/format";
+import { ago, fullDate, label } from "@/lib/format";
 import type { Alert } from "@/lib/types";
 
 /**
@@ -31,9 +31,9 @@ export function AlertsPage({ embedded = false }: { embedded?: boolean }) {
     queryFn: () => api.alerts({ limit: 50 }),
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load your alerts." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load your alerts." description={(error as Error | null)?.message} />;
   }
 
   return (
@@ -49,7 +49,7 @@ export function AlertsPage({ embedded = false }: { embedded?: boolean }) {
         <CardBody className="flex flex-wrap items-center gap-3 text-body">
           {data.emailEnabled ? (
             <>
-              <Chip tone="saving">email on</Chip>
+              <Badge tone="positive">email on</Badge>
               <span className="text-text-muted">
                 Urgent items go at once; the digest goes
                 {data.digestHour !== null
@@ -60,7 +60,7 @@ export function AlertsPage({ embedded = false }: { embedded?: boolean }) {
             </>
           ) : (
             <>
-              <Chip>email off</Chip>
+              <Badge>email off</Badge>
               <span className="text-text-muted">
                 Nothing is being sent. Turn email on in settings to get alerts.
               </span>
@@ -70,9 +70,9 @@ export function AlertsPage({ embedded = false }: { embedded?: boolean }) {
       </Card>
 
       {data.items.length === 0 ? (
-        <Empty
+        <EmptyState
           title="Nothing sent yet."
-          hint="An alert appears here once one has gone out: an urgent item at once, or the daily digest at your chosen hour. Nothing has been sent to this account so far."
+          description="An alert appears here once one has gone out: an urgent item at once, or the daily digest at your chosen hour. Nothing has been sent to this account so far."
         />
       ) : (
         <Card>
@@ -95,10 +95,10 @@ function AlertRow({ alert }: { alert: Alert }) {
   return (
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
-        <Chip tone={alert.kind === "immediate" ? "cost" : "neutral"}>{titleCase(alert.kind)}</Chip>
-        <Chip tone={delivered ? "saving" : "caution"}>{titleCase(alert.status)}</Chip>
+        <Badge tone={alert.kind === "immediate" ? "negative" : "neutral"}>{label(alert.kind)}</Badge>
+        <Badge tone={delivered ? "positive" : "attention"}>{label(alert.status)}</Badge>
         <span title={fullDate(alert.sentAt)}>{ago(alert.sentAt)}</span>
-        <span className="ml-auto">
+        <span className="ms-auto">
           {alert.itemCount} item{alert.itemCount === 1 ? "" : "s"}
         </span>
       </div>

@@ -10,16 +10,16 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
-  Stat,
+  SkeletonCard,
+  Kpi,
 } from "@/components/ui/primitives";
-import type { Tone } from "@/components/ui/primitives";
+import type { BadgeTone } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { ago, fullDate, titleCase } from "@/lib/format";
+import { ago, fullDate, label } from "@/lib/format";
 import type { SourceEntry } from "@/lib/types";
 
 const WINDOW_LABELS: Record<number, string> = {
@@ -35,11 +35,11 @@ type Show = "on" | "all";
  * What each state means to a reader, and how it is coloured. The words
  * are the API's; this only decides what a reader sees for each.
  */
-const STATE: Record<string, { label: string; tone: Tone; explain: string }> = {
-  reading: { label: "reading", tone: "saving", explain: "produced something new recently" },
-  quiet: { label: "quiet", tone: "caution", explain: "reachable, but nothing new lately" },
-  failing: { label: "failing", tone: "cost", explain: "the last attempts to read it failed" },
-  unreachable: { label: "unreachable", tone: "cost", explain: "it refuses us, or has no usable feed" },
+const STATE: Record<string, { label: string; tone: BadgeTone; explain: string }> = {
+  reading: { label: "reading", tone: "positive", explain: "produced something new recently" },
+  quiet: { label: "quiet", tone: "attention", explain: "reachable, but nothing new lately" },
+  failing: { label: "failing", tone: "negative", explain: "the last attempts to read it failed" },
+  unreachable: { label: "unreachable", tone: "negative", explain: "it refuses us, or has no usable feed" },
   not_yet_read: { label: "not yet read", tone: "neutral", explain: "listed, never read so far" },
   off: { label: "off", tone: "neutral", explain: "not collected right now" },
 };
@@ -83,9 +83,9 @@ function SourcesPage() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load sources." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load sources." description={(error as Error | null)?.message} />;
   }
 
   const visible = show === "all" ? data.items : data.items.filter((item) => item.state !== "off");
@@ -110,16 +110,16 @@ function SourcesPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Being read" value={String(data.summary.collecting)} hint={`of ${data.summary.total} listed`} />
-        <Stat
+        <Kpi label="Being read" value={String(data.summary.collecting)} caption={`of ${data.summary.total} listed`} />
+        <Kpi
           label="Reached you"
           value={String(data.summary.reachedFrom)}
-          hint={`sources with a match in ${WINDOW_LABELS[data.windowDays] ?? `${data.windowDays} days`}`}
+          caption={`sources with a match in ${WINDOW_LABELS[data.windowDays] ?? `${data.windowDays} days`}`}
         />
-        <Stat
+        <Kpi
           label="Quiet"
           value={String(data.summary.quiet)}
-          hint={`nothing new for ${data.silentAfterDays} days or more`}
+          caption={`nothing new for ${data.silentAfterDays} days or more`}
         />
       </div>
 
@@ -168,9 +168,9 @@ function SourcesPage() {
       </Card>
 
       {visible.length === 0 ? (
-        <Empty
+        <EmptyState
           title={q ? "No source by that name." : "Nothing is being read."}
-          hint={
+          description={
             q
               ? "Try part of the name or the domain."
               : hidden > 0
@@ -211,18 +211,18 @@ function SourcesPage() {
 }
 
 function SourceRow({ item }: { item: SourceEntry }) {
-  const state = STATE[item.state] ?? { label: item.state, tone: "neutral" as Tone, explain: "" };
+  const state = STATE[item.state] ?? { label: item.state, tone: "neutral" as BadgeTone, explain: "" };
 
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-body font-medium">{item.name}</span>
-          <Chip tone={state.tone}>{state.label}</Chip>
+          <Badge tone={state.tone}>{state.label}</Badge>
           <span className="text-min text-text-subtle">{item.domain}</span>
         </div>
         <p className="mt-0.5 text-min text-text-subtle">
-          Tier {item.tier} · {titleCase(item.category)} · {titleCase(item.language)} · {item.method.toUpperCase()}
+          Tier {item.tier} · {label(item.category)} · {label(item.language)} · {item.method.toUpperCase()}
           {state.explain && <> · {state.explain}</>}
           {item.lastNewItemAt && (
             <>
@@ -243,7 +243,7 @@ function SourceRow({ item }: { item: SourceEntry }) {
           </p>
         )}
       </div>
-      <dl className="flex shrink-0 gap-4 text-right">
+      <dl className="flex shrink-0 gap-4 text-end">
         <div>
           <dt className="text-min text-text-subtle">published</dt>
           <dd className="text-body tabular-nums">{item.published}</dd>
@@ -259,7 +259,7 @@ function SourceRow({ item }: { item: SourceEntry }) {
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <SourcesPage />
     </Suspense>
   );

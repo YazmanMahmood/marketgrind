@@ -5,9 +5,21 @@ import { cn } from "@/lib/cn";
  * The card: surface, one hairline, 8px corners, no shadow. A shadow is for
  * something floating over the page; a card is part of it.
  */
-export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
+export function Card({
+  className,
+  children,
+  id,
+}: {
+  className?: string;
+  children: React.ReactNode;
+  /** An anchor a link can reach: `/settings#costs` lands on the cost card. */
+  id?: string;
+}) {
   return (
-    <section className={cn("rounded-card border border-border bg-surface", className)}>
+    <section
+      id={id}
+      className={cn("rounded-card border border-border bg-surface", id && "scroll-mt-20", className)}
+    >
       {children}
     </section>
   );

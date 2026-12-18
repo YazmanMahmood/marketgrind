@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { Button, Empty } from "@/components/ui/primitives";
+import { Button, EmptyState } from "@/components/ui/primitives";
 
 /**
  * A signed-in page threw while rendering.
@@ -27,9 +27,9 @@ export default function AppError({
 
   return (
     <div role="alert">
-      <Empty
+      <EmptyState
         title="This page could not be shown."
-        hint={
+        description={
           error.digest
             ? `The fault is on our side, not yours. Reference ${error.digest}.`
             : "The fault is on our side, not yours."

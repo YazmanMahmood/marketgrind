@@ -11,15 +11,15 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, percent, titleCase } from "@/lib/format";
+import { figure, fullDate, label, percent } from "@/lib/format";
 import type { DependencyHistory, FactCommodity, FactRow } from "@/lib/types";
 
 const PAGE = 50;
@@ -70,9 +70,9 @@ function FactsPage() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load the figures." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load the figures." description={(error as Error | null)?.message} />;
   }
 
   const selected = data.commodities.find((item) => item.commodity === commodity) ?? null;
@@ -100,9 +100,9 @@ function FactsPage() {
       />
 
       {data.commodities.length === 0 && data.items.length === 0 ? (
-        <Empty
+        <EmptyState
           title="No figures in this period."
-          hint="A figure appears here once an article prints one and it checks out against the text. A longer period may hold some."
+          description="A figure appears here once an article prints one and it checks out against the text. A longer period may hold some."
         />
       ) : (
         <>
@@ -120,14 +120,14 @@ function FactsPage() {
                     type="button"
                     onClick={() => update({ commodity: item.commodity })}
                     className={cn(
-                      "rounded-control border px-3 py-2 text-left transition-colors",
+                      "rounded-control border px-3 py-2 text-start transition-colors",
                       item.commodity === commodity
                         ? "border-positive bg-positive-soft"
                         : "border-border hover:border-border-control"
                     )}
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-body font-medium">{titleCase(item.commodity)}</span>
+                      <span className="text-body font-medium">{label(item.commodity)}</span>
                       <span
                         className={cn(
                           "tabular text-body font-semibold",
@@ -142,7 +142,7 @@ function FactsPage() {
                       </span>
                     </div>
                     <p className="tabular mt-0.5 text-small text-text-subtle">
-                      {item.latestValue?.toLocaleString()}{" "}
+                      {figure(item.latestValue)}{" "}
                       {unitLabel(item.unit)} · {item.count} reading{item.count === 1 ? "" : "s"}
                     </p>
                     {/* The move, drawn: every tile carries its own line, so
@@ -171,7 +171,7 @@ function FactsPage() {
                 on={item.commodity === commodity}
                 onClick={() => update({ commodity: item.commodity })}
               >
-                {titleCase(item.commodity)} · {item.count}
+                {label(item.commodity)} · {item.count}
               </FilterChip>
             ))}
           </div>
@@ -180,7 +180,7 @@ function FactsPage() {
           {selected && (
             <Card>
               <CardHeader
-                title={`${titleCase(selected.commodity)}, as printed`}
+                title={`${label(selected.commodity)}, as printed`}
                 hint={
                   selected.plottable
                     ? "Each point is a figure an article printed. Gaps are weeks nobody printed one; nothing is drawn between."
@@ -192,7 +192,7 @@ function FactsPage() {
                   <PriceHistoryChart history={asHistory(selected)} />
                 ) : (
                   <p className="tabular py-4 text-center text-body text-text-muted">
-                    {selected.latestValue?.toLocaleString()} {unitLabel(selected.unit)}
+                    {figure(selected.latestValue)} {unitLabel(selected.unit)}
                     <span className="text-text-subtle"> on {fullDate(selected.latestDate)}</span>
                   </p>
                 )}
@@ -203,7 +203,7 @@ function FactsPage() {
           {/* ------------------------------------------------- the ledger */}
           <Card>
             <CardHeader
-              title={commodity ? `${titleCase(commodity)} figures` : "Every figure"}
+              title={commodity ? `${label(commodity)} figures` : "Every figure"}
               help="Newest first. The quote is the sentence the figure was read from; the link is the article."
             />
             <CardBody className="p-0">
@@ -255,31 +255,31 @@ function FactLine({ row }: { row: FactRow }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-body font-medium">
-            {row.commodity ? titleCase(row.commodity) : "Figure"}
+            {row.commodity ? label(row.commodity) : "Figure"}
           </span>
           {row.direction && row.direction !== "unchanged" && (
-            <Chip tone={row.direction === "up" ? "cost" : "saving"}>{row.direction}</Chip>
+            <Badge tone={row.direction === "up" ? "negative" : "positive"}>{row.direction}</Badge>
           )}
-          {row.direction === "unchanged" && <Chip>unchanged</Chip>}
+          {row.direction === "unchanged" && <Badge>unchanged</Badge>}
         </div>
         <span className="tabular text-body">
           {hasMove ? (
             <>
-              <span className="text-text-subtle">{row.previousValue!.toLocaleString()} → </span>
-              <strong>{row.newValue!.toLocaleString()}</strong>
+              <span className="text-text-subtle">{figure(row.previousValue)} → </span>
+              <strong>{figure(row.newValue)}</strong>
             </>
           ) : row.newValue !== null ? (
-            <strong>{row.newValue.toLocaleString()}</strong>
+            <strong>{figure(row.newValue)}</strong>
           ) : row.magnitude !== null ? (
-            <strong>{row.magnitude.toLocaleString()}</strong>
+            <strong>{figure(row.magnitude)}</strong>
           ) : (
             <span className="text-text-subtle">no figure</span>
           )}
-          {row.unit && <span className="ml-1 text-small text-text-subtle">{unitLabel(row.unit)}</span>}
+          {row.unit && <span className="ms-1 text-small text-text-subtle">{unitLabel(row.unit)}</span>}
         </span>
       </div>
       {row.evidence && (
-        <blockquote className="mt-1 border-l-2 border-border pl-3 text-small text-text-muted italic">
+        <blockquote className="mt-1 border-s-2 border-border ps-3 text-small text-text-muted italic">
           “{row.evidence}”
         </blockquote>
       )}
@@ -346,7 +346,7 @@ function asHistory(item: FactCommodity): DependencyHistory {
   const previous = points[points.length - 2] ?? null;
   return {
     slug: item.commodity,
-    label: titleCase(item.commodity),
+    label: label(item.commodity),
     unit: unitLabel(item.unit),
     category: "",
     rangeKey: "",
@@ -365,7 +365,7 @@ function asHistory(item: FactCommodity): DependencyHistory {
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <FactsPage />
     </Suspense>
   );

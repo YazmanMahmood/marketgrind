@@ -11,15 +11,15 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   EstimateFootnote,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, moneyIn, percent, range, titleCase } from "@/lib/format";
+import { figure, fullDate, label, moneyIn, percent, range } from "@/lib/format";
 
 const WINDOW_LABELS: Record<number, string> = {
   30: "30 days",
@@ -59,11 +59,11 @@ function ReportsPage() {
   });
 
   const all = [overview, impact, facts, opportunities, competitive, market];
-  if (all.some((q) => q.isLoading)) return <Skeleton className="h-96" />;
+  if (all.some((q) => q.isLoading)) return <SkeletonCard lines={6} />;
 
   const failed = all.find((q) => q.error);
   if (failed) {
-    return <Empty title="Could not assemble the report." hint={(failed.error as Error).message} />;
+    return <EmptyState title="Could not assemble the report." description={(failed.error as Error).message} />;
   }
   if (
     !overview.data ||
@@ -148,20 +148,20 @@ function ReportsPage() {
                 value={
                   impact.data.costs.length
                     ? range(impact.data.costLow, impact.data.costHigh, money)
-                    : "—"
+                    : "Nothing priced"
                 }
                 hint={`a month, across ${impact.data.costs.length} change${impact.data.costs.length === 1 ? "" : "s"}`}
-                tone="cost"
+                tone="negative"
               />
               <Figure
                 label="Saved you"
                 value={
                   impact.data.savings.length
                     ? range(impact.data.savingLow, impact.data.savingHigh, money)
-                    : "—"
+                    : "Nothing priced"
                 }
                 hint={`a month, across ${impact.data.savings.length} change${impact.data.savings.length === 1 ? "" : "s"}`}
-                tone="saving"
+                tone="positive"
               />
             </dl>
             {impact.data.costs.length + impact.data.savings.length > 0 && (
@@ -209,14 +209,14 @@ function ReportsPage() {
                     key={item.commodity}
                     className="flex items-baseline justify-between gap-3 px-4 py-2 text-body"
                   >
-                    <span>{titleCase(item.commodity)}</span>
+                    <span>{label(item.commodity)}</span>
                     <span className="tabular">
-                      {item.latestValue?.toLocaleString()}{" "}
+                      {figure(item.latestValue)}{" "}
                       <span className="text-small text-text-subtle">
                         {(item.unit ?? "").replace(/_/g, " ")}
                       </span>
                       <span
-                        className={`ml-3 text-small font-medium ${item.change! > 0 ? "text-negative-text" : item.change! < 0 ? "text-positive-text" : "text-text-subtle"}`}
+                        className={`ms-3 text-small font-medium ${item.change! > 0 ? "text-negative-text" : item.change! < 0 ? "text-positive-text" : "text-text-subtle"}`}
                       >
                         {item.change === 0 ? "unchanged" : percent(item.change, true)}
                       </span>
@@ -249,8 +249,8 @@ function ReportsPage() {
                   >
                     <span>
                       {row.name}
-                      <span className="ml-2 text-min text-text-subtle">
-                        {titleCase(row.relationship)}
+                      <span className="ms-2 text-min text-text-subtle">
+                        {label(row.relationship)}
                       </span>
                     </span>
                     <span className="tabular text-small text-text-muted">
@@ -269,17 +269,17 @@ function ReportsPage() {
                     .filter((b) => b.pressure)
                     .map((b) => (
                       <li key={b.name} className="text-body">
-                        <Chip
+                        <Badge
                           tone={
                             b.pressure === "high"
-                              ? "cost"
+                              ? "negative"
                               : b.pressure === "medium"
-                                ? "caution"
+                                ? "attention"
                                 : "neutral"
                           }
                         >
                           {b.pressure}
-                        </Chip>{" "}
+                        </Badge>{" "}
                         <span className="font-medium">{b.name}</span>: {b.summary}
                       </li>
                     ))}
@@ -312,7 +312,7 @@ function ReportsPage() {
                   <p className="mb-1 text-min tracking-wide text-text-subtle uppercase">
                     What it means for you
                   </p>
-                  <ul className="list-disc space-y-0.5 pl-4 text-body">
+                  <ul className="list-disc space-y-0.5 ps-4 text-body">
                     {market.data.effects.map((e, i) => (
                       <li key={i}>{e.text}</li>
                     ))}
@@ -370,14 +370,14 @@ function Figure({
   label: string;
   value: React.ReactNode;
   hint?: string;
-  tone?: "cost" | "saving";
+  tone?: "negative" | "positive";
 }) {
   return (
     <div>
       <dt className="text-min font-medium tracking-[0.07em] text-text-subtle uppercase">{label}</dt>
       <dd
         className={`tabular mt-1 text-h2 font-semibold ${
-          tone === "cost" ? "text-negative-text" : tone === "saving" ? "text-positive-text" : ""
+          tone === "negative" ? "text-negative-text" : tone === "positive" ? "text-positive-text" : ""
         }`}
       >
         {value}
@@ -389,7 +389,7 @@ function Figure({
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <ReportsPage />
     </Suspense>
   );

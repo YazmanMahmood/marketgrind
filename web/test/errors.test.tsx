@@ -19,7 +19,7 @@ describe("the error pages", () => {
   it("offers both doors from a missing page", () => {
     render(<NotFound />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("There is no page here.");
-    expect(screen.getByRole("link", { name: /overview/i })).toHaveAttribute("href", "/overview");
+    expect(screen.getByRole("link", { name: /today/i })).toHaveAttribute("href", "/overview");
     expect(screen.getByRole("link", { name: /back to the start/i })).toHaveAttribute("href", "/");
   });
 

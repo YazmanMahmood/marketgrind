@@ -202,7 +202,49 @@ export function safeHttpUrl(value: string | null | undefined): string | undefine
   }
 }
 
-export function titleCase(value: string | null | undefined): string {
+/** Currency codes the data carries. A pair of them is a rate, "USD/PKR". */
+const CURRENCIES = new Set(["USD", "PKR", "EUR", "GBP", "AED", "SAR", "CNY", "JPY", "INR", "BDT", "LKR"]);
+
+/** Names that are initials and stay in capitals however the key spelt them. */
+const ACRONYMS = new Set([
+  "SBP", "PSX", "SECP", "KSE", "LNG", "LPG", "GDP", "IMF", "OGRA", "NEPRA", "FBR", "PBS", "CPI", "WPI",
+  "FDI", "UAE", "US", "UK", "EU", "IT", "API", "KIBOR", "PKRV", "OPEC", "WTI", "MW", "KW",
+]);
+
+/**
+ * A label for a key: "usd_pkr" is "USD/PKR", "interest_rate_sbp" is
+ * "Interest rate SBP", "price_change" is "Price change".
+ *
+ * Sentence case, so a label reads like the words it is; initials kept as
+ * initials, so a rate pair and a regulator are recognisable; and one
+ * function for every topic, commodity, kind and status, so the same thing
+ * is called the same thing on every page.
+ */
+export function label(value: string | null | undefined): string {
   if (!value) return "";
-  return value.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const words = value.trim().replace(/[_-]+/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  if (words.length === 2 && words.every((w) => CURRENCIES.has(w.toUpperCase()))) {
+    return `${words[0].toUpperCase()}/${words[1].toUpperCase()}`;
+  }
+  const cased = words.map((w) => (ACRONYMS.has(w.toUpperCase()) ? w.toUpperCase() : w.toLowerCase()));
+  const first = cased[0];
+  cased[0] = ACRONYMS.has(first) ? first : first.charAt(0).toUpperCase() + first.slice(1);
+  return cased.join(" ");
+}
+
+/**
+ * A plain figure with its unit: "308.75", "1,800 PKR per litre".
+ *
+ * Grouped thousands, at most two decimals and none that are zero, so a
+ * price stored as 308.7500 reads as the number it is. Not for money
+ * totals (see `money`) and not for percentages (see `percent`).
+ */
+export function figure(value: number | null | undefined, unit?: string | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "";
+  const text = value.toLocaleString("en-GB", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  return unit ? `${text} ${unit}` : text;
 }

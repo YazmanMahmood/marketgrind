@@ -12,7 +12,7 @@ const ReactECharts = dynamic(() => import("echarts-for-react"), {
 });
 
 import { axisStyle, chartBase, useChartPalette } from "@/lib/chart-theme";
-import { fullDate, percent, shortDate, titleCase } from "@/lib/format";
+import { fullDate, percent, shortDate, label as labelOf } from "@/lib/format";
 import type { TopicRow } from "@/lib/topics";
 import type { DependencyHistory, Indicator, SocialPost } from "@/lib/types";
 
@@ -711,7 +711,7 @@ export function ActivityStripChart({
           point.seriesName === "assessed"
             ? `<span style="color:${palette.subtle}">our reading, not a quote</span><br/>`
             : "";
-        return `${esc(label)}<strong>${esc(titleCase(point.data.kind))}</strong> · ${fullDate(
+        return `${esc(label)}<strong>${esc(labelOf(point.data.kind))}</strong> · ${fullDate(
           point.data.date
         )}<br/>${esc(point.data.headline)}${
           onSelect ? `<br/><span style="color:${palette.subtle}">click to open the article</span>` : ""

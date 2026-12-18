@@ -10,15 +10,15 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { ago, percent, titleCase } from "@/lib/format";
+import { ago, figure, label, percent } from "@/lib/format";
 import type { Market } from "@/lib/types";
 
 const WINDOW_LABELS: Record<number, string> = {
@@ -61,9 +61,9 @@ function MarketsPage() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load the markets." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load the markets." description={(error as Error | null)?.message} />;
   }
 
   const chosenSlug = params.get("industry") || data.mine || data.items[0]?.slug;
@@ -106,7 +106,7 @@ function MarketsPage() {
                       aria-pressed={on}
                       onClick={() => update({ industry: item.slug })}
                       className={cn(
-                        "block w-full px-4 py-2.5 text-left transition-colors",
+                        "block w-full px-4 py-2.5 text-start transition-colors",
                         on ? "bg-positive-soft" : "hover:bg-sunken"
                       )}
                     >
@@ -139,7 +139,7 @@ function MarketsPage() {
         </Card>
 
         {/* ------------------------------------------------------- market */}
-        {chosen ? <MarketDetail market={chosen} /> : <Empty title="Pick an industry." />}
+        {chosen ? <MarketDetail market={chosen} /> : <EmptyState title="Pick an industry." />}
       </div>
     </div>
   );
@@ -166,9 +166,9 @@ function MarketDetail({ market }: { market: Market }) {
       </div>
 
       {market.articleCount === 0 ? (
-        <Empty
+        <EmptyState
           title={`Nothing reached ${market.label.toLowerCase()} in this period.`}
-          hint="That is a count of what our sources published on the topics this industry follows, not a judgement about the market. A longer period may hold more."
+          description="That is a count of what our sources published on the topics this industry follows, not a judgement about the market. A longer period may hold more."
         />
       ) : (
         <Card>
@@ -180,7 +180,7 @@ function MarketDetail({ market }: { market: Market }) {
             <TopicBreakdownChart
               rows={market.topics.map((row) => ({
                 topic: row.topic,
-                label: titleCase(row.topic),
+                label: label(row.topic),
                 count: row.count,
                 urgent: row.urgent,
               }))}
@@ -207,17 +207,17 @@ function MarketDetail({ market }: { market: Market }) {
                     href={`/costs/prices?commodity=${encodeURIComponent(item.commodity)}`}
                     className="text-body hover:underline"
                   >
-                    {titleCase(item.commodity)}
+                    {label(item.commodity)}
                   </Link>
                   <span className="tabular text-body">
-                    {item.latestValue !== null ? item.latestValue.toLocaleString() : "—"}
-                    <span className="ml-1 text-small text-text-subtle">
+                    {item.latestValue !== null ? figure(item.latestValue) : <span className="text-text-subtle">No price yet</span>}
+                    <span className="ms-1 text-small text-text-subtle">
                       {(item.unit ?? "").replace(/_/g, " ")}
                     </span>
                     {item.change !== null ? (
                       <span
                         className={cn(
-                          "ml-3 text-small font-medium",
+                          "ms-3 text-small font-medium",
                           item.change > 0
                             ? "text-negative-text"
                             : item.change < 0
@@ -228,7 +228,7 @@ function MarketDetail({ market }: { market: Market }) {
                         {item.change === 0 ? "unchanged" : percent(item.change, true)}
                       </span>
                     ) : (
-                      <span className="ml-3 text-min text-text-subtle">{item.count} reading</span>
+                      <span className="ms-3 text-min text-text-subtle">{item.count} reading</span>
                     )}
                   </span>
                 </li>
@@ -246,8 +246,8 @@ function MarketDetail({ market }: { market: Market }) {
               {market.latest.map((item) => (
                 <li key={item.articleId} className="px-4 py-2.5">
                   <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
-                    {item.urgency === "high" && <Chip tone="cost">urgent</Chip>}
-                    {item.topic && <Chip>{titleCase(item.topic)}</Chip>}
+                    {item.urgency === "high" && <Badge tone="negative">urgent</Badge>}
+                    {item.topic && <Badge>{label(item.topic)}</Badge>}
                     <span>{item.sourceName}</span>
                     <span aria-hidden="true">·</span>
                     <span>{ago(item.publishedAt)}</span>
@@ -297,7 +297,7 @@ function Tile({
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <MarketsPage />
     </Suspense>
   );

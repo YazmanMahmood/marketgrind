@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  figure,
   fullDate,
   isSaving,
+  label,
   money,
   moneyIn,
   percent,
@@ -156,5 +158,33 @@ describe("isSaving", () => {
 
   it("is not a saving when we do not know", () => {
     expect(isSaving(null, 9600)).toBe(false);
+  });
+});
+
+describe("label", () => {
+  it("writes a rate pair as a pair and a regulator as initials", () => {
+    expect(label("usd_pkr")).toBe("USD/PKR");
+    expect(label("interest_rate_sbp")).toBe("Interest rate SBP");
+    expect(label("stock_market_psx")).toBe("Stock market PSX");
+    expect(label("regulation_secp")).toBe("Regulation SECP");
+    expect(label("kse_100_index")).toBe("KSE 100 index");
+  });
+
+  it("is sentence case for everything else and says nothing for nothing", () => {
+    expect(label("commodity_prices")).toBe("Commodity prices");
+    expect(label("price-change")).toBe("Price change");
+    expect(label("Sent")).toBe("Sent");
+    expect(label(null)).toBe("");
+  });
+});
+
+describe("figure", () => {
+  it("drops the zeros a database stored and keeps the digits that mean something", () => {
+    expect(figure(308.75)).toBe("308.75");
+    expect(figure(308.7500)).toBe("308.75");
+    expect(figure(1800)).toBe("1,800");
+    expect(figure(12.345)).toBe("12.35");
+    expect(figure(0.5, "PKR per unit")).toBe("0.5 PKR per unit");
+    expect(figure(null)).toBe("");
   });
 });

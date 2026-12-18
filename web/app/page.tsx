@@ -51,7 +51,7 @@ export default async function Home() {
       />
 
       <section className="py-8 sm:py-14">
-        <h1 className="max-w-2xl font-serif text-h1 leading-[1.1] tracking-tight sm:text-h1">
+        <h1 className="max-w-2xl font-serif text-h1-mobile font-semibold tracking-tight sm:text-h1">
           {SITE_TAGLINE}
         </h1>
         <p className="mt-5 max-w-xl text-body text-text-muted">

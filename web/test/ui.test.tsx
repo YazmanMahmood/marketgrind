@@ -10,7 +10,6 @@ import { Checkbox, Field, Input } from "@/components/ui/field";
 import { Kpi, isMissing } from "@/components/ui/kpi";
 import { ListRow } from "@/components/ui/list-row";
 import { MoneyRange } from "@/components/ui/money-range";
-import { Chip, Empty, Stat } from "@/components/ui/primitives";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TOAST_MS, ToastProvider, useToast } from "@/components/ui/toast";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
@@ -84,11 +83,6 @@ describe("Badge", () => {
     render(<Badge tone="negative">URGENT</Badge>);
     expect(screen.getByText("Urgent")).toBeInTheDocument();
   });
-
-  it("still answers to the old name and vocabulary", () => {
-    render(<Chip tone="cost">urgent</Chip>);
-    expect(screen.getByText("Urgent")).toHaveClass("text-negative-text");
-  });
 });
 
 describe("Kpi", () => {
@@ -98,13 +92,13 @@ describe("Kpi", () => {
     expect(screen.queryByText(/[—–-]/)).toBeNull();
   });
 
-  it("treats a dash as no value, through the old name too", () => {
+  it("treats a dash of any kind as no value", () => {
     expect(isMissing("—")).toBe(true);
     expect(isMissing("–")).toBe(true);
     expect(isMissing("--")).toBe(true);
     expect(isMissing("")).toBe(true);
     expect(isMissing("0")).toBe(false);
-    render(<Stat label="Cost exposure" value="—" hint="add your cost split to price this" />);
+    render(<Kpi label="Cost exposure" value="—" caption="add your cost split to price this" />);
     expect(screen.queryByText("—")).toBeNull();
     expect(screen.getByText("add your cost split to price this")).toHaveClass("text-attention-text");
   });
@@ -155,7 +149,7 @@ describe("EmptyState and skeletons", () => {
     render(<EmptyState title="Nothing matched." action={<Button>Clear</Button>} />);
     expect(screen.getByText("Nothing matched.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
-    render(<Empty title="Could not load." hint="Try again in a moment." />);
+    render(<EmptyState title="Could not load." description="Try again in a moment." />);
     expect(screen.getByText("Could not load.")).toBeInTheDocument();
     expect(screen.getByText("Try again in a moment.")).toBeInTheDocument();
   });

@@ -99,6 +99,6 @@ describe("every link leads to a page", () => {
     // fails here with the reason, not only in the sweep above.
     const source = readFileSync(resolve(APP, "(app)", "feed", "[id]", "page.tsx"), "utf8");
     expect(source).not.toContain('href="/profile"');
-    expect(source).toContain('href="/settings"');
+    expect(source).toContain('href="/settings#costs"');
   });
 });

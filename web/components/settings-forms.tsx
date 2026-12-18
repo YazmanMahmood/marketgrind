@@ -9,7 +9,7 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
+  Badge,
   PageHeader,
   Skeleton,
 } from "@/components/ui/primitives";
@@ -249,7 +249,7 @@ function TextInput({
       {...props}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="mt-1 w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
+      className="mt-1 h-9 w-full rounded-control border border-border-control bg-sunken px-3 text-body text-text placeholder:text-text-subtle pointer-coarse:h-10"
     />
   );
 }
@@ -271,7 +271,7 @@ function Select({
       {...props}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="mt-1 w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
+      className="mt-1 h-9 w-full rounded-control border border-border-control bg-sunken px-3 text-body text-text placeholder:text-text-subtle pointer-coarse:h-10"
     >
       {placeholder && <option value="">{placeholder}</option>}
       {options.map((option) => (
@@ -632,7 +632,7 @@ function CostsCard({ settings }: { settings: Settings }) {
     draft.pctOther;
 
   return (
-    <Card>
+    <Card id="costs">
       <CardHeader
         title="Your costs"
         help="Every box answered here turns a “we cannot estimate this” into a number."
@@ -965,7 +965,7 @@ function SessionsCard({ settings }: { settings: Settings }) {
                   {fullDate(session.createdAt)}
                 </p>
               </div>
-              {session.current && <Chip>This one</Chip>}
+              {session.current && <Badge>This one</Badge>}
             </li>
           ))}
         </ul>

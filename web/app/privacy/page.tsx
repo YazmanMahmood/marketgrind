@@ -35,7 +35,7 @@ export default function PrivacyPage() {
         </p>
 
         <Section title="What you give us">
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="list-disc space-y-1 ps-5">
             <li>
               <strong>An email address and a password.</strong> The password is stored as a salted
               scrypt hash, which cannot be turned back into the password. Nobody at {SITE_NAME}{" "}
@@ -88,7 +88,7 @@ export default function PrivacyPage() {
             does rely on a small number of services to work, and each one sees only what its job
             needs:
           </p>
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="list-disc space-y-1 ps-5">
             <li>
               <strong>Language-model providers</strong> (Groq and Google&apos;s Gemini). To read
               an article, judge whether a company is your competitor, write a brief or estimate an
@@ -144,7 +144,7 @@ export default function PrivacyPage() {
         </Section>
 
         <Section title="Your choices">
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="list-disc space-y-1 ps-5">
             <li>See and change everything in your profile from the settings page.</li>
             <li>Switch email off, change its hour, or unsubscribe from inside any message.</li>
             <li>End sessions on other devices.</li>

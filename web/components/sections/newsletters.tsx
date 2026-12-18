@@ -8,13 +8,14 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { ago, fullDate, titleCase } from "@/lib/format";
+import { ago, fullDate, label } from "@/lib/format";
 import type { Issue, NewsletterSchedule, NextIssue } from "@/lib/types";
 
 /**
@@ -40,10 +41,10 @@ export function NewslettersPage({ embedded = false }: { embedded?: boolean }) {
     queryFn: () => api.newsletters({ limit: 30 }),
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
     return (
-      <Empty title="Could not load your newsletters." hint={(error as Error | null)?.message} />
+      <EmptyState title="Could not load your newsletters." description={(error as Error | null)?.message} />
     );
   }
 
@@ -61,16 +62,16 @@ export function NewslettersPage({ embedded = false }: { embedded?: boolean }) {
       {data.next ? (
         <NextIssueCard issue={data.next} schedule={data.schedule} />
       ) : (
-        <Empty
+        <EmptyState
           title="The next issue is empty so far."
-          hint={`An issue carries whatever matched you in the last few days and has not been emailed, plus anything your watched companies posted in the last day. Right now that is nothing, so no email would go at ${hourLabel(data.schedule.hour)}.`}
+          description={`An issue carries whatever matched you in the last few days and has not been emailed, plus anything your watched companies posted in the last day. Right now that is nothing, so no email would go at ${hourLabel(data.schedule.hour)}.`}
         />
       )}
 
       {data.issues.length === 0 ? (
-        <Empty
+        <EmptyState
           title="No issues sent yet."
-          hint="Once a digest has gone out it is listed here and can be read again."
+          description="Once a digest has gone out it is listed here and can be read again."
         />
       ) : (
         <Card>
@@ -115,19 +116,19 @@ function ScheduleCard({ schedule }: { schedule: NewsletterSchedule }) {
   let sentence: string;
 
   if (schedule.suppressed) {
-    chip = <Chip tone="caution">address suppressed</Chip>;
+    chip = <Badge tone="attention">address suppressed</Badge>;
     sentence =
       schedule.suppressedReason === "bounced"
         ? "Your address bounced, so nothing is being sent to it. Change it in settings to start again."
         : "You stopped these emails. Turn them back on in settings to get the next issue.";
   } else if (!schedule.enabled) {
-    chip = <Chip>digest off</Chip>;
+    chip = <Badge>digest off</Badge>;
     sentence = "The daily digest is off. Turn it on in settings and it goes at the hour you choose.";
   } else if (schedule.nextAt) {
-    chip = <Chip tone="saving">digest on</Chip>;
+    chip = <Badge tone="positive">digest on</Badge>;
     sentence = `The next issue goes ${dayOf(schedule.nextAt)} at ${hourLabel(schedule.hour)}, Pakistan time.`;
   } else {
-    chip = <Chip tone="saving">digest on</Chip>;
+    chip = <Badge tone="positive">digest on</Badge>;
     sentence = `The digest goes daily at ${hourLabel(schedule.hour)}, Pakistan time.`;
   }
 
@@ -179,14 +180,14 @@ function IssueRow({ issue }: { issue: Issue }) {
   return (
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2 text-min text-text-subtle">
-        <Chip tone={delivered ? "saving" : "caution"}>{titleCase(issue.status)}</Chip>
+        <Badge tone={delivered ? "positive" : "attention"}>{label(issue.status)}</Badge>
         <span title={fullDate(issue.sentAt)}>{ago(issue.sentAt)}</span>
         <span>
           {issue.itemCount} item{issue.itemCount === 1 ? "" : "s"}
         </span>
         <Button
           variant="ghost"
-          className="ml-auto px-2 py-0.5 text-small"
+          className="ms-auto px-2 py-0.5 text-small"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >

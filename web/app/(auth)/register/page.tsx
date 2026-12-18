@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -74,7 +73,7 @@ export default function RegisterPage() {
   return (
     <Card>
       <CardBody className="px-5 py-5">
-        <h1 className="text-body font-semibold tracking-tight">Create an account</h1>
+        <h1 className="text-h2 font-semibold tracking-tight">Create an account</h1>
 
         <form
           className="mt-4 space-y-3"
@@ -118,19 +117,13 @@ export default function RegisterPage() {
           {message && (
             <p
               role="alert"
-              className="rounded-control border border-negative/20 bg-negative-soft px-3 py-2 text-small text-negative-text"
+              className="text-small text-negative-text"
             >
               {message}
             </p>
           )}
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full"
-            disabled={register.isPending}
-          >
-            {register.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <Button type="submit" variant="primary" className="w-full" loading={register.isPending}>
             Create account
           </Button>
         </form>
@@ -171,7 +164,7 @@ function Field({
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <label htmlFor={id} className="text-small font-medium text-text-muted">
+        <label htmlFor={id} className="text-body font-medium text-text">
           {label}
         </label>
         {trailing}
@@ -183,14 +176,14 @@ function Field({
         aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
         className={
-          "mt-1 w-full rounded-control border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control " +
-          (error ? "border-negative/50" : "border-border")
+          "mt-1 h-9 w-full rounded-control border bg-sunken px-3 text-body text-text placeholder:text-text-subtle pointer-coarse:h-10 " +
+          (error ? "border-negative" : "border-border-control")
         }
       />
       {error ? (
-        <span className="mt-1 block text-min text-negative-text">{error}</span>
+        <span className="mt-1 block text-small text-negative-text">{error}</span>
       ) : (
-        hint && <span className="mt-1 block text-min text-text-subtle">{hint}</span>
+        hint && <span className="mt-1 block text-small text-text-subtle">{hint}</span>
       )}
     </div>
   );

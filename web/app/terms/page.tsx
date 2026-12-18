@@ -38,7 +38,7 @@ export default function TermsPage() {
         </Section>
 
         <Section title="What it is not">
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="list-disc space-y-1 ps-5">
             <li>
               <strong>Not financial, legal or professional advice.</strong> Every estimate is
               based on your profile and public figures, is shown as a range with its assumptions,
@@ -69,7 +69,7 @@ export default function TermsPage() {
         </Section>
 
         <Section title="What you may not do">
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="list-disc space-y-1 ps-5">
             <li>
               Copy the product&apos;s pages, data or email at scale, by hand or by script, to
               build something that competes with it or to republish its content.

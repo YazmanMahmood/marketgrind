@@ -11,11 +11,11 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   PageHeader,
   Segmented,
-  Skeleton,
+  SkeletonCard,
 } from "@/components/ui/primitives";
 import { ApiError, api } from "@/lib/api";
 import type { MonitoringRule } from "@/lib/types";
@@ -99,9 +99,9 @@ function MonitoringPage({ embedded = false }: { embedded?: boolean }) {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load your monitoring rules." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load your monitoring rules." description={(error as Error | null)?.message} />;
   }
 
   const period = WINDOW_LABELS[data.windowDays] ?? `${data.windowDays} days`;
@@ -177,12 +177,12 @@ function Terms({ rule }: { rule: MonitoringRule }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {rule.terms.map((term) => (
-        <Chip key={term} tone="saving">
+        <Badge key={term} tone="positive">
           {term}
-        </Chip>
+        </Badge>
       ))}
       {rule.defaultTerms.map((term) => (
-        <Chip key={`default-${term}`}>{term}</Chip>
+        <Badge key={`default-${term}`}>{term}</Badge>
       ))}
     </div>
   );
@@ -288,7 +288,7 @@ function KeywordsCard({ rule, index, initial }: { rule: MonitoringRule; index: n
 
 export function MonitoringSection({ embedded = false }: { embedded?: boolean }) {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <MonitoringPage embedded={embedded} />
     </Suspense>
   );

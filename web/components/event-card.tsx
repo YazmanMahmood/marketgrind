@@ -1,85 +1,70 @@
 "use client";
 
-import Link from "next/link";
-
-import { cn } from "@/lib/cn";
-import { ago, isSaving, percent, range, titleCase } from "@/lib/format";
+import { ListRow, MoneyRange, type RowTone } from "@/components/ui/primitives";
+import { ago, isSaving, label } from "@/lib/format";
 import type { MarketEvent } from "@/lib/types";
 
 /**
  * One development, as every list in the product shows it.
  *
- * A row, not a card: a dot that says how urgent, the headline, one quiet
- * line underneath that says where it came from and why it reached this
- * reader, and the cost on the right where a figure belongs. The summary is
- * shown only where the reader is reading (the feed), not where they are
- * scanning (the overview): `compact` drops it.
+ * A ListRow: the dot says urgent, in the reader's favour, or neither; the
+ * headline says what happened; one line says why it reached this reader;
+ * the metadata says where it came from. The cost, where there is one, sits
+ * at the end as a range and never a midpoint.
  *
- * The impact is a range and never a midpoint. An unpriced event says
- * nothing rather than "not priced" on every row -- the absence of a figure
- * is the message, and a page that repeats it twenty times is shouting.
+ * An unpriced event says nothing rather than "not priced" on every row:
+ * the absence of a figure is the message, and a page that repeats it
+ * twenty times is shouting.
  */
-export function EventCard({ event, compact = false }: { event: MarketEvent; compact?: boolean }) {
+export function EventCard({ event }: { event: MarketEvent; compact?: boolean }) {
   const impact = event.impact;
   // A range of nought to nought is an estimate that found nothing to add;
   // printing it beside the headline says "this costs you" in the colour of
   // a cost, and then says zero. Nothing is clearer.
   const priced = Boolean(
-    impact?.estimated && impact.pctLow !== null && (impact.pctHigh ?? 0) !== 0
+    impact?.estimated && impact.amountLow !== null && (impact.amountHigh ?? 0) !== 0
   );
-  const saving = priced && isSaving(impact!.pctLow, impact!.pctHigh);
-  const urgent = event.urgency === "high";
+  const saving = priced && isSaving(impact!.amountLow, impact!.amountHigh);
+  const tone: RowTone = event.urgency === "high" ? "urgent" : saving ? "favourable" : "normal";
 
-  const parts = [
-    event.topic ? titleCase(event.topic) : null,
-    event.source?.name ?? null,
-    ago(event.publishedAt),
-    event.why || null,
-  ].filter((part): part is string => Boolean(part));
+  const why = event.implication
+    ? event.implication.whyItMatters.split(/(?<=[.!?])\s/)[0]
+    : event.why
+      ? sentence(event.why)
+      : undefined;
 
   return (
-    <article className="flex items-start gap-3 border-b border-border py-3 last:border-b-0">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full",
-          urgent ? "bg-negative" : "bg-border-control"
-        )}
-      />
-      <div className="min-w-0 flex-1">
-        <h3 className="text-body leading-snug font-medium">
-          <Link href={`/feed/${event.id}`} className="hover:underline">
-            {event.title}
-          </Link>
-        </h3>
-        {event.implication && (
-          <p className="mt-0.5 text-small text-text-muted">
-            {event.implication.whyItMatters.split(/(?<=[.!?])\s/)[0]}{" "}
-            <span className="text-min text-text-subtle">({event.implication.label})</span>
-          </p>
-        )}
-        {!compact && event.summary && (
-          <p className="mt-1 line-clamp-2 text-small leading-relaxed text-text-muted">
-            {event.summary}
-          </p>
-        )}
-        <p className="mt-1 text-min text-text-subtle">
-          {urgent && <span className="font-medium text-negative-text">Urgent · </span>}
-          {parts.join(" · ")}
-        </p>
-      </div>
-      {priced && (
-        <span
-          className={cn(
-            "tabular shrink-0 text-right text-small font-semibold whitespace-nowrap",
-            saving ? "text-positive-text" : "text-negative-text"
-          )}
-        >
-          {saving ? "saves " : ""}
-          {range(impact!.pctLow, impact!.pctHigh, percent)}
-          <span className="block text-min font-normal text-text-subtle">of monthly cost</span>
-        </span>
-      )}
-    </article>
+    <ListRow
+      href={`/feed/${event.id}`}
+      tone={tone}
+      title={event.title}
+      why={why}
+      meta={[
+        event.urgency === "high" ? "Urgent" : null,
+        event.topic ? label(event.topic) : null,
+        event.source?.name ?? null,
+        ago(event.publishedAt),
+      ]}
+      aside={
+        priced ? (
+          <span className="block text-small font-semibold">
+            {saving && <span className="text-positive-text">saves </span>}
+            <MoneyRange
+              low={impact!.amountLow}
+              high={impact!.amountHigh}
+              currency={impact!.currency}
+              tone={saving ? "positive" : "negative"}
+            />
+            <span className="block text-min font-normal text-text-subtle">a month</span>
+          </span>
+        ) : undefined
+      }
+    />
   );
+}
+
+/** "you buy diesel" becomes "Because you buy diesel." */
+function sentence(why: string): string {
+  const trimmed = why.trim().replace(/\.$/, "");
+  return `Because ${trimmed}.`;
 }

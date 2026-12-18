@@ -93,7 +93,7 @@ describe("the event page", () => {
 
     const link = await screen.findByRole("link", { name: /fill that in now/i });
     // /profile was the old name. There is no page there now.
-    expect(link).toHaveAttribute("href", "/settings");
+    expect(link).toHaveAttribute("href", "/settings#costs");
   });
 
   it("marks the feed and the overview stale when an event is saved", async () => {
@@ -103,7 +103,7 @@ describe("the event page", () => {
     const client = mount();
     const invalidate = vi.spyOn(client, "invalidateQueries");
 
-    await user.click(await screen.findByRole("button", { name: "Save this" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocks.toggleSave).toHaveBeenCalledWith(7));
 
     // Both repeat the saved flag, both are cached for a minute, neither

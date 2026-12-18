@@ -10,16 +10,16 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
-  Empty,
+  Badge,
+  EmptyState,
   EstimateFootnote,
   PageHeader,
   Segmented,
-  Skeleton,
-  Stat,
+  SkeletonCard,
+  Kpi,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
-import { fullDate, moneyIn, percent, range, safeHttpUrl, titleCase } from "@/lib/format";
+import { fullDate, moneyIn, percent, range, safeHttpUrl, label } from "@/lib/format";
 
 const WINDOW_LABELS: Record<number, string> = {
   30: "30 days",
@@ -51,9 +51,9 @@ function OpportunitiesPage() {
     queryFn: () => api.opportunities({ days }),
   });
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <SkeletonCard lines={6} />;
   if (error || !data) {
-    return <Empty title="Could not load opportunities." hint={(error as Error | null)?.message} />;
+    return <EmptyState title="Could not load opportunities." description={(error as Error | null)?.message} />;
   }
 
   const format = moneyIn(data.currency);
@@ -83,38 +83,38 @@ function OpportunitiesPage() {
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat
+        <Kpi
           label="Saved you"
-          value={data.savings.length > 0 ? range(data.savingLow, data.savingHigh, format) : "—"}
-          hint={
+          value={data.savings.length > 0 ? range(data.savingLow, data.savingHigh, format) : undefined}
+          caption={
             data.savings.length > 0
               ? `a month, across ${data.savings.length} change${data.savings.length === 1 ? "" : "s"}`
               : data.canPrice
                 ? "nothing priced as a saving in this period"
                 : "needs your cost profile to price anything"
           }
-          tone={data.savings.length > 0 ? "saving" : "neutral"}
+          tone={data.savings.length > 0 ? "positive" : "neutral"}
           href="/costs"
         />
-        <Stat
+        <Kpi
           label="Tenders and projects"
           value={data.tendersTotal}
-          hint="reported in your market"
+          caption="reported in your market"
           href="/feed?topic=tenders"
         />
-        <Stat
+        <Kpi
           label="Rivals disrupted"
           value={data.disruptions.length}
-          hint="notices still showing on their own sites"
-          tone={data.disruptions.length > 0 ? "saving" : "neutral"}
+          caption="notices still showing on their own sites"
+          tone={data.disruptions.length > 0 ? "positive" : "neutral"}
           href="/competitors"
         />
       </div>
 
       {nothing && (
-        <Empty
+        <EmptyState
           title="Nothing working in your favour yet, as far as we can see."
-          hint="Savings appear when a priced change lowers your costs; tenders when the reporting we collect names one in your market; disruptions when a watched company's own website says its service is interrupted. A longer period may hold some."
+          description="Savings appear when a priced change lowers your costs; tenders when the reporting we collect names one in your market; disruptions when a watched company's own website says its service is interrupted. A longer period may hold some."
         />
       )}
 
@@ -130,12 +130,12 @@ function OpportunitiesPage() {
                 <li key={row.notice.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-body font-medium">{row.companyName}</span>
-                    <Chip tone="cost">showing now</Chip>
+                    <Badge tone="negative">showing now</Badge>
                     <span className="text-min text-text-subtle">
                       since {fullDate(row.notice.firstSeenAt)}
                     </span>
                   </div>
-                  <blockquote className="mt-1 border-l-2 border-border pl-3 text-body text-text">
+                  <blockquote className="mt-1 border-s-2 border-border ps-3 text-body text-text">
                     “{row.notice.text}”
                   </blockquote>
                   <p className="mt-1 text-min text-text-subtle">
@@ -182,7 +182,7 @@ function OpportunitiesPage() {
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-min text-text-subtle">
-                    {change.topic && <Chip>{titleCase(change.topic)}</Chip>}
+                    {change.topic && <Badge>{label(change.topic)}</Badge>}
                     {change.pctLow !== null && change.pctHigh !== null && (
                       <span>{range(change.pctLow, change.pctHigh, percent)} of monthly cost</span>
                     )}
@@ -221,7 +221,7 @@ function OpportunitiesPage() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<Skeleton className="h-96" />}>
+    <Suspense fallback={<SkeletonCard lines={6} />}>
       <OpportunitiesPage />
     </Suspense>
   );

@@ -1,4 +1,4 @@
-import { titleCase } from "@/lib/format";
+import { label } from "@/lib/format";
 import type { MarketEvent } from "@/lib/types";
 
 export interface TopicRow {
@@ -26,7 +26,7 @@ export function byTopic(events: MarketEvent[]): TopicRow[] {
     seen.add(event.id);
     const row = rows.get(event.topic) ?? {
       topic: event.topic,
-      label: titleCase(event.topic),
+      label: label(event.topic),
       count: 0,
       urgent: 0,
     };

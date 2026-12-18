@@ -12,7 +12,7 @@ import {
   Card,
   CardBody,
   CardHeader,
-  Chip,
+  Badge,
   PageHeader,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
@@ -81,12 +81,15 @@ export default function OnboardingPage() {
   const { data: geo } = useQuery({ queryKey: ["geo"], queryFn: api.geo, staleTime: Infinity });
 
   const steps = ["About you", "Your business", "How you operate", "What to watch", "Competitors"];
+  // The count is read from the list, so the sentence cannot say "four"
+  // above five markers again.
+  const COUNT = ["one", "two", "three", "four", "five", "six", "seven"];
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <PageHeader
         title="Tell us about your business"
-        lede="Four short steps. Almost everything is optional and can be changed later."
+        lede={`${COUNT[steps.length - 1] ?? steps.length} short steps. Almost everything is optional and can be changed later.`}
       />
 
       {/* ------------------------------------------------------- progress */}
@@ -512,13 +515,13 @@ function Field({ label, name, register, error, hint, required, type = "text" }: 
     <div>
       <label htmlFor={name} className="block text-body font-medium">
         {label}
-        {required && <span className="ml-0.5 text-text-subtle">*</span>}
+        {required && <span className="ms-0.5 text-text-subtle">*</span>}
       </label>
       <input
         id={name}
         type={type}
         {...register(name)}
-        className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none"
+        className="mt-1 h-9 w-full rounded-control border border-border-control bg-sunken px-3 text-body text-text placeholder:text-text-subtle pointer-coarse:h-10"
       />
       {error ? (
         <p className="mt-1 text-small text-negative-text">{error}</p>
@@ -539,7 +542,7 @@ function Area({ label, name, register, error, hint }: FieldProps) {
         id={name}
         rows={2}
         {...register(name)}
-        className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none"
+        className="mt-1 h-9 w-full rounded-control border border-border-control bg-sunken px-3 text-body text-text placeholder:text-text-subtle pointer-coarse:h-10"
       />
       {error ? (
         <p className="mt-1 text-small text-negative-text">{error}</p>
@@ -563,12 +566,12 @@ function Select({
     <div>
       <label htmlFor={name} className="block text-body font-medium">
         {label}
-        {required && <span className="ml-0.5 text-text-subtle">*</span>}
+        {required && <span className="ms-0.5 text-text-subtle">*</span>}
       </label>
       <select
         id={name}
         {...register(name)}
-        className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none"
+        className="mt-1 h-9 w-full rounded-control border border-border-control bg-sunken px-3 text-body text-text placeholder:text-text-subtle pointer-coarse:h-10"
       >
         <option value="">Choose…</option>
         {options.map((option) => (
@@ -704,7 +707,7 @@ function DiscoveryStep({
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{company.name}</span>
                         {company.evidenceLevel === "unverified" && (
-                          <Chip tone="caution">unverified</Chip>
+                          <Badge tone="attention">unverified</Badge>
                         )}
                       </div>
                       {company.suggestionNote && (
@@ -742,12 +745,12 @@ function DiscoveryStep({
           Nothing is watched until you say so. Each suggestion carries the
           article that named it, so you can check before agreeing — and where
           we had no articles for your sector, the name came from the model&rsquo;s
-          own knowledge and is marked <Chip tone="caution">unverified</Chip>,
+          own knowledge and is marked <Badge tone="attention">unverified</Badge>,
           because nothing of ours stands behind it.
         </p>
 
         <Button variant="primary" onClick={onDone}>
-          {discovery.pending ? "Skip ahead" : "Go to my overview"}
+          {discovery.pending ? "Skip ahead" : "Go to Today"}
         </Button>
       </CardBody>
     </Card>
