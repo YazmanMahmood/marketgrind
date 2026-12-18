@@ -206,5 +206,5 @@ def test_the_matcher_still_reads_keywords_from_the_headline_only() -> None:
     """Documented behaviour the page's copy relies on."""
     import inspect
 
-    source = inspect.getsource(matching.reason_for)
+    source = inspect.getsource(matching._reason_for)
     assert "headline" in source and "display_title" in source

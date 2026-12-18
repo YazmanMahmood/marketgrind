@@ -191,6 +191,7 @@ class SessionOut(Camel):
 
 
 class SourceOut(Camel):
+    id: int | None = None
     name: str
     domain: str | None = None
     credibility: int | None = None
@@ -573,6 +574,39 @@ class MonitoringOut(Camel):
     industry_label: str = ""
 
 
+class FeedbackIn(Camel):
+    verdict: str | None = None
+
+
+class MuteIn(Camel):
+    kind: str = Field(max_length=20)
+    value: str = Field(min_length=1, max_length=200)
+    label: str = Field(default="", max_length=200)
+
+
+class MuteOut(Camel):
+    id: int
+    kind: str
+    label: str
+    created_at: dt.datetime
+
+
+class RuleWeightOut(Camel):
+    reason: str
+    label: str
+    useful: int
+    not_relevant: int
+    weight: float
+    turned_down: bool
+
+
+class RelevanceOut(Camel):
+    mutes: list[MuteOut] = Field(default_factory=list)
+    rules: list[RuleWeightOut] = Field(default_factory=list)
+    min_votes: int
+    turn_down_below: float
+
+
 class SavedSearchOut(Camel):
     id: int
     name: str
@@ -894,6 +928,8 @@ class EventOut(Camel):
     saved: bool = False
     #: Matched after the reader's last visit (app/users/visits.py).
     is_new: bool = False
+    #: The reader's verdict: "useful", "not_relevant" or null.
+    feedback: str | None = None
     facts: list[FactOut] = Field(default_factory=list)
     impact: ImpactOut | None = None
     #: Present only where a reading exists and says something. Never filler.

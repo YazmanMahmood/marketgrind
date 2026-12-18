@@ -103,6 +103,7 @@ def source(article: Article) -> schemas.SourceOut | None:
     if article.source is None:
         return None
     return schemas.SourceOut(
+        id=article.source.id,
         name=article.source.name,
         domain=article.source.domain,
         credibility=article.source.credibility,
@@ -373,6 +374,7 @@ def event(
         matched_value=match.matched_value if match is not None else None,
         read=bool(match is not None and match.read_at),
         saved=bool(match is not None and match.bookmarked_at),
+        feedback=getattr(match, "feedback", None) if match is not None else None,
         is_new=bool(
             since is not None
             and match is not None

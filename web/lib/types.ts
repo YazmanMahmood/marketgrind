@@ -228,6 +228,7 @@ export interface Settings {
 }
 
 export interface Source {
+  id?: number | null;
   name: string;
   domain: string | null;
   credibility: number | null;
@@ -271,6 +272,21 @@ export interface Impact {
   assumptions: string[];
   actions: string[];
   formulaVersion: string | null;
+}
+
+/** Mutes and per-rule feedback weights (`/api/v1/relevance`). */
+export interface Relevance {
+  mutes: Array<{ id: number; kind: "topic" | "source" | "company"; label: string; createdAt: string }>;
+  rules: Array<{
+    reason: string;
+    label: string;
+    useful: number;
+    notRelevant: number;
+    weight: number;
+    turnedDown: boolean;
+  }>;
+  minVotes: number;
+  turnDownBelow: number;
 }
 
 /** A feed search kept by name (`/api/v1/saved-searches`). */
@@ -400,6 +416,8 @@ export interface MarketEvent {
   matchedValue: string | null;
   read: boolean;
   saved: boolean;
+  /** The reader's verdict on this item. */
+  feedback?: "useful" | "not_relevant" | null;
   /** Matched after the reader's last visit. */
   isNew?: boolean;
   facts: Fact[];

@@ -145,6 +145,10 @@ class UserInterests:
     #: What this business buys and which sector is its own, from
     #: app/business/industries.py plus whatever they told us.
     dependencies: object | None = None
+    #: What the reader muted, and the rules their own feedback turned down
+    #: (app/users/relevance.py).
+    mutes: object | None = None
+    turned_down: frozenset = frozenset()
 
     @property
     def follows_anything(self) -> bool:
@@ -205,6 +209,10 @@ def load_interests(db: Session, user: User) -> UserInterests:
         for alias in company.aliases:
             interests.companies[alias.normalized_alias] = company.name
 
+    from app.users import relevance
+
+    interests.mutes = relevance.mutes_for(db, user.id)
+    interests.turned_down = frozenset(relevance.turned_down(db, user.id))
     return interests
 
 
@@ -224,6 +232,28 @@ def _is_local_event(article: Article) -> bool:
 
 
 def reason_for(
+    article: Article,
+    interests: UserInterests,
+    article_companies: set[str],
+    article_cities: set[str],
+    article_commodities: set[str] | None = None,
+    article_labels: set[str] | None = None,
+) -> tuple[MatchReason, str] | None:
+    """Why this article matches this user, or None -- after what the reader
+    muted and the rules their feedback turned down (app/users/relevance.py)."""
+    from app.users.relevance import is_muted
+
+    if is_muted(interests.mutes, article, article_companies):
+        return None
+    outcome = _reason_for(
+        article, interests, article_companies, article_cities, article_commodities, article_labels
+    )
+    if outcome is not None and outcome[0] in interests.turned_down:
+        return None
+    return outcome
+
+
+def _reason_for(
     article: Article,
     interests: UserInterests,
     article_companies: set[str],

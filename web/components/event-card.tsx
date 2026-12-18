@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import { RelevanceControls } from "@/components/relevance-controls";
 import { ListRow, MoneyRange, type RowTone } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -148,6 +149,7 @@ function Expandable({ event, row }: { event: MarketEvent; row: React.ReactNode }
               <p className="mt-1 text-min text-text-subtle">{shown.implication.label}</p>
             </div>
           )}
+          <RelevanceControls event={shown} />
           <Link href={`/feed/${event.id}`} className="inline-block text-small font-medium underline underline-offset-2">
             Open the full page
           </Link>

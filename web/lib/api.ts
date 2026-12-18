@@ -63,6 +63,7 @@ import type {
   Team,
   TelegramStatus,
   SavedSearch,
+  Relevance,
   PushStatus,
 } from "@/lib/types";
 
@@ -281,6 +282,13 @@ export const api = {
   /** The what-if choices, or a priced hypothetical when one is asked. */
   whatIf: (ask?: { scenario: string; change: number; commodity?: string }) =>
     request<WhatIf>(`/api/v1/what-if${ask ? query(ask) : ""}`),
+  setFeedback: (id: number, verdict: "useful" | "not_relevant" | null) =>
+    post<{ verdict: string | null }>(`/api/v1/events/${id}/feedback`, { verdict }),
+  relevance: () => request<Relevance>("/api/v1/relevance"),
+  mute: (kind: "topic" | "source" | "company", value: string, label: string) =>
+    post<Relevance>("/api/v1/mutes", { kind, value, label }),
+  undoMute: (id: number) => post<Relevance>(`/api/v1/mutes/${id}/undo`),
+  resetRule: (reason: string) => post<Relevance>(`/api/v1/rules/${encodeURIComponent(reason)}/reset`),
   savedSearches: () => request<SavedSearch[]>("/api/v1/saved-searches"),
   saveSearch: (payload: { name: string; query?: string | null; filters: Record<string, string> }) =>
     post<SavedSearch>("/api/v1/saved-searches", payload),

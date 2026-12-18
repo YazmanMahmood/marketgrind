@@ -254,6 +254,12 @@ def browse(
             Article.title.ilike(term, escape="\\") | Article.summary.ilike(term, escape="\\")
         )
 
+    # What the reader muted stays out of the feed, including items matched
+    # before the mute (app/users/relevance.py).
+    from app.users import relevance
+
+    conditions.extend(relevance.feed_conditions(user.id))
+
     total = (
         db.scalar(
             select(func.count(Match.id))

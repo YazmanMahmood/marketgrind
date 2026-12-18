@@ -102,3 +102,29 @@ class PushSubscription(Base):
     p256dh: Mapped[str] = mapped_column(String(200), nullable=False)
     auth: Mapped[str] = mapped_column(String(100), nullable=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+
+
+class Mute(Base):
+    """Something a reader asked not to be shown: a topic, a source or a
+    company. Also records a rule's feedback being reset (kind "reset").
+    Undoing sets `undone_at`; nothing is deleted."""
+
+    __tablename__ = "mutes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: The topic value, the source id, the normalised company name, or the
+    #: match reason being reset.
+    value: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: What the reader sees: "Fuel", "Dawn", "Lucky Cement".
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    undone_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('topic', 'source', 'company', 'reset')", name="mute_kind"),
+    )
+

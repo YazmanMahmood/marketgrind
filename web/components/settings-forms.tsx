@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/primitives";
 import { TeamCard } from "@/components/team-card";
 import { PushCard } from "@/components/push-card";
+import { RelevanceCard } from "@/components/relevance-card";
 import { TelegramCard } from "@/components/telegram-card";
 import { ApiError, api } from "@/lib/api";
 import { fullDate } from "@/lib/format";
@@ -77,6 +78,7 @@ export function SettingsForms({ section = "profile" }: { section?: SettingsSecti
         <EmailCard settings={data} />
         <TelegramCard />
         <PushCard />
+        <RelevanceCard />
       </div>
     );
   }

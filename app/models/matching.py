@@ -64,6 +64,11 @@ class Match(Base):
     read_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     bookmarked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     note: Mapped[str | None] = mapped_column(Text)
+    #: The reader's verdict on this item: "useful" or "not_relevant"
+    #: (app/users/relevance.py). Counted per rule, never used to train
+    #: anything.
+    feedback: Mapped[str | None] = mapped_column(String(20))
+    feedback_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         # One row per user per article, whatever the reason. This is the

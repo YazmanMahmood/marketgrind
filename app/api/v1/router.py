@@ -1462,6 +1462,93 @@ def toggle_save(
     return schemas.OkOut(ok=True, message="Saved." if saved else "Removed from saved.")
 
 
+@router.post(
+    "/events/{article_id}/feedback",
+    response_model=schemas.FeedbackIn,
+    dependencies=[Depends(require_csrf)],
+)
+def item_feedback(
+    article_id: int,
+    body: schemas.FeedbackIn,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Useful, Not relevant, or neither. Counted per rule; never trains anything."""
+    from app.users import feed as feed_module
+    from app.users import relevance
+
+    item = feed_module.one(db, user, article_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="No such alert.")
+    try:
+        verdict = relevance.set_feedback(db, item.match, body.verdict)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return schemas.FeedbackIn(verdict=verdict)
+
+
+def _relevance_out(db: Session, user: User) -> schemas.RelevanceOut:
+    from app.users import relevance
+
+    return schemas.RelevanceOut(
+        mutes=[
+            schemas.MuteOut(id=row.id, kind=row.kind, label=row.label, created_at=row.created_at)
+            for row in relevance.active_mutes(db, user.id)
+        ],
+        rules=[
+            schemas.RuleWeightOut(
+                reason=row.reason.value, label=row.label, useful=row.useful,
+                not_relevant=row.not_relevant, weight=round(row.weight, 3), turned_down=row.turned_down,
+            )
+            for row in relevance.rule_weights(db, user.id)
+        ],
+        min_votes=relevance.MIN_VOTES,
+        turn_down_below=relevance.TURN_DOWN_BELOW,
+    )
+
+
+@router.get("/relevance", response_model=schemas.RelevanceOut)
+def relevance_status(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """What this business muted, and how each matching rule is judged."""
+    return _relevance_out(db, user)
+
+
+@router.post("/mutes", response_model=schemas.RelevanceOut, dependencies=[Depends(require_csrf)])
+def add_mute(
+    body: schemas.MuteIn, request: Request, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    from app.api.v1.deps import person_of
+    from app.users import relevance
+    from app.users.teams import record as _audit
+
+    try:
+        row = relevance.mute(db, user, body.kind, body.value, body.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _audit(db, user, person_of(request, user), f"muted a {row.kind}", {"company": row.label})
+    return _relevance_out(db, user)
+
+
+@router.post("/mutes/{mute_id}/undo", response_model=schemas.RelevanceOut, dependencies=[Depends(require_csrf)])
+def undo_mute(mute_id: int, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    from app.users import relevance
+
+    if not relevance.undo(db, user, mute_id):
+        raise HTTPException(status_code=404, detail="No such mute.")
+    return _relevance_out(db, user)
+
+
+@router.post("/rules/{reason}/reset", response_model=schemas.RelevanceOut, dependencies=[Depends(require_csrf)])
+def reset_rule(reason: str, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    from app.users import relevance
+
+    try:
+        relevance.reset_rule(db, user, reason)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="No such rule.") from exc
+    return _relevance_out(db, user)
+
+
 # -- what a business depends on ----------------------------------------------
 
 
