@@ -423,6 +423,9 @@ def send_immediate_to(
         from app.alerts import telegram
 
         telegram.send_to(db, user, subject, text)
+        from app.alerts import webpush
+
+        webpush.send_to(db, user, subject, article.display_title, f"/feed/{article.id}")
 
 
 def _record(result: SendResult, stats: SendStats, user: User, items: int) -> None:

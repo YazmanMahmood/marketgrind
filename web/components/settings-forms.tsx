@@ -14,6 +14,7 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { TeamCard } from "@/components/team-card";
+import { PushCard } from "@/components/push-card";
 import { TelegramCard } from "@/components/telegram-card";
 import { ApiError, api } from "@/lib/api";
 import { fullDate } from "@/lib/format";
@@ -75,6 +76,7 @@ export function SettingsForms({ section = "profile" }: { section?: SettingsSecti
       <div className="space-y-5">
         <EmailCard settings={data} />
         <TelegramCard />
+        <PushCard />
       </div>
     );
   }

@@ -281,6 +281,13 @@ export interface SavedSearch {
   filters: Record<string, string>;
 }
 
+/** Browser notifications (`/api/v1/push`). */
+export interface PushStatus {
+  available: boolean;
+  publicKey: string | null;
+  browsers: number;
+}
+
 /** The person's Telegram channel (`/api/v1/telegram`). */
 export interface TelegramStatus {
   available: boolean;

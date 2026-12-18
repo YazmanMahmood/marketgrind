@@ -957,6 +957,21 @@ class TelegramOut(Camel):
     code_expires_at: dt.datetime | None = None
 
 
+class PushOut(Camel):
+    """Whether browser notifications exist here, and in how many of this
+    person's browsers they are on."""
+
+    available: bool
+    public_key: str | None = None
+    browsers: int = 0
+
+
+class PushSubscriptionIn(Camel):
+    endpoint: str = Field(min_length=10, max_length=1000)
+    p256dh: str = Field(default="", max_length=200)
+    auth: str = Field(default="", max_length=100)
+
+
 class TeamMemberOut(Camel):
     id: int
     email: str

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { AppGate } from "@/components/app-gate";
+import { ServiceWorker } from "@/components/service-worker";
 
 /**
  * The layout of everything behind a sign-in.
@@ -20,5 +21,10 @@ export const metadata: Metadata = {
 };
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <AppGate>{children}</AppGate>;
+  return (
+    <AppGate>
+      <ServiceWorker />
+      {children}
+    </AppGate>
+  );
 }

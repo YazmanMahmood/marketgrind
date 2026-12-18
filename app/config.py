@@ -103,6 +103,13 @@ class Settings(BaseSettings):
     # settings page says so. The username is the bot's, for the t.me link.
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_username: str = ""
+    # Browser notifications (app/alerts/webpush.py). Both keys empty means
+    # the channel does not exist here. A VAPID key pair is made once per
+    # installation; the contact is the mailto: or https: URL push services
+    # may use to reach the operator.
+    vapid_public_key: str = ""
+    vapid_private_key: SecretStr = SecretStr("")
+    vapid_contact: str = ""
     youtube_timeout_seconds: float = Field(default=30.0, gt=0)
     #: How many recent uploads to read per channel per pass. The API caps a
     #: single page at 50.
@@ -231,6 +238,7 @@ class Settings(BaseSettings):
                 self.email_api_key.get_secret_value(),
                 self.tavily_api_key.get_secret_value(),
                 self.telegram_bot_token.get_secret_value(),
+                self.vapid_private_key.get_secret_value(),
             )
             if len(value) >= 8
         ]

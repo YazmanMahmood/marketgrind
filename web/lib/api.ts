@@ -63,6 +63,7 @@ import type {
   Team,
   TelegramStatus,
   SavedSearch,
+  PushStatus,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -285,6 +286,10 @@ export const api = {
     post<SavedSearch>("/api/v1/saved-searches", payload),
   deleteSavedSearch: (id: number) => post<Ok>(`/api/v1/saved-searches/${id}/delete`),
   watchTerm: (term: string) => post<{ terms: string[]; matched: number; message: string }>("/api/v1/monitoring/keywords/add", { term }),
+  push: () => request<PushStatus>("/api/v1/push"),
+  pushSubscribe: (subscription: { endpoint: string; p256dh: string; auth: string }) =>
+    post<PushStatus>("/api/v1/push/subscribe", subscription),
+  pushUnsubscribe: (endpoint: string) => post<PushStatus>("/api/v1/push/unsubscribe", { endpoint }),
   telegram: () => request<TelegramStatus>("/api/v1/telegram"),
   connectTelegram: () => post<TelegramStatus>("/api/v1/telegram/connect"),
   disconnectTelegram: () => post<TelegramStatus>("/api/v1/telegram/disconnect"),

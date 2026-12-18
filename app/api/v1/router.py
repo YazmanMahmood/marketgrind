@@ -571,6 +571,51 @@ def telegram_disconnect(person: User = Depends(require_person), db: Session = De
     return _telegram_out(person)
 
 
+# -- browser notifications ---------------------------------------------------
+
+
+def _push_out(db: Session, person: User) -> schemas.PushOut:
+    from app.alerts import webpush
+
+    available = webpush.configured()
+    return schemas.PushOut(
+        available=available,
+        public_key=webpush.public_key(),
+        browsers=len(webpush.subscriptions(db, person)) if available else 0,
+    )
+
+
+@router.get("/push", response_model=schemas.PushOut)
+def push_status(person: User = Depends(require_person), db: Session = Depends(get_db)):
+    """The person's own browsers: a team member allows their own."""
+    return _push_out(db, person)
+
+
+@router.post("/push/subscribe", response_model=schemas.PushOut, dependencies=[Depends(require_csrf)])
+def push_subscribe(
+    body: schemas.PushSubscriptionIn, person: User = Depends(require_person), db: Session = Depends(get_db)
+):
+    from app.alerts import webpush
+
+    if not webpush.configured():
+        raise HTTPException(status_code=409, detail="Notifications are not available on this installation.")
+    try:
+        webpush.subscribe(db, person, body.endpoint, body.p256dh, body.auth)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _push_out(db, person)
+
+
+@router.post("/push/unsubscribe", response_model=schemas.PushOut, dependencies=[Depends(require_csrf)])
+def push_unsubscribe(
+    body: schemas.PushSubscriptionIn, person: User = Depends(require_person), db: Session = Depends(get_db)
+):
+    from app.alerts import webpush
+
+    webpush.unsubscribe(db, person, body.endpoint)
+    return _push_out(db, person)
+
+
 # -- teams ---------------------------------------------------------------------
 
 

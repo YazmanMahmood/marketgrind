@@ -111,4 +111,7 @@ def send_alert(
         from app.alerts import telegram
     except ImportError:
         return sent
-    return telegram.send_to(db, user, subject, text_body) or sent
+    sent = telegram.send_to(db, user, subject, text_body) or sent
+    from app.alerts import webpush
+
+    return webpush.send_to(db, user, subject, " ".join(lines)[:300], link) or sent

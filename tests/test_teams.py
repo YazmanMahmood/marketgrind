@@ -57,6 +57,9 @@ PERSONAL = (
     "/telegram",
     "/telegram/connect",
     "/telegram/disconnect",
+    "/push",
+    "/push/subscribe",
+    "/push/unsubscribe",
 )
 
 

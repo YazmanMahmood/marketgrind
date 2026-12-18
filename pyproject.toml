@@ -47,6 +47,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Browser notifications; only with VAPID keys set (app/alerts/webpush.py).
+push = ["pywebpush>=2.0,<3.0"]
 dev = [
     "pytest>=9.0.3,<10",
 ]
