@@ -9,7 +9,71 @@
 # events:    one dated event.
 # recurring: a statutory monthly deadline, expanded by app/watch_next.py.
 #            `day` past a month's end falls on its last day.
+#
+# Deliberately absent (checked 2026-12-18):
+# - SBP Monetary Policy Committee dates for FY27: the calendar page
+#   (sbp.org.pk/m_policy/mp-calendar.asp) did not open; press reports were
+#   not used. Add them from that page.
+# - Pakistan fuel price "fortnightly review": OGRA has priced petroleum
+#   daily since July 2026 (Radio Pakistan, 17 Jul 2026), so no fixed review
+#   date exists to list.
+# - PBS CPI: released "on 1st or 2nd of every month" (PBS FAQs) -- not a
+#   fixed date, so not listed as one.
+# - FBR advance tax instalments: the FBR calendar page may predate later
+#   Finance Act changes; not listed until checked against the Ordinance.
+# - RBA board dates: rba.gov.au refused our named User-Agent.
 
-events: []
+events:
+  - country: PK
+    kind: tax
+    title: Company income tax return due (normal tax year)
+    date: 2026-12-31
+    source_name: Federal Board of Revenue
+    source_url: https://www.fbr.gov.pk/categ/income-tax-due-dates/51147/40846/81148
+    verified_on: 2026-12-18
+  - country: PK
+    kind: tax
+    title: Withholding statement due, quarter ending 31 December
+    date: 2027-01-20
+    source_name: FBR Circular 03 of 2020
+    source_url: https://download1.fbr.gov.pk/Docs/2020931892445579CircularNo.3of2020.pdf
+    verified_on: 2026-12-18
+  - country: PK
+    kind: tax
+    title: Withholding statement due, quarter ending 31 March
+    date: 2027-04-20
+    source_name: FBR Circular 03 of 2020
+    source_url: https://download1.fbr.gov.pk/Docs/2020931892445579CircularNo.3of2020.pdf
+    verified_on: 2026-12-18
+  # United Kingdom (defined, not launched)
+  - {country: GB, kind: inflation, title: "Consumer price inflation, UK: December 2026", date: 2027-01-20, source_name: Office for National Statistics, source_url: "https://www.ons.gov.uk/releasecalendar?keywords=consumer%20price%20inflation&release-type=type-upcoming", verified_on: 2026-12-18}
+  - {country: GB, kind: central_bank, title: Bank of England Monetary Policy Committee decision, date: 2027-02-04, source_name: Bank of England, source_url: "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates", verified_on: 2026-12-18, note: With the Monetary Policy Report.}
+  - {country: GB, kind: central_bank, title: Bank of England Monetary Policy Committee decision, date: 2027-03-18, source_name: Bank of England, source_url: "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates", verified_on: 2026-12-18}
+  - {country: GB, kind: central_bank, title: Bank of England Monetary Policy Committee decision, date: 2027-04-29, source_name: Bank of England, source_url: "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates", verified_on: 2026-12-18, note: With the Monetary Policy Report.}
+  - {country: GB, kind: central_bank, title: Bank of England Monetary Policy Committee decision, date: 2027-06-17, source_name: Bank of England, source_url: "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates", verified_on: 2026-12-18}
+  # Australia (defined, not launched)
+  - {country: AU, kind: inflation, title: "Consumer Price Index, Australia (monthly)", date: 2027-01-06, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
+  - {country: AU, kind: inflation, title: "Consumer Price Index, Australia: December 2026", date: 2027-01-27, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
+  - {country: AU, kind: inflation, title: "Consumer Price Index, Australia: January 2027", date: 2027-02-24, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
+  - {country: AU, kind: inflation, title: "Consumer Price Index, Australia (monthly)", date: 2027-03-24, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
+  - {country: AU, kind: inflation, title: "Consumer Price Index, Australia: March 2027", date: 2027-04-28, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
+  - {country: AU, kind: inflation, title: "Consumer Price Index, Australia: April 2027", date: 2027-05-26, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
 
-recurring: []
+recurring:
+  - country: PK
+    kind: tax
+    title: Sales tax payment due for the previous month
+    recurs: monthly
+    day: 15
+    source_name: Federal Board of Revenue
+    source_url: https://www.fbr.gov.pk/sales-tax-due-dates/51148/101162
+    verified_on: 2026-12-18
+    note: The e-return follows by the 18th.
+  - country: PK
+    kind: tax
+    title: Sales tax e-return due for the previous month
+    recurs: monthly
+    day: 18
+    source_name: Federal Board of Revenue
+    source_url: https://www.fbr.gov.pk/sales-tax-due-dates/51148/101162
+    verified_on: 2026-12-18
