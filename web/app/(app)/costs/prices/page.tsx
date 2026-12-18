@@ -150,8 +150,14 @@ function FactsPage() {
                         rather than one chart for whichever tile was clicked. */}
                     {item.plottable && (
                       <SparkChart
-                        points={item.readings.map((reading) => ({ date: reading.date, value: reading.value }))}
+                        points={item.readings.map((reading) => ({
+                          date: reading.date,
+                          value: reading.value,
+                          source: reading.sourceName,
+                        }))}
                         rising={(item.change ?? 0) > 0}
+                        unit={item.unit ? unitLabel(item.unit) : undefined}
+                        label={label(item.commodity)}
                       />
                     )}
                   </button>

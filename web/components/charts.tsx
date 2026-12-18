@@ -374,10 +374,22 @@ export function SparkChart({
   points,
   rising,
   height = 36,
+  tone = "cost",
+  unit,
+  label: name,
 }: {
-  points: Array<{ date: string; value: number }>;
+  points: Array<{ date: string; value: number; source?: string | null }>;
   rising: boolean;
   height?: number;
+  /**
+   * "cost": a price the reader pays, so up is drawn as a cost and down as
+   * in their favour. "neutral": a count or anything without a side, drawn
+   * in the neutral chart colour whichever way it moves.
+   */
+  tone?: "cost" | "neutral";
+  unit?: string;
+  /** What the line is of, for the accessible name. */
+  label?: string;
 }) {
   const palette = useChartPalette();
   const dated = points.filter((point) => point.date && Number.isFinite(point.value));
@@ -397,10 +409,15 @@ export function SparkChart({
       return `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
-  const colour = rising ? palette.negative : palette.positive;
+  const colour = tone === "neutral" ? palette.neutral : rising ? palette.negative : palette.positive;
   const last = dated[dated.length - 1];
   const lastX = pad + (dated.length - 1) * step;
   const lastY = height - pad - ((last.value - low) / span) * (height - pad * 2);
+  const first = dated[0];
+  const what = name ? `${name}: ` : "";
+  const summary = `${what}${dated.length} readings from ${shortDate(first.date)} to ${shortDate(last.date)}, ${
+    last.value > first.value ? "up" : last.value < first.value ? "down" : "flat"
+  }, latest ${last.value.toLocaleString()}${unit ? ` ${unit}` : ""}`;
 
   return (
     <svg
@@ -409,12 +426,67 @@ export function SparkChart({
       height={height}
       preserveAspectRatio="none"
       role="img"
-      aria-label={`${dated.length} printed readings, ${rising ? "rising" : "falling or flat"}`}
-      className="mt-2 block"
+      aria-label={summary}
+      className="mt-2 block overflow-visible"
     >
       <path d={path} fill="none" stroke={colour} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
       <circle cx={lastX} cy={lastY} r={2} fill={colour} />
+      {/* One hover target per reading: the value, the date and the source,
+          as the browser's own tooltip. Invisible until hovered; the
+          accessible summary above is what a screen reader gets. */}
+      {dated.map((point, index) => {
+        const x = pad + index * step;
+        const y = height - pad - ((point.value - low) / span) * (height - pad * 2);
+        return (
+          <circle key={`${point.date}-${index}`} cx={x} cy={y} r={4} fill="transparent" aria-hidden="true">
+            <title>
+              {`${point.value.toLocaleString()}${unit ? ` ${unit}` : ""} · ${fullDate(point.date)}${
+                point.source ? ` · ${point.source}` : ""
+              }`}
+            </title>
+          </circle>
+        );
+      })}
     </svg>
+  );
+}
+
+/**
+ * Which way a figure moved against the period before, as an arrow and a
+ * few words. Neutral by default; `cost` colours a rise as a cost and a
+ * fall as in the reader's favour, which is only true of a price they pay.
+ * Says nothing when there is no earlier figure to compare with.
+ */
+export function TrendArrow({
+  current,
+  previous,
+  tone = "neutral",
+  period = "last week",
+}: {
+  current: number;
+  previous: number | null | undefined;
+  tone?: "cost" | "neutral";
+  period?: string;
+}) {
+  if (previous === null || previous === undefined) return null;
+  const diff = current - previous;
+  const direction = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
+  const colour =
+    tone === "cost" && direction === "up"
+      ? "text-negative-text"
+      : tone === "cost" && direction === "down"
+        ? "text-positive-text"
+        : "text-text-subtle";
+  const glyph = direction === "up" ? "↑" : direction === "down" ? "↓" : "→";
+  const words =
+    direction === "flat"
+      ? `same as ${period}`
+      : `${Math.abs(diff).toLocaleString()} ${direction === "up" ? "more" : "fewer"} than ${period}`;
+  return (
+    <span className={`inline-flex items-center gap-1 text-small ${colour}`}>
+      <span aria-hidden="true">{glyph}</span>
+      <span>{words}</span>
+    </span>
   );
 }
 

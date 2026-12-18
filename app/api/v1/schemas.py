@@ -931,10 +931,25 @@ class IndicatorOut(Camel):
     plottable: bool = False
 
 
+class DailyCountOut(Camel):
+    """One day of a reader's matches, for a sparkline."""
+
+    date: dt.date
+    total: int = 0
+    urgent: int = 0
+    specific: int = 0
+
+
 class OverviewStatsOut(Camel):
     total_items: int = 0
     urgent_count: int = 0
     specific_count: int = 0
+    #: A fortnight of daily counts, oldest first, and the week before this
+    #: one's totals: what Today's sparklines and trend arrows are drawn from.
+    daily: list[DailyCountOut] = Field(default_factory=list)
+    previous_total: int = 0
+    previous_urgent: int = 0
+    previous_specific: int = 0
     priced_count: int = 0
     #: Summed across *distinct changes*, not articles: several outlets
     #: reporting one price revision are counted once.

@@ -987,10 +987,23 @@ export interface ImpactWorking {
   computedAt: string | null;
 }
 
+export interface DailyCount {
+  date: string;
+  total: number;
+  urgent: number;
+  specific: number;
+}
+
 export interface OverviewStats {
   totalItems: number;
   urgentCount: number;
   specificCount: number;
+  /** A fortnight of daily counts, oldest first, on the reader's clock. */
+  daily?: DailyCount[];
+  /** The week before this one, for the trend arrows. */
+  previousTotal?: number;
+  previousUrgent?: number;
+  previousSpecific?: number;
   pricedCount: number;
   /** Summed across distinct changes, not articles. */
   exposurePctLow: number;

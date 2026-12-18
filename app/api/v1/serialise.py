@@ -708,6 +708,13 @@ def overview(data, currency: str = DEFAULT_CURRENCY, since=None) -> schemas.Over
             total_items=data.total_items,
             urgent_count=data.urgent_count,
             specific_count=data.specific_count,
+            daily=[
+                schemas.DailyCountOut(date=day, total=total, urgent=urgent, specific=specific)
+                for day, total, urgent, specific in getattr(data, "daily", [])
+            ],
+            previous_total=getattr(data, "previous_total", 0),
+            previous_urgent=getattr(data, "previous_urgent", 0),
+            previous_specific=getattr(data, "previous_specific", 0),
             priced_count=data.priced_count,
             exposure_pct_low=data.exposure_pct_low,
             exposure_pct_high=data.exposure_pct_high,

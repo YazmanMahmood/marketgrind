@@ -35,12 +35,15 @@ export function Kpi({
   href,
   flush = false,
   className,
+  trend,
 }: {
   label: string;
   value?: React.ReactNode;
   caption?: React.ReactNode;
   tone?: KpiTone;
   href?: string;
+  /** A sparkline and an arrow under the figure, drawn by the caller. */
+  trend?: React.ReactNode;
   /** No frame of its own: for a row of tiles inside one card. */
   flush?: boolean;
   className?: string;
@@ -55,6 +58,7 @@ export function Kpi({
         <>
           <p className={cn("tabular mt-2 text-kpi font-semibold", TONE[tone])}>{value}</p>
           {caption && <p className="mt-1 line-clamp-1 text-small text-text-subtle">{caption}</p>}
+          {trend && <div className="mt-1">{trend}</div>}
         </>
       )}
     </>

@@ -190,6 +190,14 @@ class Overview:
     total_items: int = 0
     urgent_count: int = 0
     specific_count: int = 0
+    #: One entry per day of the last fortnight, oldest first, on the
+    #: reader's clock: (date, items matched, urgent, about the business).
+    #: Counts of real matches, for the sparklines on Today; and the week
+    #: before this one's totals, for the trend arrows.
+    daily: list[tuple[dt.date, int, int, int]] = field(default_factory=list)
+    previous_total: int = 0
+    previous_urgent: int = 0
+    previous_specific: int = 0
     priced_count: int = 0
     exposure_low: float = 0.0
     exposure_high: float = 0.0
@@ -406,6 +414,45 @@ def distinct_changes(items: list[Item]) -> list[Item]:
     return list(distinct.values())
 
 
+#: How far back Today's sparklines reach: this week and the one before it.
+DAILY_WINDOW = dt.timedelta(days=14)
+
+
+def _fill_daily(db: Session, user: User, overview: "Overview") -> None:
+    """Count this reader's matches per day for a fortnight, on their clock.
+
+    A second, lighter query than the main one: two columns per match and
+    no estimates. The days with nothing are kept as zeros, because a
+    sparkline that skips quiet days draws a busier week than the reader had.
+    """
+    from app.timezones import zone_for
+
+    zone = zone_for(user)
+    now = dt.datetime.now(dt.UTC)
+    rows = db.execute(
+        select(Match, Article)
+        .join(Article, Article.id == Match.article_id)
+        .where(Match.user_id == user.id, Match.matched_at >= now - DAILY_WINDOW)
+    ).all()
+
+    today = now.astimezone(zone).date()
+    days = [today - dt.timedelta(days=offset) for offset in range(13, -1, -1)]
+    buckets = {day: [0, 0, 0] for day in days}
+    for match, article in rows:
+        item = Item(article=article, match=match, estimate=None)
+        day = match.matched_at.astimezone(zone).date()
+        if day not in buckets:
+            continue
+        buckets[day][0] += 1
+        buckets[day][1] += int(item.urgent)
+        buckets[day][2] += int(item.specific)
+    overview.daily = [(day, *buckets[day]) for day in days]
+    earlier = overview.daily[:7]
+    overview.previous_total = sum(row[1] for row in earlier)
+    overview.previous_urgent = sum(row[2] for row in earlier)
+    overview.previous_specific = sum(row[3] for row in earlier)
+
+
 def build(db: Session, user: User) -> Overview:
     """Everything the overview page shows, in one pass over this user's matches."""
     since = dt.datetime.now(dt.UTC) - WINDOW
@@ -436,6 +483,7 @@ def build(db: Session, user: User) -> Overview:
     overview.total_items = len(items)
     overview.urgent_count = sum(1 for item in items if item.urgent)
     overview.specific_count = sum(1 for item in items if item.specific)
+    _fill_daily(db, user, overview)
 
     priced = [item for item in items if item.money is not None]
 

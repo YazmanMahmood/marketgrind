@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
 import { TopicBreakdownChart } from "@/components/charts";
+import { SparkChart, TrendArrow } from "@/components/charts";
 import { EventCard } from "@/components/event-card";
 import {
   Button,
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { byTopic } from "@/lib/topics";
-import type { CostProfile } from "@/lib/types";
+import type { CostProfile, OverviewStats } from "@/lib/types";
 
 /**
  * Today.
@@ -153,6 +154,7 @@ export default function TodayPage() {
                   caption="within days"
                   tone={stats.urgentCount > 0 ? "negative" : "neutral"}
                   href="/feed?urgency=high"
+                  trend={<DailyTrend stats={stats} pick="urgent" current={stats.urgentCount} previous={stats.previousUrgent} />}
                 />
                 <Kpi
                   flush
@@ -160,6 +162,7 @@ export default function TodayPage() {
                   value={stats.specificCount}
                   caption={`of ${stats.totalItems} this week`}
                   href="/feed"
+                  trend={<DailyTrend stats={stats} pick="specific" current={stats.specificCount} previous={stats.previousSpecific} />}
                 />
                 {stats.canPrice ? (
                   <Kpi
@@ -384,4 +387,35 @@ function ProfileBanner({ missing }: { missing: MissingInput[] }) {
 function list(items: string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * A fortnight of one count as a sparkline, and this week against last.
+ * Counts have no side, so both are neutral; a busy week is not a cost.
+ */
+function DailyTrend({
+  stats,
+  pick,
+  current,
+  previous,
+}: {
+  stats: OverviewStats;
+  pick: "urgent" | "specific";
+  current: number;
+  previous: number | undefined;
+}) {
+  const daily = stats.daily ?? [];
+  if (daily.length < 2) return null;
+  return (
+    <>
+      <SparkChart
+        tone="neutral"
+        height={24}
+        rising={false}
+        label={pick === "urgent" ? "Urgent items a day" : "Items about your business a day"}
+        points={daily.map((day) => ({ date: day.date, value: day[pick] }))}
+      />
+      <TrendArrow current={current} previous={previous} />
+    </>
+  );
 }
