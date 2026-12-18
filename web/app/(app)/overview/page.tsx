@@ -9,6 +9,7 @@ import { useState, useSyncExternalStore } from "react";
 import { TopicBreakdownChart } from "@/components/charts";
 import { SparkChart, TrendArrow } from "@/components/charts";
 import { EventCard } from "@/components/event-card";
+import { WatchNextList } from "@/components/watch-next";
 import {
   Button,
   Card,
@@ -229,6 +230,7 @@ export default function TodayPage() {
 
             {/* ---------------------------------------------------- side */}
             <div className="space-y-6">
+              <NextFortnight />
               {companies.length > 0 && (
                 <Card>
                   <CardHeader
@@ -417,5 +419,27 @@ function DailyTrend({
       />
       <TrendArrow current={current} previous={previous} />
     </>
+  );
+}
+
+/** "Next 14 days" on Today: the first five dated events from official calendars. */
+function NextFortnight() {
+  const calendar = useQuery({ queryKey: ["calendar", "14"], queryFn: () => api.calendar(14) });
+  if (!calendar.data) return null;
+  return (
+    <Card>
+      <CardHeader
+        title="Next 14 days"
+        help="Dates from official calendars only: central banks, statistics offices, tax authorities and regulators. Nothing here is a forecast."
+        action={
+          <Link href="/market/calendar" className="text-small text-text-subtle hover:text-text">
+            All
+          </Link>
+        }
+      />
+      <CardBody className="py-1">
+        <WatchNextList data={calendar.data} compact />
+      </CardBody>
+    </Card>
   );
 }

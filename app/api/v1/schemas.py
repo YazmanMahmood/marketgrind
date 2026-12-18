@@ -879,6 +879,30 @@ class EventOut(Camel):
     implication: ImplicationOut | None = None
 
 
+class CalendarEventOut(Camel):
+    """One scheduled event from an official calendar. Never a prediction."""
+
+    country: str
+    kind: str
+    kind_label: str
+    title: str
+    date: dt.date
+    source_name: str
+    source_url: str
+    verified_on: dt.date
+    note: str | None = None
+
+
+class CalendarOut(Camel):
+    """What to watch next, for the reader's markets."""
+
+    days: int
+    items: list[CalendarEventOut] = Field(default_factory=list)
+    #: Markets the reader follows that we hold no official calendar for.
+    #: The page says so rather than showing an empty week as a quiet one.
+    markets_without_calendar: list[str] = Field(default_factory=list)
+
+
 class SearchHitOut(Camel):
     """One thing the command palette can jump to."""
 

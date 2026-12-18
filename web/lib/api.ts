@@ -56,6 +56,7 @@ import type {
   Settings,
   Sources,
   SearchResults,
+  CalendarAnswer,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -269,6 +270,9 @@ export const api = {
 
   /** The reader is here; returns where "new since your last visit" is drawn. */
   recordVisit: () => post<{ since: string | null }>("/api/v1/visits"),
+
+  /** Scheduled events in the reader's markets, from official calendars only. */
+  calendar: (days = 14) => request<CalendarAnswer>(`/api/v1/calendar?days=${days}`),
 
   /** The command palette's lookup: the reader's own companies, prices and feed items. */
   search: (q: string) => request<SearchResults>(`/api/v1/search?q=${encodeURIComponent(q)}`),

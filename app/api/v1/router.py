@@ -389,6 +389,51 @@ def feed(
     )
 
 
+@router.get("/calendar", response_model=schemas.CalendarOut)
+def calendar(
+    user: User = Depends(require_api_user),
+    days: int = Query(14, ge=1, le=180),
+):
+    """Scheduled events in the reader's markets, from official calendars only.
+
+    Read from config/calendar.yaml, where each event carries the official
+    URL it was read from; regulations with a future effective date are
+    added by the regulation tracker. Nothing is predicted.
+    """
+    from app import watch_next
+
+    markets = user.profile.market_codes if user.profile else (countries.DEFAULT_COUNTRY,)
+    items = watch_next.upcoming(markets, days=days)
+    try:
+        from app import regulations
+
+        items = sorted(
+            [*items, *regulations.upcoming_for(user, days=days)],
+            key=lambda event: (event.date, event.country, event.title),
+        )
+    except ImportError:
+        pass
+    held = watch_next.markets_with_calendar()
+    return schemas.CalendarOut(
+        days=days,
+        items=[
+            schemas.CalendarEventOut(
+                country=event.country,
+                kind=event.kind,
+                kind_label=event.kind_label,
+                title=event.title,
+                date=event.date,
+                source_name=event.source_name,
+                source_url=event.source_url,
+                verified_on=event.verified_on,
+                note=event.note or None,
+            )
+            for event in items
+        ],
+        markets_without_calendar=[code for code in markets if code not in held],
+    )
+
+
 @router.post("/visits", response_model=schemas.VisitOut, dependencies=[Depends(require_csrf)])
 def record_visit(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
     """The reader is here. Moves the end of their visit forward, and starts

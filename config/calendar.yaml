@@ -1,0 +1,15 @@
+# What to watch next: dated events from official calendars only.
+#
+# Every entry names the official page it was read from and the day it was
+# checked. Nothing here is predicted or inferred from press coverage: if an
+# official body has not published a date, it is not in this file.
+# app/watch_next.py reads it; tests/test_watch_next.py holds every entry
+# to an https source, a verification date and a known kind.
+#
+# events:    one dated event.
+# recurring: a statutory monthly deadline, expanded by app/watch_next.py.
+#            `day` past a month's end falls on its last day.
+
+events: []
+
+recurring: []

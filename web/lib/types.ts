@@ -273,6 +273,25 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** One scheduled event from an official calendar (`GET /api/v1/calendar`). */
+export interface CalendarEvent {
+  country: string;
+  kind: string;
+  kindLabel: string;
+  title: string;
+  date: string;
+  sourceName: string;
+  sourceUrl: string;
+  verifiedOn: string;
+  note: string | null;
+}
+
+export interface CalendarAnswer {
+  days: number;
+  items: CalendarEvent[];
+  marketsWithoutCalendar: string[];
+}
+
 /** One thing the command palette can jump to (`GET /api/v1/search`). */
 export interface SearchHit {
   kind: "company" | "price" | "item";
