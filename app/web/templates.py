@@ -37,19 +37,24 @@ templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
 
 
 def _asset_version() -> str:
-    """A short hash of the stylesheet, appended to its URL.
+    """A short hash of the stylesheets and scripts, appended to their URLs.
 
-    The file is served with a long cache lifetime, so without this a reader
-    who has the old stylesheet keeps it after a deploy. Computed once at
-    import: the file cannot change while the process is running.
+    The files are served with a long cache lifetime, so without this a
+    reader who has the old stylesheet keeps it after a deploy. One hash over
+    all of them rather than one each: a deploy that changes any of them
+    changes every URL, which costs one extra fetch and cannot leave a page
+    with a new template and an old script. Computed once at import: the
+    files cannot change while the process is running.
     """
-    css = STATIC_DIR / "css" / "marketgrind.css"
-    try:
-        return hashlib.sha256(css.read_bytes()).hexdigest()[:10]
-    except OSError:
-        # Missing stylesheet is a packaging problem, not a reason to refuse
-        # to render. The page will be unstyled and obviously wrong.
-        return "dev"
+    digest = hashlib.sha256()
+    for name in ("css/marketgrind.css", "css/admin.css", "js/theme.js", "js/admin-theme.js"):
+        try:
+            digest.update((STATIC_DIR / name).read_bytes())
+        except OSError:
+            # A missing file is a packaging problem, not a reason to refuse
+            # to render. The page will be unstyled and obviously wrong.
+            digest.update(b"missing:" + name.encode())
+    return digest.hexdigest()[:10]
 
 
 ASSET_VERSION = _asset_version()

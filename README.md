@@ -763,18 +763,22 @@ from things that already exist, rather than invented and then styled by hand.
 
 ### Why this is hand-written CSS and not Tailwind
 
-The brief specifies Tailwind, and the admin portal uses it, through the Play
-CDN. That is the right call for an internal tool used by two people at a desk.
-The customer-facing pages are a different problem, and I made a different call
-— flagging it here because it is a deviation.
+The brief specifies Tailwind, and the admin portal uses it: compiled ahead
+of time from `app/templates/admin` into `app/static/css/admin.css` by
+`npm run build:admin-css` in `web/`, with the Tailwind that `web/` already
+has. (It used to arrive from the Play CDN and compile in the browser, which
+needed `'unsafe-eval'` and two third-party hosts in the content-security
+policy; the policy is `script-src 'self'` now, and `tests/test_admin.py`
+fails when the stylesheet is older than the templates.) The customer-facing
+pages are a different problem, and I made a different call — flagging it
+here because it is a deviation.
 
-The Play CDN ships about 380 KB of JavaScript and then generates the
+The Play CDN shipped about 380 KB of JavaScript and then generated the
 stylesheet in the browser on every page load, leaving the page unstyled until
-it finishes. The reader here is an SME owner in Pakistan, usually on a phone,
+it finished. The reader here is an SME owner in Pakistan, usually on a phone,
 usually on a mobile connection, opening an alert to find out whether today's
 fuel price change affects them. Compiling CSS in front of them is the wrong
-trade. Building Tailwind properly instead would need Node and a build step,
-which "one codebase, Docker-first, modest memory" rules out.
+trade, and at the time there was no Node in the repository to build it with.
 
 The deciding reason is Phase 6. Alert emails must have their colours written
 inline, because email clients strip stylesheets — so something has to hold

@@ -35,12 +35,23 @@
 
 {% macro bar(label, value, maximum, tone='sky') -%}
   {# A bar chart row. The width is computed from the real value; when the
-     maximum is zero the bar is simply absent rather than full. #}
+     maximum is zero the bar is simply absent rather than full.
+
+     The tones are written out in full rather than built as `bg-{{ tone }}-500`:
+     the stylesheet is compiled from these files ahead of time, and a class
+     that is only ever assembled at render time has no CSS behind it. #}
+  {% set tones = {
+    'sky':     'bg-sky-500 dark:bg-sky-600',
+    'emerald': 'bg-emerald-500 dark:bg-emerald-600',
+    'amber':   'bg-amber-500 dark:bg-amber-600',
+    'rose':    'bg-rose-500 dark:bg-rose-600',
+    'violet':  'bg-violet-500 dark:bg-violet-600',
+  } %}
   <div class="grid grid-cols-[11rem_1fr_4rem] items-center gap-3 py-1 text-sm">
     <div class="truncate text-slate-600 dark:text-slate-400" title="{{ label }}">{{ label }}</div>
     <div class="h-4 rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
       {% if maximum and value %}
-        <div class="h-full bg-{{ tone }}-500 dark:bg-{{ tone }}-600"
+        <div class="h-full {{ tones.get(tone, tones['sky']) }}"
              style="width: {{ (value / maximum * 100) | round(1) }}%"></div>
       {% endif %}
     </div>

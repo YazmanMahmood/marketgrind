@@ -135,6 +135,50 @@ def test_every_response_carries_the_protective_headers() -> None:
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
 
 
+def test_scripts_come_from_this_origin_only() -> None:
+    """No inline script, no eval, no other host.
+
+    The admin portal used to load Tailwind's play build from a CDN and
+    compile its stylesheet in the browser, which needed 'unsafe-eval' and
+    two third-party hosts in the policy. The stylesheet is compiled ahead
+    of time now and the theme script is a file under /static, so the policy
+    can say what it should have said from the start. This test keeps it so:
+    a template that brings a CDN back fails here before it ships.
+    """
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    with TestClient(app) as client:
+        policy = client.get("/health").headers["content-security-policy"]
+    directives = {
+        parts[0]: parts[1:] for parts in (d.split() for d in policy.split(";")) if parts
+    }
+    assert directives["script-src"] == ["'self'"]
+    assert "'unsafe-eval'" not in policy
+    assert not [source for source in directives["style-src"] if source.startswith("http")]
+
+
+def test_no_template_loads_anything_from_another_host() -> None:
+    """The policy above would block it silently; this says so out loud."""
+    import re
+    from pathlib import Path
+
+    templates = Path(__file__).resolve().parents[1] / "app" / "templates"
+    offending = []
+    for path in templates.rglob("*.html"):
+        if path.parent.name == "email":
+            continue  # mail clients have no policy; those templates inline everything
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"""<(script|link)[^>]+(src|href)=["']https?://""", text):
+            offending.append(f"{path.relative_to(templates)} loads from another host")
+        if re.search(r"<script(?![^>]*\bsrc=)[^>]*>", text):
+            offending.append(f"{path.relative_to(templates)} has an inline script")
+        if re.search(r"""\son[a-z]+=["']""", text):
+            offending.append(f"{path.relative_to(templates)} has an inline handler")
+    assert offending == []
+
+
 def test_a_malformed_url_is_refused_rather_than_raised() -> None:
     assert http.literal_host_problem("http://[::1") == "bad url"
     fake = FakeHttp(forbid=True)

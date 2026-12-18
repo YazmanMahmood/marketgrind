@@ -7,9 +7,11 @@
   preference, because an admin reading a log viewer at midnight is the whole
   audience.
 
-  Tailwind arrives from the Play CDN. That keeps the project free of Node and
-  a build step, which the brief asks for. Phase 5 revisits it for the public
-  pages, where the page weight actually matters.
+  The stylesheet is Tailwind compiled ahead of time from these templates
+  (`npm run build:admin-css` in web/, output app/static/css/admin.css). It
+  used to arrive from the Play CDN and compile in the browser, which needed
+  'unsafe-eval' and a third-party host in the content-security policy; a
+  test fails when the stylesheet is older than the templates.
 #}
 <!doctype html>
 <html lang="en" class="h-full">
@@ -19,22 +21,9 @@
   <title>{% block title %}Admin{% endblock %} · MarketGrind</title>
   <meta name="robots" content="noindex, nofollow">
 
-  <script>
-    // Applied before paint, so there is no flash of the wrong theme.
-    (function () {
-      try {
-        var stored = localStorage.getItem('mg-theme');
-        var dark = stored ? stored === 'dark'
-          : window.matchMedia('(prefers-color-scheme: dark)').matches;
-        if (dark) document.documentElement.classList.add('dark');
-      } catch (e) { /* private window, blocked storage: light is fine */ }
-    })();
-  </script>
-
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>tailwind.config = { darkMode: 'class' };</script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.12/htmx.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.14.1/cdn.min.js" defer></script>
+  {# Applied before paint, so there is no flash of the wrong theme. #}
+  <script src="/static/js/admin-theme.js?v={{ asset_version }}"></script>
+  <link rel="stylesheet" href="/static/css/admin.css?v={{ asset_version }}">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>📊</text></svg>">
 </head>
 <body class="h-full bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased">
@@ -70,7 +59,7 @@
 
         <div class="ml-auto flex items-center gap-3 text-sm shrink-0">
           <button type="button"
-                  onclick="(function(){var d=document.documentElement.classList.toggle('dark');try{localStorage.setItem('mg-theme',d?'dark':'light')}catch(e){}})()"
+                  id="theme-toggle"
                   class="px-2 py-1 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                   title="Switch theme">◐</button>
           <span class="text-slate-400 hidden sm:inline">{{ admin.email }}</span>

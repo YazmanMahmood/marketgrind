@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "tsc --noEmit && eslint . && vitest run"
+    "check": "tsc --noEmit && eslint . && vitest run",
+    "build:admin-css": "node scripts/build-admin-css.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",

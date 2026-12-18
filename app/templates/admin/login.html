@@ -5,18 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in · MarketGrind admin</title>
   <meta name="robots" content="noindex, nofollow">
-  <script>
-    (function () {
-      try {
-        var stored = localStorage.getItem('mg-theme');
-        var dark = stored ? stored === 'dark'
-          : window.matchMedia('(prefers-color-scheme: dark)').matches;
-        if (dark) document.documentElement.classList.add('dark');
-      } catch (e) {}
-    })();
-  </script>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>tailwind.config = { darkMode: 'class' };</script>
+  <script src="/static/js/admin-theme.js?v={{ asset_version }}"></script>
+  <link rel="stylesheet" href="/static/css/admin.css?v={{ asset_version }}">
 </head>
 <body class="h-full bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
 

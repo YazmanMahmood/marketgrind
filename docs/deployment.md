@@ -115,7 +115,8 @@ development, where there is no proxy.
 - `https://app.example.pk/` shows the landing page when signed out and the
   overview when signed in.
 - The response headers on any page carry a `Content-Security-Policy` whose
-  `script-src` has a `nonce-` and no `'unsafe-inline'`.
+  `script-src` has a `nonce-` and no `'unsafe-inline'`; on `/admin` it is
+  `script-src 'self'`, with no CDN host.
 - The worker is running (`docker compose ps`): without it nothing is
   collected, matched or emailed, and every page stays as it was.
 

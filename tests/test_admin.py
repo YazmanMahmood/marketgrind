@@ -159,6 +159,37 @@ def render(name: str, **context) -> str:
 # -- every page renders, both with data and with none ------------------------
 
 
+def test_the_admin_stylesheet_is_built_from_the_current_templates() -> None:
+    """The stylesheet is compiled ahead of time by web/scripts/build-admin-css.mjs
+    and carries a fingerprint of every class attribute it was built from.
+    Change a class in app/templates/admin without rebuilding and this fails,
+    which is the only way a stale stylesheet gets noticed before an admin
+    sees an unstyled box. Run `npm run build:admin-css` in web/ to fix it.
+
+    The fingerprint is computed here exactly as the script computes it: the
+    class attributes, Jinja tags removed, split on whitespace, unique, sorted.
+    """
+    import hashlib
+    import re
+
+    from app.web.templates import STATIC_DIR, TEMPLATE_DIR
+
+    tokens: set[str] = set()
+    for path in sorted((TEMPLATE_DIR / "admin").glob("*.html"), key=lambda p: p.name):
+        for attribute in re.findall(r'class="([^"]*)"', path.read_text(encoding="utf-8")):
+            bare = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", " ", attribute, flags=re.DOTALL)
+            tokens.update(token for token in bare.split() if token)
+    expected = hashlib.sha256("\n".join(sorted(tokens)).encode()).hexdigest()
+
+    stylesheet = (STATIC_DIR / "css" / "admin.css").read_text(encoding="utf-8")
+    found = re.search(r"templates:([0-9a-f]{64})", stylesheet)
+    assert found, "admin.css carries no fingerprint; rebuild it"
+    assert found.group(1) == expected, (
+        "app/static/css/admin.css is older than app/templates/admin: "
+        "run `npm run build:admin-css` in web/"
+    )
+
+
 def test_the_login_page_renders() -> None:
     html = templates.env.get_template("admin/login.html").render(error=None, next="/admin")
     assert "Sign in" in html

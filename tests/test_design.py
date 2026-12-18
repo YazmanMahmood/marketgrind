@@ -279,9 +279,13 @@ def test_the_stylesheet_url_is_cache_busted(client) -> None:
 
 def test_the_theme_toggle_survives_blocked_storage(client) -> None:
     """localStorage throws in a private window with site data blocked, and a
-    theme preference is not worth a blank page."""
+    theme preference is not worth a blank page. The script is a static file
+    now (the content-security policy refuses inline scripts), so the page is
+    checked for loading it and the file for guarding every storage call."""
     html = client.get("/style-guide").text
-    assert "try {" in html and "catch (e)" in html
+    assert "/static/js/theme.js" in html
+    script = client.get("/static/js/theme.js").text
+    assert script.count("try {") >= 2 and "catch (e)" in script
 
 
 def test_the_style_guide_is_not_served_in_production() -> None:

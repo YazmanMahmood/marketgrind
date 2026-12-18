@@ -79,12 +79,14 @@ async def security_headers(request: Request, call_next):
     came from. HSTS only in production, where there is a certificate to
     insist on; on localhost it would strand the browser on https.
 
-    The content-security policy is deliberately modest: scripts and styles
-    only from this origin (inline allowed, because the admin templates and
-    the theme script use them), images from anywhere over https, and no
-    framing. It blocks the injection that matters most -- a script tag
-    pulled from another host -- without a nonce pipeline this codebase
-    does not have yet.
+    The content-security policy: scripts only from this origin and never
+    inline (the theme scripts are files under /static, and the admin
+    stylesheet is compiled ahead of time rather than by Tailwind's play
+    build in the browser, which needed 'unsafe-eval' and a CDN); styles
+    from this origin, inline allowed because the admin bar charts set their
+    widths in `style=` attributes; images from anywhere over https; no
+    framing. The Next.js pages carry their own nonce policy from
+    web/proxy.ts and are not served by this process.
     """
     response = await call_next(request)
     headers = response.headers
@@ -92,15 +94,11 @@ async def security_headers(request: Request, call_next):
     headers.setdefault("X-Frame-Options", "DENY")
     headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    # The two CDNs are what the admin templates load Tailwind, htmx and
-    # Alpine from (app/templates); Tailwind's play build needs eval. Serving
-    # those three files from /static would let both allowances go.
     headers.setdefault(
         "Content-Security-Policy",
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' "
-        "https://cdn.tailwindcss.com https://cdnjs.cloudflare.com; "
-        "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     )
