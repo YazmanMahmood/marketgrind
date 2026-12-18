@@ -76,6 +76,10 @@ def explain(match: Match | None) -> str:
     """
     if match is None:
         return "it matched what you asked us to watch at the time"
+    if match.reason.value == "company":
+        from app.users.relationships import company_reason
+
+        return company_reason(match)
     template = REASON_WORDING.get(match.reason.value, "it matched {value}")
     return template.format(value=match.matched_value)
 

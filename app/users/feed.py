@@ -344,6 +344,11 @@ def explain_match(match) -> str:
     """
     value = match.matched_value or ""
     reason = getattr(match.reason, "value", match.reason)
+    if reason == "company":
+        # "Lucky Cement, your supplier", from the relationship the reader chose.
+        from app.users.relationships import company_reason
+
+        return company_reason(match)
     return {
         "company": f"you track {value}",
         "dependency": f"it is about {value}, which you buy",
