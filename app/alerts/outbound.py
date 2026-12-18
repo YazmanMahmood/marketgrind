@@ -27,10 +27,17 @@ from app.models.matching import Notification
 log = get_logger("alerts")
 
 
-def wants_alerts(user) -> bool:
+def wants_alerts(user, kind: NotificationKind = NotificationKind.IMMEDIATE) -> bool:
+    """Whether this reader takes this kind of message. A weekly brief follows
+    the digest switch; everything else the urgent-alerts one."""
+    switch = (
+        getattr(user, "digest_enabled", True)
+        if kind in (NotificationKind.WEEKLY, NotificationKind.DIGEST)
+        else getattr(user, "immediate_alerts_enabled", True)
+    )
     return bool(
         getattr(user, "is_active", True)
-        and getattr(user, "immediate_alerts_enabled", True)
+        and switch
         and getattr(user, "email_suppressed_at", None) is None
     )
 
@@ -58,9 +65,10 @@ def send_alert(
     lines: list[str],
     link: str | None = None,
     provider=None,
+    kind: NotificationKind = NotificationKind.IMMEDIATE,
 ) -> bool:
     """Send one alert. Returns whether it went out on at least one channel."""
-    if not wants_alerts(user):
+    if not wants_alerts(user, kind):
         return False
 
     from app.email import EmailMessage
@@ -71,7 +79,7 @@ def send_alert(
     notification = Notification(
         user_id=user.id,
         channel=NotificationChannel.EMAIL,
-        kind=NotificationKind.IMMEDIATE,
+        kind=kind,
         subject=subject,
         item_count=0,
         status=DeliveryStatus.QUEUED,

@@ -879,6 +879,52 @@ class EventOut(Camel):
     implication: ImplicationOut | None = None
 
 
+class CalendarEventOut(Camel):
+    """One scheduled event from an official calendar. Never a prediction."""
+
+    country: str
+    kind: str
+    kind_label: str
+    title: str
+    date: dt.date
+    source_name: str
+    source_url: str
+    verified_on: dt.date
+    note: str | None = None
+
+
+class WeeklyBriefItemOut(Camel):
+    article_id: int
+    title: str
+    why: str
+    urgent: bool = False
+    source: str | None = None
+    published_at: dt.datetime | None = None
+
+
+class WeeklyBriefOut(Camel):
+    """One page: the week's top developments, the cost range, what is next."""
+
+    business: str
+    week_ending: dt.date
+    currency: str
+    items: list[WeeklyBriefItemOut] = Field(default_factory=list)
+    exposure_low: float = 0.0
+    exposure_high: float = 0.0
+    priced: int = 0
+    can_price: bool = False
+    total_items: int = 0
+    urgent_count: int = 0
+    upcoming: list[CalendarEventOut] = Field(default_factory=list)
+    #: Set only on a shared copy: when its link stops working.
+    shared_until: dt.datetime | None = None
+
+
+class ShareLinkOut(Camel):
+    path: str
+    expires_at: dt.datetime
+
+
 class WhatIfScenarioOut(Camel):
     key: str
     label: str
@@ -914,20 +960,6 @@ class PriceWatchIn(Camel):
     direction: str = Field(pattern="^(above|below)$")
     threshold: float = Field(gt=0, lt=1e12)
     unit: str | None = Field(default=None, max_length=40)
-
-
-class CalendarEventOut(Camel):
-    """One scheduled event from an official calendar. Never a prediction."""
-
-    country: str
-    kind: str
-    kind_label: str
-    title: str
-    date: dt.date
-    source_name: str
-    source_url: str
-    verified_on: dt.date
-    note: str | None = None
 
 
 class CalendarOut(Camel):

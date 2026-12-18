@@ -289,3 +289,20 @@ textarea {
   display: none;
 }
 
+/* Printing a page (the weekly brief's "Print or save as PDF") prints the
+   page, not the application around it. */
+@media print {
+  aside,
+  nav,
+  header.sticky,
+  [data-print-hidden] {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}
+

@@ -458,6 +458,67 @@ def delete_price_watch(watch_id: int, user: User = Depends(require_api_user), db
     return schemas.OkOut(message="Price watch removed.")
 
 
+def _brief_out(brief, shared_until=None) -> schemas.WeeklyBriefOut:
+    return schemas.WeeklyBriefOut(
+        business=brief.business,
+        week_ending=brief.week_ending,
+        currency=brief.currency,
+        items=[schemas.WeeklyBriefItemOut(**vars(item)) for item in brief.items],
+        exposure_low=brief.exposure_low,
+        exposure_high=brief.exposure_high,
+        priced=brief.priced,
+        can_price=brief.can_price,
+        total_items=brief.total_items,
+        urgent_count=brief.urgent_count,
+        upcoming=[
+            schemas.CalendarEventOut(
+                country=event.country, kind=event.kind, kind_label=event.kind_label,
+                title=event.title, date=event.date, source_name=event.source_name,
+                source_url=event.source_url, verified_on=event.verified_on, note=event.note or None,
+            )
+            for event in brief.upcoming
+        ],
+        shared_until=shared_until,
+    )
+
+
+@router.get("/brief/weekly", response_model=schemas.WeeklyBriefOut)
+def weekly_brief(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """This week's brief for the reader. Gathered, not written: every part is
+    the same arithmetic Today and the calendar already show."""
+    from app.users import weekly_brief as brief_module
+
+    return _brief_out(brief_module.build(db, user))
+
+
+@router.post("/brief/weekly/share", response_model=schemas.ShareLinkOut, dependencies=[Depends(require_csrf)])
+def share_weekly_brief(user: User = Depends(require_api_user)):
+    """A link to this brief that anyone can open for seven days. It shows the
+    brief as it stands when opened, and stops working on its own."""
+    import datetime as dt
+
+    from app.users import weekly_brief as brief_module
+
+    token = brief_module.share_token(user)
+    return schemas.ShareLinkOut(
+        path=f"/brief/{token}",
+        expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(seconds=brief_module.SHARE_MAX_AGE_SECONDS),
+    )
+
+
+@router.get("/brief/shared/{token}", response_model=schemas.WeeklyBriefOut)
+def shared_weekly_brief(token: str, db: Session = Depends(get_db)):
+    """A shared brief, without a sign-in. 410 once the link has expired or if
+    it was never valid -- the same answer for both, as for every signed link."""
+    from app.users import weekly_brief as brief_module
+
+    user_id = brief_module.shared_user_id(token)
+    user = db.get(User, user_id) if user_id else None
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=410, detail="This link has expired.")
+    return _brief_out(brief_module.build(db, user))
+
+
 @router.get("/what-if", response_model=schemas.WhatIfOut)
 def what_if(
     user: User = Depends(require_api_user),

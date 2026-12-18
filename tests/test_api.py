@@ -141,7 +141,18 @@ def test_the_route_list_under_test_is_the_whole_api() -> None:
     assert len(_routes("POST")) >= 5
 
 
-@pytest.mark.parametrize("path", _routes("GET"))
+#: The one read route a stranger may call: a shared weekly brief, opened by
+#: its signed link. Like the write list below, painful to grow on purpose.
+PUBLIC_READ_ROUTES = {"/api/v1/brief/shared/1"}
+
+
+def test_a_shared_brief_with_a_bad_link_answers_410_and_shows_nothing(client) -> None:
+    response = client.get("/api/v1/brief/shared/1")
+    assert response.status_code == 410
+    assert "expired" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("path", [p for p in _routes("GET") if p not in PUBLIC_READ_ROUTES])
 def test_every_read_route_answers_401_rather_than_redirecting(client, path: str) -> None:
     response = client.get(path)
     assert response.status_code == 401, path

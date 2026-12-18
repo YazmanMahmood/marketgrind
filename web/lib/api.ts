@@ -59,6 +59,7 @@ import type {
   CalendarAnswer,
   PriceWatch,
   WhatIf,
+  WeeklyBrief,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -276,6 +277,9 @@ export const api = {
   /** The what-if choices, or a priced hypothetical when one is asked. */
   whatIf: (ask?: { scenario: string; change: number; commodity?: string }) =>
     request<WhatIf>(`/api/v1/what-if${ask ? query(ask) : ""}`),
+  weeklyBrief: () => request<WeeklyBrief>("/api/v1/brief/weekly"),
+  shareWeeklyBrief: () => post<{ path: string; expiresAt: string }>("/api/v1/brief/weekly/share"),
+  sharedBrief: (token: string) => request<WeeklyBrief>(`/api/v1/brief/shared/${encodeURIComponent(token)}`),
   priceWatches: () => request<PriceWatch[]>("/api/v1/price-watches"),
   addPriceWatch: (payload: { commodity: string; direction: "above" | "below"; threshold: number; unit?: string | null }) =>
     post<PriceWatch>("/api/v1/price-watches", payload),

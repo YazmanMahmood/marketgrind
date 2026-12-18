@@ -72,6 +72,8 @@ export const PRIVATE_PREFIXES = [
   "/settings",
   "/onboarding",
   "/style-guide",
+  // A shared weekly brief: readable by its link for a week, never indexed.
+  "/brief/",
   // The addresses these pages had before the UI rebuild. They redirect,
   // but a crawler that follows an old link must be told no at the old
   // address too, not only at the new one.

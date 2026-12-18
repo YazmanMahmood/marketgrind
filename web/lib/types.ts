@@ -273,6 +273,29 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** The weekly brief (`/api/v1/brief/weekly`). */
+export interface WeeklyBrief {
+  business: string;
+  weekEnding: string;
+  currency: string;
+  items: Array<{
+    articleId: number;
+    title: string;
+    why: string;
+    urgent: boolean;
+    source: string | null;
+    publishedAt: string | null;
+  }>;
+  exposureLow: number;
+  exposureHigh: number;
+  priced: number;
+  canPrice: boolean;
+  totalItems: number;
+  urgentCount: number;
+  upcoming: CalendarEvent[];
+  sharedUntil: string | null;
+}
+
 /** A hypothetical priced by the same formula as a real estimate. */
 export interface WhatIf {
   scenarios: Array<{ key: string; label: string; unit: string }>;

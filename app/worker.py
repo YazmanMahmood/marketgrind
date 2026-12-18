@@ -380,6 +380,13 @@ def price_watches() -> None:
     _job("price_watches", lambda db: len(check_all(db)))
 
 
+def weekly_briefs() -> None:
+    """Send the weekly brief to readers whose Monday digest hour is now."""
+    from app.users.weekly_brief import send_due
+
+    _job("weekly_briefs", send_due)
+
+
 def prune_logs() -> None:
     """Once a night: drop the operational rows nobody will read again."""
     from app.maintenance import prune
@@ -571,6 +578,16 @@ def build_scheduler() -> BlockingScheduler:
         coalesce=True,
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=9),
+    )
+    scheduler.add_job(
+        weekly_briefs,
+        trigger="cron",
+        minute=5,
+        id="weekly_briefs",
+        name="Send weekly briefs at each reader's Monday digest hour",
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=1800,
     )
     scheduler.add_job(
         prune_logs,
