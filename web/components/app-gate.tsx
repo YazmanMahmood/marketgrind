@@ -35,6 +35,12 @@ export function AppGate({ children }: { children: React.ReactNode }) {
     if (data?.csrfToken) setCsrfToken(data.csrfToken);
   }, [data?.csrfToken]);
 
+  // The reader is here. Once per load of the app, after `me` answers; the
+  // server keeps the "new since your last visit" line steady within a visit.
+  useEffect(() => {
+    if (data?.id) void api.recordVisit().catch(() => undefined);
+  }, [data?.id]);
+
   // Whose conventions money and dates are written in. Set before the first
   // private page renders, so no figure is painted in the wrong separators.
   setViewerCountry(data?.business?.country ?? null);

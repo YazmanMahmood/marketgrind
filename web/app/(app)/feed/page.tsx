@@ -11,7 +11,9 @@ import {
   Card,
   CardBody,
   EmptyState,
+  NewDivider,
   PageHeader,
+  dividerIndex,
   Segmented,
   SkeletonRows,
   useToast,
@@ -101,6 +103,7 @@ function Feed() {
 
   const items = feed.data?.pages.flatMap((page) => page.items) ?? [];
   const total = feed.data?.pages[0]?.total ?? 0;
+  const divider = dividerIndex(items);
 
   // j and k walk the rows by moving focus, so Enter opens the focused one
   // with no extra code and a screen reader announces each as it arrives.
@@ -234,8 +237,11 @@ function Feed() {
         <>
           <Card>
             <CardBody className="py-1">
-              {items.map((marketEvent) => (
-                <EventCard key={marketEvent.id} event={marketEvent} expandable />
+              {items.map((marketEvent, index) => (
+                <div key={marketEvent.id}>
+                  {index === divider && <NewDivider count={divider} />}
+                  <EventCard event={marketEvent} expandable />
+                </div>
               ))}
             </CardBody>
           </Card>

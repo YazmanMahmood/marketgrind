@@ -89,7 +89,14 @@ def me(user: User, csrf_token: str) -> schemas.MeOut:
         is_admin=user.is_admin,
         csrf_token=csrf_token,
         business=business(user),
+        last_visit_at=_visit_line(user),
     )
+
+
+def _visit_line(user):
+    from app.users import visits
+
+    return visits.since(user)
 
 
 def source(article: Article) -> schemas.SourceOut | None:
@@ -341,8 +348,12 @@ def event(
     estimate: ImpactEstimate | None = None,
     with_facts: bool = False,
     reading=None,
+    since=None,
 ) -> schemas.EventOut:
-    """One development. `why` is the sentence the reader sees, not a code."""
+    """One development. `why` is the sentence the reader sees, not a code.
+
+    `since` is the reader's last-visit line; an item matched after it is new.
+    """
     from app.users.feed import explain_match
 
     return schemas.EventOut(
@@ -362,6 +373,12 @@ def event(
         matched_value=match.matched_value if match is not None else None,
         read=bool(match is not None and match.read_at),
         saved=bool(match is not None and match.bookmarked_at),
+        is_new=bool(
+            since is not None
+            and match is not None
+            and match.matched_at is not None
+            and match.matched_at > since
+        ),
         facts=[fact(row) for row in article.facts] if with_facts else [],
         impact=impact(estimate),
         implication=implication(reading),
@@ -675,7 +692,7 @@ def social_finding(row) -> schemas.SocialFindingOut:
     )
 
 
-def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
+def overview(data, currency: str = DEFAULT_CURRENCY, since=None) -> schemas.OverviewOut:
     """The overview, already assembled and ranked by `app/users/overview.py`.
 
     Exposure is converted to a percentage as well as an amount. The
@@ -699,11 +716,18 @@ def overview(data, currency: str = DEFAULT_CURRENCY) -> schemas.OverviewOut:
             currency=currency,
             can_price=data.can_price,
         ),
-        risks=[event(i.article, i.match, i.estimate, reading=i.implication) for i in data.risks],
-        opportunities=[
-            event(i.article, i.match, i.estimate, reading=i.implication) for i in data.opportunities
+        risks=[
+            event(i.article, i.match, i.estimate, reading=i.implication, since=since)
+            for i in data.risks
         ],
-        recent=[event(i.article, i.match, i.estimate, reading=i.implication) for i in data.recent],
+        opportunities=[
+            event(i.article, i.match, i.estimate, reading=i.implication, since=since)
+            for i in data.opportunities
+        ],
+        recent=[
+            event(i.article, i.match, i.estimate, reading=i.implication, since=since)
+            for i in data.recent
+        ],
         indicators=[indicator(i) for i in data.indicators],
         companies=[
             schemas.CompanyMentionOut(

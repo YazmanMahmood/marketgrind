@@ -304,6 +304,8 @@ export interface MarketEvent {
   matchedValue: string | null;
   read: boolean;
   saved: boolean;
+  /** Matched after the reader's last visit. */
+  isNew?: boolean;
   facts: Fact[];
   impact: Impact | null;
   /**

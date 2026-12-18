@@ -291,8 +291,12 @@ def geo_lists(_user: User = Depends(require_api_user)) -> dict:
 def overview(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
     from app.users import overview as overview_module
 
+    from app.users import visits
+
     currency = user.profile.currency if user.profile else countries.DEFAULT_CURRENCY
-    return serialise.overview(overview_module.build(db, user), currency)
+    return serialise.overview(
+        overview_module.build(db, user), currency, since=visits.since(user)
+    )
 
 
 # -- business impact ---------------------------------------------------------
@@ -368,17 +372,30 @@ def feed(
     limit: int = Query(25, ge=1, le=100),
 ):
     from app.users import feed as feed_module
+    from app.users import visits
 
     items, total = feed_module.browse(
         db, user, topic=topic, urgency=urgency, unread_only=unread,
         bookmarked_only=saved, search=q, offset=offset, limit=limit,
     )
     return schemas.FeedOut(
-        items=[serialise.event(item.article, item.match) for item in items],
+        items=[
+            serialise.event(item.article, item.match, since=visits.since(user))
+            for item in items
+        ],
         total=total,
         offset=offset,
         limit=limit,
     )
+
+
+@router.post("/visits", response_model=schemas.VisitOut, dependencies=[Depends(require_csrf)])
+def record_visit(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """The reader is here. Moves the end of their visit forward, and starts
+    a new one after half an hour away. Answers with the "new since" line."""
+    from app.users import visits
+
+    return schemas.VisitOut(since=visits.record(db, user))
 
 
 @router.get("/search", response_model=schemas.SearchOut)

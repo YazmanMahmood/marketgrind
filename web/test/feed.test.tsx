@@ -117,3 +117,30 @@ describe("opening an item in place", () => {
     expect(screen.getByRole("button", { name: "Close Diesel up Rs5 a litre" })).toHaveAttribute("aria-expanded", "true");
   });
 });
+
+describe("new since your last visit", () => {
+  it("draws one line under what is new, and says how many", async () => {
+    mocks.feed.mockResolvedValue({
+      items: [
+        { ...EVENT, id: 1, title: "First new", isNew: true },
+        { ...EVENT, id: 2, title: "Second new", isNew: true },
+        { ...EVENT, id: 3, title: "Seen before", isNew: false },
+      ],
+      total: 3,
+      offset: 0,
+      limit: 25,
+    });
+    mount();
+    const line = await screen.findByRole("separator", { name: "2 new since your last visit" });
+    expect(line).toBeInTheDocument();
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
+  });
+
+  it("draws nothing when everything is new or nothing is", async () => {
+    const { dividerIndex } = await import("@/components/ui/new-divider");
+    expect(dividerIndex([{ isNew: true }, { isNew: true }])).toBe(-1);
+    expect(dividerIndex([{ isNew: false }, { isNew: true }])).toBe(-1);
+    expect(dividerIndex([{ isNew: true }, { isNew: false }])).toBe(1);
+    expect(dividerIndex([])).toBe(-1);
+  });
+});

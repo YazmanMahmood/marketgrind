@@ -61,6 +61,11 @@ class User(TimestampMixin, Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     email_verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    #: The end of the reader's current visit to the app, and of the one
+    #: before it. "New since your last visit" is read from these; see
+    #: app/users/visits.py.
+    last_visit_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    previous_visit_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     #: When the matcher last dropped this reader's cached briefs because a
     #: high-urgency story landed on their companies or materials. At most
     #: once in six hours; see app/analysis/refresh.py.

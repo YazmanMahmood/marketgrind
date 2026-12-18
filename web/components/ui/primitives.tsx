@@ -13,6 +13,7 @@ export { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field"
 export { Kpi, isMissing, type KpiTone } from "@/components/ui/kpi";
 export { ListRow, type RowTone } from "@/components/ui/list-row";
 export { MoneyRange } from "@/components/ui/money-range";
+export { NewDivider, dividerIndex } from "@/components/ui/new-divider";
 export { EstimateFootnote, PageHeader } from "@/components/ui/page-header";
 export { Segmented } from "@/components/ui/segmented";
 export {

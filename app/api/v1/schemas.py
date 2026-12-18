@@ -101,9 +101,17 @@ class MeOut(Camel):
     is_admin: bool = False
     csrf_token: str = ""
     business: BusinessOut | None = None
+    #: Where "New since your last visit" draws its line; null on a first visit.
+    last_visit_at: dt.datetime | None = None
 
 
 # -- authentication ----------------------------------------------------------
+
+
+class VisitOut(Camel):
+    """What `POST /visits` answers: the line "new" is drawn at."""
+
+    since: dt.datetime | None = None
 
 
 class SignInIn(Camel):
@@ -863,6 +871,8 @@ class EventOut(Camel):
     matched_value: str | None = None
     read: bool = False
     saved: bool = False
+    #: Matched after the reader's last visit (app/users/visits.py).
+    is_new: bool = False
     facts: list[FactOut] = Field(default_factory=list)
     impact: ImpactOut | None = None
     #: Present only where a reading exists and says something. Never filler.

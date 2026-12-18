@@ -267,6 +267,9 @@ export const api = {
 
   feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
 
+  /** The reader is here; returns where "new since your last visit" is drawn. */
+  recordVisit: () => post<{ since: string | null }>("/api/v1/visits"),
+
   /** The command palette's lookup: the reader's own companies, prices and feed items. */
   search: (q: string) => request<SearchResults>(`/api/v1/search?q=${encodeURIComponent(q)}`),
 

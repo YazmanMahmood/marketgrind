@@ -56,6 +56,9 @@ export function EventCard({
       title={event.title}
       why={why}
       meta={[
+        // Matched since the reader's last visit. Words, not a colour, so
+        // it reads the same to a screen reader and in either theme.
+        event.isNew ? "New" : null,
         event.urgency === "high" ? "Urgent" : null,
         event.topic ? label(event.topic) : null,
         event.source?.name ?? null,
