@@ -775,7 +775,7 @@ const CHIP_ON = "rounded-control border px-2.5 py-1 text-small transition-colors
 const CHIP_OFF =
   "rounded-control border px-2.5 py-1 text-small transition-colors border-border bg-surface text-text-muted hover:bg-sunken";
 const INPUT =
-  "mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none";
+  "mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body";
 
 /** Split a comma-separated form value into its items, trimmed and non-empty. */
 function items(value: string): string[] {
@@ -993,7 +993,7 @@ function ChipsField({
               }
             }}
             placeholder="Something else"
-            className="w-full rounded-control border border-border bg-surface px-2.5 py-1 text-small outline-none"
+            className="w-full rounded-control border border-border bg-surface px-2.5 py-1 text-small"
           />
           <Button type="button" variant="ghost" onClick={add}>
             Add
@@ -1101,7 +1101,7 @@ function CommodityPicker({
           }}
           aria-label="Something else you buy"
           placeholder="Something else you buy"
-          className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body outline-none focus:border-border-control"
+          className="w-full rounded-control border border-border bg-surface px-3 py-1.5 text-body focus:border-border-control"
         />
         <Button type="button" onClick={add}>
           Add

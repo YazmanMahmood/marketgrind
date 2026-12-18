@@ -30,8 +30,13 @@ describe("Button", () => {
       </Button>
     );
     const button = screen.getByRole("button");
-    expect(button).toBeDisabled();
+    // Not disabled: a disabled button drops focus to the page. It refuses
+    // the press instead, and says it is busy.
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAttribute("aria-busy", "true");
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
     expect(screen.getByText("Working")).toBeInTheDocument();
   });
 

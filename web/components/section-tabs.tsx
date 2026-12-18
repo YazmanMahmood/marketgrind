@@ -36,7 +36,10 @@ export function SectionTabs({
     >
       <Tabs.List aria-label={`${section.label} sections`} className={TAB_LIST}>
         {section.tabs.map((tab) => (
-          <Tabs.Trigger key={tab.href} value={tab.href} className={TAB_TRIGGER}>
+          // No panel follows these tabs: each one is a route, and the page
+          // itself is the panel. Radix would point aria-controls at a
+          // content id that does not exist, which an audit rightly flags.
+          <Tabs.Trigger key={tab.href} value={tab.href} className={TAB_TRIGGER} aria-controls={undefined}>
             {tab.label}
           </Tabs.Trigger>
         ))}

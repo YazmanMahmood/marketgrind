@@ -32,11 +32,23 @@ export function Button({
   return (
     <button
       {...props}
-      disabled={disabled || loading}
+      // Loading does not disable: a disabled button drops keyboard focus to
+      // the page, and the reader who pressed Save would find their next
+      // Enter going nowhere. It announces busy, refuses the click, and
+      // keeps the focus where it was.
+      disabled={disabled}
+      aria-disabled={disabled || loading || undefined}
       aria-busy={loading || undefined}
+      onClick={(event) => {
+        if (loading) {
+          event.preventDefault();
+          return;
+        }
+        props.onClick?.(event);
+      }}
       className={cn(
         "relative inline-flex items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap",
-        "transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50",
+        "transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-progress",
         size === "md" ? "h-9 px-3 text-body pointer-coarse:h-10" : "h-8 px-2.5 text-small pointer-coarse:h-10",
         variant === "primary" && "bg-primary text-on-primary hover:bg-primary/90",
         variant === "secondary" && "border border-border bg-surface text-text hover:bg-sunken",

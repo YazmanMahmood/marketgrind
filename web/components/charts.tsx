@@ -6,10 +6,26 @@ import dynamic from "next/dynamic";
 // Loaded when the first chart renders, not with every page: echarts is the
 // largest thing in the bundle by a distance, and the feed, the settings and
 // the onboarding never draw one.
-const ReactECharts = dynamic(() => import("echarts-for-react"), {
+const LazyECharts = dynamic(() => import("echarts-for-react"), {
   ssr: false,
-  loading: () => <div className="h-full min-h-[6rem] w-full animate-pulse rounded-control bg-border/60" />,
+  loading: () => <div className="h-full w-full animate-pulse rounded-control bg-border/60" />,
 });
+
+/**
+ * The chart in a box of its final height. The library loads on first use,
+ * and its placeholder used to be a short grey bar that the chart then
+ * pushed aside: a layout shift three seconds into every page with a
+ * chart. The box takes the height the chart will have, so the placeholder
+ * and the chart occupy the same space.
+ */
+function ReactECharts(props: React.ComponentProps<typeof LazyECharts>) {
+  const height = props.style?.height ?? 160;
+  return (
+    <div style={{ height }} className="w-full">
+      <LazyECharts {...props} style={{ ...props.style, height: "100%" }} />
+    </div>
+  );
+}
 
 import { axisStyle, chartBase, useChartPalette } from "@/lib/chart-theme";
 import { fullDate, percent, shortDate, label as labelOf } from "@/lib/format";

@@ -130,7 +130,7 @@ function SourcesPage() {
               formEvent.preventDefault();
               update({ q: draft.trim() || undefined });
             }}
-            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-control border border-border px-2.5 py-1.5 focus-within:border-border-control"
+            className="flex min-w-[14rem] flex-1 items-center gap-2 rounded-control border border-border px-2.5 py-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
           >
             <Search className="h-3.5 w-3.5 shrink-0 text-text-subtle" aria-hidden="true" />
             <input

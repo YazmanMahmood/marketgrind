@@ -32,7 +32,7 @@ export function PageHeader({
         )}
         {lede && <p className="mt-1.5 max-w-xl text-body text-text-subtle">{lede}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="min-w-0 max-w-full">{action}</div>}
     </header>
   );
 }

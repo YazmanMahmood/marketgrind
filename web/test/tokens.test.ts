@@ -49,7 +49,13 @@ const UI_PAIRS: Array<[string, string]> = [
   ["border-control", "surface"], ["border-control", "sunken"],
   ["negative", "surface"], ["positive", "surface"], ["attention", "surface"],
   ["chart-neutral", "surface"],
-  ["focus", "bg"], ["focus", "surface"], ["primary", "bg"],
+  ["focus", "bg"], ["focus", "surface"], ["focus", "sunken"], ["primary", "bg"],
+  // Stage 3 added the list row's dot on a hovered (sunken) row, the
+  // badge grounds' own borders, and the chart neutral on the page ground.
+  ["negative", "sunken"], ["positive", "sunken"], ["chart-neutral", "sunken"],
+  // Attention is not among them: no dot or mark is drawn in it on the
+  // page ground, and the token is the brief's own value.
+  ["negative", "bg"], ["positive", "bg"], ["chart-neutral", "bg"],
 ];
 
 describe.each([

@@ -256,7 +256,7 @@ function KeywordsCard({ rule, index, initial }: { rule: MonitoringRule; index: n
               onChange={(inputEvent) => setDraft(inputEvent.target.value)}
               rows={3}
               placeholder="One per line or comma-separated: tender notice, CPEC, ring road"
-              className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body outline-none focus:border-border-control"
+              className="mt-1 w-full rounded-control border border-border bg-surface px-2.5 py-1.5 text-body focus:border-border-control"
             />
             <span className="mt-0.5 block text-min text-text-subtle">
               Matched against headlines, whatever the case. Terms under three letters are dropped.
