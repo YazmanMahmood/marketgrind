@@ -556,10 +556,14 @@ is stored.** The Gemini API terms forbid storing, caching or analysing
 grounded results and forbid building an index from the links; until 17
 December 2026 a nightly job did exactly that, and it has been removed with
 the rows it wrote (migration `e3f4a5b6c7d8`). What exists instead is **"Check latest posts"** on each
-confirmed competitor: one grounded call, on the model whose free tier
-includes grounding (`GEMINI_GROUNDING_MODEL`, gemini-2.5-flash), when the
-reader presses the button, under a per-reader and a global daily cap below
-the quota (`GROUNDED_CHECKS_PER_USER_PER_DAY`, `GROUNDED_CHECKS_PER_DAY`).
+confirmed competitor: one grounded call (`GEMINI_GROUNDING_MODEL`,
+gemini-3.5-flash-lite) when the reader presses the button, under a
+per-reader and a global daily cap (`GROUNDED_CHECKS_PER_USER_PER_DAY`,
+`GROUNDED_CHECKS_PER_DAY`). Search grounding on current Gemini models is a
+paid-tier feature (5,000 searches a month included, then $14 per 1,000;
+the free-tier model, gemini-2.5-flash, is closed to new keys as of 18
+December 2026), so the Gemini project needs billing enabled; without it the
+button says so instead of "try again tomorrow".
 The answer -- each post's platform, text, link and date, labelled "found by
 Google Search" or "model's own, unverified"; the model's summary, labelled
 "AI summary of search results"; and Google's Search Suggestions block,

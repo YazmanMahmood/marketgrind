@@ -276,11 +276,43 @@ def test_everyones_daily_cap_stops_every_reader() -> None:
     assert search.latest_posts(8, COMPANY, client=client, resolver=lambda uri: uri).limited
 
 
-def test_a_429_from_the_provider_reads_as_the_limit() -> None:
+def test_a_429_from_the_provider_names_both_things_it_could_mean() -> None:
+    """Google's 429 does not say whether the day is spent or the plan has no
+    grounding at all, and on 18 December 2026 a free key got this on its
+    first call of the day. "Try again tomorrow" would have been wrong every
+    day; the message says both and what fixes the second."""
     _reset_limits()
     client = _grounded(None, ok=False, error="HTTP 429: RESOURCE_EXHAUSTED, exceeded your current quota")
     report = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
-    assert report.limited and report.limitation == search.LIMIT_MESSAGE and report.found == []
+    assert report.limited and report.limitation == search.PROVIDER_LIMIT_MESSAGE
+    assert report.found == []
+    assert "billing" in report.limitation and "spent" in report.limitation
+
+
+def test_a_retired_model_is_said_as_such_rather_than_as_a_limit() -> None:
+    """gemini-2.5-flash answers new keys with this 404. Nothing about
+    tomorrow changes it, so it must not read as a daily limit, and the
+    operator is told which setting to change."""
+    _reset_limits()
+    client = _grounded(
+        None,
+        ok=False,
+        error="HTTP 404: This model models/gemini-2.5-flash is no longer available to new users.",
+    )
+    report = search.latest_posts(7, COMPANY, client=client, resolver=lambda uri: uri)
+    assert report.limited and report.limitation == search.MODEL_UNAVAILABLE_MESSAGE
+    assert "GEMINI_GROUNDING_MODEL" in report.limitation
+
+
+def test_the_in_process_cap_still_reads_as_the_daily_limit() -> None:
+    """The one case where "tomorrow" is certainly true: this process counted
+    the day's checks itself."""
+    _reset_limits()
+    client = _grounded({"posts": [], "summary": ""})
+    for _ in range(search.CHECKS_BY_USER.limit):
+        search.latest_posts(9, COMPANY, client=client, resolver=lambda uri: uri)
+    report = search.latest_posts(9, COMPANY, client=client, resolver=lambda uri: uri)
+    assert report.limited and report.limitation == search.LIMIT_MESSAGE
 
 
 def test_nothing_found_is_said_without_a_summary() -> None:

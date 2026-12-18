@@ -349,6 +349,27 @@ def discover(company: TrackedCompany, client=None, resolver=resolve) -> Report:
 
 LIMIT_MESSAGE = "Daily limit reached for checking posts. Try again tomorrow."
 
+#: Google refused for quota. Its 429 does not say which quota, and there are
+#: two it could be: the day's grounded searches are spent, or this key's
+#: plan has none -- Search grounding on the current models is a paid-tier
+#: feature, and the one model whose free tier had it is closed to new keys
+#: (checked 18 December 2026). Both possibilities are said, because
+#: "try again tomorrow" to somebody whose plan will never allow it is a
+#: message that is wrong every day.
+PROVIDER_LIMIT_MESSAGE = (
+    "Google refused the search for quota. Either today's grounded searches are "
+    "spent, or this Gemini key's plan does not include Google Search grounding, "
+    "which on current models needs billing enabled on the Gemini project."
+)
+
+#: The configured model is not offered to this key. Said as what it is,
+#: rather than as a limit, because nothing about tomorrow will change it.
+MODEL_UNAVAILABLE_MESSAGE = (
+    "The model configured for checking posts is not available to this Gemini "
+    "key. Set GEMINI_GROUNDING_MODEL to a current model, such as "
+    "gemini-3.5-flash-lite."
+)
+
 #: The two caps, counted in this process over a sliding day. Per reader,
 #: because one impatient reader must not spend everybody's allowance; for
 #: everyone, kept under the grounding quota of the free tier.
@@ -365,6 +386,16 @@ def _rate_refused(result_error: str | None) -> bool:
 
 
 _REFUSED = re.compile(r"\brate[ -]?limit|\bquota\b|\b429\b|RESOURCE_EXHAUSTED", re.I)
+
+
+def _model_gone(result_error: str | None) -> bool:
+    """Google's 404 for a model this key may not call: retired for new users,
+    renamed, or never offered on this API version."""
+    text = result_error or ""
+    return "404" in text and bool(_GONE.search(text))
+
+
+_GONE = re.compile(r"no longer available|is not found|not supported for generateContent", re.I)
 
 
 def latest_posts(user_id: int, company: TrackedCompany, client=None, resolver=resolve) -> Report:
@@ -384,8 +415,14 @@ def latest_posts(user_id: int, company: TrackedCompany, client=None, resolver=re
     client = client or GeminiClient(model=get_settings().gemini_grounding_model)
     report = discover(company, client=client, resolver=resolver)
     report.checked_at = utc_now()
-    if report.limitation and _rate_refused(report.limitation):
-        report.limitation = LIMIT_MESSAGE
+    if report.limitation and _model_gone(report.limitation):
+        log.warning("grounding model unavailable", extra={"detail": report.limitation[:300]})
+        report.limitation = MODEL_UNAVAILABLE_MESSAGE
+        report.limited = True
+        report.found = []
+        report.summary = ""
+    elif report.limitation and _rate_refused(report.limitation):
+        report.limitation = PROVIDER_LIMIT_MESSAGE
         report.limited = True
         report.found = []
         report.summary = ""
