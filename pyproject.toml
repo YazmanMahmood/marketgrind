@@ -38,6 +38,9 @@ dependencies = [
     # Browser collection of public LinkedIn pages (app/social/browser.py).
     # Off by default; the fetchers extra brings the headless browser driver.
     "scrapling[fetchers]>=0.5,<1.0",
+    # Guest reading of public Instagram profiles (app/social/instagram.py).
+    # On by default as the interim for the Gemini search path; never logs in.
+    "instaloader>=4.16,<5.0",
 ]
 
 [project.optional-dependencies]

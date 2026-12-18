@@ -113,6 +113,20 @@ class Settings(BaseSettings):
     social_browser_collection: bool = False
     browser_timeout_seconds: float = Field(default=60.0, gt=0)
 
+    # -- Instagram guest reading --------------------------------------------
+    # Reading a competitor's public Instagram profile as a guest through
+    # instaloader (app/social/instagram.py). Against Instagram's terms, like
+    # the browser path above, and unlike it on by default: the user chose it
+    # on 18 December 2026 as the interim while the Gemini search path waits
+    # for a paid tier ("use instaloader for now, we will change it later").
+    # Never signs in. One page of posts per profile, profiles read one at a
+    # time with a pause between them, because guest reading is throttled per
+    # address and a burst gets the address blocked for everyone.
+    instagram_collection: bool = True
+    instagram_max_posts: int = Field(default=12, ge=1, le=50)
+    instagram_pause_seconds: float = Field(default=30.0, ge=0)
+    instagram_timeout_seconds: float = Field(default=60.0, gt=0)
+
     # -- Email --------------------------------------------------------------
     # "console" writes the message to the log instead of sending it. It is the
     # default so that development can never email a real person by accident.

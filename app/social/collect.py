@@ -30,7 +30,7 @@ from app.logging import get_logger
 from app.models.enums import SocialPlatform, SocialVerification
 from app.models.social import CompanySocialProfile, SocialPost
 from app.models.user import TrackedCompany
-from app.social import browser, platforms, youtube
+from app.social import browser, instagram, platforms, youtube
 
 log = get_logger("social")
 
@@ -147,6 +147,20 @@ def for_company(db: Session, company: TrackedCompany, client=None) -> Report:
                 continue
             report.collected += len(rendered.posts)
             report.new += store(db, profile, rendered.posts)
+            continue
+
+        if profile.platform is SocialPlatform.INSTAGRAM:
+            # Only reachable when the operator switched the guest reader on;
+            # `collectable_profiles` asked the table.
+            read = instagram.collect(profile.handle)
+            if read.account_id and not profile.platform_account_id:
+                profile.platform_account_id = read.account_id[:120]
+                db.commit()
+            if not read.ok:
+                report.note(profile, read.limitation)
+                continue
+            report.collected += len(read.posts)
+            report.new += store(db, profile, read.posts)
             continue
 
         if profile.platform is not SocialPlatform.YOUTUBE:

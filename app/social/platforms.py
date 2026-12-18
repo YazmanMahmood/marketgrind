@@ -69,6 +69,10 @@ class Platform:
     #: because what is *reachable* and what is *lawful* are different
     #: questions and this flag answers only the first.
     browser_readable: bool = False
+    #: The settings attribute that, when true, lets this platform be read
+    #: although `collection` says it may not be: the operator's written
+    #: decision to go past the platform's terms. Empty means no such switch.
+    switch: str = ""
 
     @property
     def available(self) -> bool:
@@ -89,17 +93,18 @@ class Platform:
 def limitation_for(platform: Platform) -> str:
     """Why this platform cannot be read right now, or "" if it can.
 
-    The lawful method first. Failing that, the browser path -- but only if
-    the operator has turned it on in settings, which is the one place that
-    decision is made. The sentence a reader sees therefore changes when the
-    setting does, without any other file knowing the setting exists.
+    The lawful method first. Failing that, the platform's operator switch --
+    the browser path for LinkedIn, the guest reader for Instagram -- but only
+    if it is on in settings, which is the one place that decision is made.
+    The sentence a reader sees therefore changes when the setting does,
+    without any other file knowing the setting exists.
     """
     if platform.available:
         return ""
-    if platform.browser_readable:
+    if platform.switch:
         from app.config import get_settings
 
-        if get_settings().social_browser_collection:
+        if getattr(get_settings(), platform.switch):
             return ""
     return platform.collection
 
@@ -135,20 +140,30 @@ PLATFORMS: tuple[Platform, ...] = (
         label="Instagram",
         hosts=("instagram.com",),
         path=re.compile(r"^/([A-Za-z0-9._]{2,30})/?$"),
-        # Free, and genuinely available: Business Discovery returns another
-        # professional account's public metadata and media. It needs an
-        # Instagram Business account of our own and a Facebook app -- both
-        # free -- and the target has to be a Business or Creator account,
-        # which most real companies are. Collection is not built yet; the
-        # route exists.
-        collection="",
-        setup=(
-            "Needs an Instagram Business account and a Facebook app, both "
-            "free. Only reaches accounts that are themselves Business or "
-            "Creator accounts. A browser does not help: the public profile "
-            "shows follower and post counts and no posts (checked 9 "
-            "December 2026)."
+        # The sanctioned route is Business Discovery: free, but it needs an
+        # Instagram Business account of our own and a Meta app, and reaches
+        # only Business or Creator accounts. It is not built. What is built
+        # is app/social/instagram.py, which reads a public profile as a
+        # guest through instaloader -- against the terms, and switched on by
+        # INSTAGRAM_COLLECTION as the user's interim decision of 18 December
+        # 2026, until the Gemini search path has a paid tier behind it.
+        collection=(
+            "Instagram's terms forbid automated collection, and its own route "
+            "(Business Discovery) needs a Business account and a Meta app that "
+            "nobody has set up. A guest reader is built but switched off "
+            "(INSTAGRAM_COLLECTION). Turning it on is the operator's decision, "
+            "not the product's."
         ),
+        setup=(
+            "The sanctioned route needs an Instagram Business account and a "
+            "Facebook app, both free, and only reaches accounts that are "
+            "themselves Business or Creator accounts. A browser does not help: "
+            "the public profile shows follower and post counts and no posts "
+            "(checked 9 December 2026); instaloader reads the same page's data "
+            "endpoints as a guest, throttled, and sees a public account's "
+            "recent posts (checked 18 December 2026)."
+        ),
+        switch="instagram_collection",
     ),
     Platform(
         key=SocialPlatform.LINKEDIN,
@@ -163,6 +178,7 @@ PLATFORMS: tuple[Platform, ...] = (
             "it on is the operator's decision, not the product's."
         ),
         browser_readable=True,
+        switch="social_browser_collection",
     ),
     Platform(
         key=SocialPlatform.X,

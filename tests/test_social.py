@@ -126,9 +126,11 @@ EXPECTED = {
     # Data API: an API key, a published quota, another channel's public
     # uploads. The only one that is open with nothing else attached.
     SocialPlatform.YOUTUBE: {"available": True, "needs_setup": False},
-    # Business Discovery: free, but it wants an Instagram Business account
-    # and a Facebook app of our own, and only reaches professional accounts.
-    SocialPlatform.INSTAGRAM: {"available": True, "needs_setup": True},
+    # Business Discovery would be the lawful route -- free, but it wants an
+    # Instagram Business account and a Facebook app of our own -- and is
+    # not built. What is built is a guest reader behind INSTAGRAM_COLLECTION
+    # (app/social/instagram.py), which is a switch, not availability.
+    SocialPlatform.INSTAGRAM: {"available": False, "needs_setup": True},
     # Page Public Content Access exists; the App Review behind it is the
     # obstacle, so this stays unavailable until somebody passes it.
     SocialPlatform.FACEBOOK: {"available": False, "needs_setup": True},
@@ -168,9 +170,10 @@ def test_every_platform_states_whether_collection_is_possible() -> None:
 def test_what_can_be_collected_today_without_paying() -> None:
     """Two of the five, and neither costs money.
 
-    YouTube needs only a key. Instagram needs a business account and an app,
-    which are free to create. The other three are a paid API, an App Review
-    that is refused more often than granted, and a flat no.
+    YouTube needs only a key. Instagram is read as a guest because the
+    operator switch defaults on (the user's interim decision of 18 December
+    2026). The other three are a paid API, an App Review that is refused
+    more often than granted, and a switch that defaults off.
     """
     assert {p.key for p in platforms.collectable()} == {
         SocialPlatform.YOUTUBE,

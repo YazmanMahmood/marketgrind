@@ -94,8 +94,8 @@ def test_the_switch_does_not_make_the_walled_platforms_readable(switched_on) -> 
         assert not platform.browser_readable
         assert not platforms.readable(platform)
         assert "browser does not help" in platforms.limitation_for(platform)
-    # Instagram has a lawful route and so is "available"; the browser
-    # finding lives in its setup note instead.
+    # Instagram has its own switch and its own reader; the browser finding
+    # lives in its setup note, beside what the guest reader does see.
     assert "browser does not help" in platforms.by_key(SocialPlatform.INSTAGRAM).setup
 
 

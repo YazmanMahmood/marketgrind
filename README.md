@@ -530,14 +530,17 @@ nothing. `evidence_url` -- the page of theirs the link was found on -- is
 required on every stored account, so "how do you know this is theirs?" always
 has an answer a reader can open.
 
-**Collection** reads only the accounts a platform offers a lawful method for,
-through that platform's own API. Nothing is scraped, no login is bypassed, no
-page is fetched that was not offered an endpoint. Today that is YouTube.
+**Collection** reads the accounts a platform offers a lawful method for,
+through that platform's own API -- today that is YouTube -- plus the two
+guest readers the operator has switched on in writing (LinkedIn's browser
+path, off by default; Instagram's instaloader path, on by default since 18
+December 2026 as the interim for the Gemini search path, which needs a paid
+tier). No login is ever bypassed or performed.
 
 | Platform | Can we collect? | What it takes |
 |---|---|---|
 | YouTube | Yes | A free API key, open quota |
-| Instagram | Yes, via Business Discovery | Your own IG Business account and a Facebook app |
+| Instagram | As a guest, while `INSTAGRAM_COLLECTION=true` | Nothing; against Instagram's terms, throttled per address, public accounts only. The sanctioned route (Business Discovery) is not built |
 | Facebook | Only with Page Public Content Access | An App Review that is refused more often than granted |
 | X | Pay per read | Paid from the first call |
 | LinkedIn | Only if you switch it on | Its terms forbid it; `SOCIAL_BROWSER_COLLECTION=true` reads the public page in a headless browser anyway |
@@ -582,6 +585,17 @@ same browser on 9 December 2026: Facebook shows a sign-in wall, Instagram
 shows counts and no posts, X shows "0 posts". No scraper changes that, and
 the platform table says so beside each one. Install the browser once with
 `.venv\Scripts\scrapling install`.
+
+**Instagram guest reading** (`app/social/instagram.py`) reads a public
+profile's recent posts through instaloader: caption, permalink, date, like
+and comment counts, a view count on videos. It is on by default because the
+user chose it on 18 December 2026 as the interim while the Gemini search
+path waits for a paid tier; `INSTAGRAM_COLLECTION=false` turns it off. It
+never signs in (a test reads the module for any such call), reads one page
+of posts per profile with a pause between profiles, and reports a private
+account, a sign-in wall or a throttle on the account rather than retrying.
+Checked the same day: a public company profile reads in four to nine
+seconds; a private one answers "login required" and is recorded as private.
 
 A competitor's own **newsroom** is collected too, as an ordinary source at
 tier 5, credibility 65: believed about its own announcements, ranked below
