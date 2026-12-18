@@ -19,16 +19,38 @@ from app.web.deps import current_user
 from app.web.security import SESSION_COOKIE, csrf_ok, read_session
 
 
-def require_api_user(user: User | None = Depends(current_user)) -> User:
-    """The signed-in user, or 401.
+def require_person(user: User | None = Depends(current_user)) -> User:
+    """The signed-in person, or 401.
 
     A JSON 401 rather than the 303 the HTML pages use. `fetch` follows
     redirects, so a redirect here would hand the client a login page with a
     200 and no way to tell it apart from data.
+
+    For what is the person's own -- their password, sessions, email settings,
+    their account -- never the business they read.
     """
     if user is None:
         raise HTTPException(status_code=401, detail="Not signed in.")
     return user
+
+
+def require_api_user(request: Request, person: User = Depends(require_person)) -> User:
+    """The business this person reads: their team owner's, or their own.
+
+    Every route about the business -- the feed, the profile, competitors,
+    costs -- takes this. A team member is resolved to the owner's account
+    (app/users/teams.py), and the person is kept on `request.state.person`
+    so a change can be written to the audit log under who really made it.
+    """
+    from app.users.teams import business_of
+
+    request.state.person = person
+    return business_of(person)
+
+
+def person_of(request: Request, fallback: User) -> User:
+    """Who is really asking, for the audit log."""
+    return getattr(request.state, "person", None) or fallback
 
 
 def client_ip(request: Request) -> str:

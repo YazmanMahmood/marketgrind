@@ -61,6 +61,16 @@ class User(TimestampMixin, Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     email_verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    #: The account whose business this one reads, when it is a team member
+    #: (app/users/teams.py). Null for an owner or a reader on their own.
+    business_owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    #: "member" when on someone's team; null otherwise.
+    team_role: Mapped[str | None] = mapped_column(String(10))
+    business_owner: Mapped["User | None"] = relationship(
+        remote_side="User.id", foreign_keys=[business_owner_id]
+    )
     #: The end of the reader's current visit to the app, and of the one
     #: before it. "New since your last visit" is read from these; see
     #: app/users/visits.py.

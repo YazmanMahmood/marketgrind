@@ -273,6 +273,15 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** Who reads this business (`/api/v1/team`). */
+export interface Team {
+  ownerEmail: string;
+  youAre: "owner" | "member";
+  members: Array<{ id: number; email: string; name: string | null }>;
+  invites: Array<{ id: number; email: string; expiresAt: string }>;
+  audit: Array<{ at: string; who: string; action: string; detail: Record<string, unknown> }>;
+}
+
 /** The weekly brief (`/api/v1/brief/weekly`). */
 export interface WeeklyBrief {
   business: string;

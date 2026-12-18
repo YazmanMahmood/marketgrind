@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.alerts.render import render_digest, render_immediate
 from app.config import get_settings
@@ -231,7 +231,10 @@ def _deliver(
 
     notification.item_count = len(claimed)
     for match, _ in claimed:
-        match.notified_at = now
+        # Only the match's own reader's: a team member being emailed about
+        # the owner's match must not stop the owner being emailed about it.
+        if match.user_id == user.id:
+            match.notified_at = now
     db.commit()
 
     from app.email import EmailError, EmailMessage
@@ -344,10 +347,33 @@ def compose_digest(
     preview cannot promise an article the send then drops, or the other way
     round. Nothing here claims an article; that happens at send time.
     """
-    pairs = unsent_matches(db, user.id)
+    business_id = getattr(user, "business_owner_id", None) or user.id
+    if business_id == user.id:
+        pairs = unsent_matches(db, user.id)
+    else:
+        # A team member reads the owner's matches. Whether the owner has
+        # been emailed about one is not this person's business, so the
+        # owner's `notified_at` is ignored and only this person's own sent
+        # items are excluded.
+        pairs = member_matches(db, business_id)
     pairs = [(m, a) for m, a in pairs if not already_sent(db, user.id, a.id)]
-    findings = recent_findings(db, user.id)
+    findings = recent_findings(db, business_id)
     return pairs, findings
+
+
+def member_matches(
+    db: Session, owner_id: int, limit: int = MAX_DIGEST_ITEMS
+) -> list[tuple[Match, Article]]:
+    """The owner's recent matches, for a team member's digest."""
+    cutoff = dt.datetime.now(dt.UTC) - DIGEST_WINDOW
+    rows = db.execute(
+        select(Match, Article)
+        .join(Article, Match.article_id == Article.id)
+        .where(Match.user_id == owner_id, Match.matched_at >= cutoff)
+        .order_by(Article.published_at.desc().nullslast(), Match.matched_at.desc())
+        .limit(limit)
+    ).all()
+    return [(match, article) for match, article in rows]
 
 
 def send_digest_to(
@@ -503,6 +529,27 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
         )
         .order_by(Match.matched_at)
     ).all()
+
+    # Team members get the owner's urgent matches on their own switches.
+    # Their own sent items, not the owner's `notified_at`, say whether they
+    # have had one: `_deliver` refuses an article already sent to them.
+    Member = aliased(User)
+    member_rows = db.execute(
+        select(Match, Article, Member)
+        .join(Article, Match.article_id == Article.id)
+        .join(Member, Member.business_owner_id == Match.user_id)
+        .where(
+            Match.matched_at >= cutoff,
+            Member.is_active.is_(True),
+            Member.immediate_alerts_enabled.is_(True),
+            Member.email_suppressed_at.is_(None),
+        )
+        .order_by(Match.matched_at)
+    ).all()
+    rows = [
+        *rows,
+        *[(m, a, u) for m, a, u in member_rows if not already_sent(db, u.id, a.id)],
+    ]
 
     # The urgency test is in Python rather than SQL because an admin's
     # correction overrides the model's judgement, and `effective_urgency` is

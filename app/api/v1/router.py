@@ -41,7 +41,7 @@ from app.api.v1 import schemas, serialise
 # Re-exported on purpose: every route below depends on these, and they
 # live in their own module so app/api/v1/settings.py can use them too.
 from app import ratelimit
-from app.api.v1.deps import client_ip, require_api_user, require_csrf, require_llm_budget
+from app.api.v1.deps import require_person, client_ip, require_api_user, require_csrf, require_llm_budget
 from app.db import get_db
 from app.logging import get_logger
 from app.models.user import User
@@ -62,9 +62,22 @@ log = get_logger("api")
 
 
 @router.get("/me", response_model=schemas.MeOut)
-def me(request: Request, user: User = Depends(require_api_user)):
-    """Who is asking, their business, and the CSRF token for changing things."""
-    return serialise.me(user, csrf_token_for(request))
+def me(request: Request, person: User = Depends(require_person), db: Session = Depends(get_db)):
+    """Who is asking, their business, and the CSRF token for changing things.
+
+    The person's own name and address; the business of their team owner when
+    they are a member, so every page formats and filters for that business.
+    """
+    from app.users.teams import business_of
+
+    out = serialise.me(person, csrf_token_for(request))
+    business = business_of(person)
+    if business is not person:
+        out.business = serialise.business(business)
+        out.company_name = business.company_name
+    has_members = db.scalar(select(User.id).where(User.business_owner_id == person.id).limit(1))
+    out.team_role = person.team_role or ("owner" if has_members else None)
+    return out
 
 
 # -- authentication ----------------------------------------------------------
@@ -519,6 +532,102 @@ def shared_weekly_brief(token: str, db: Session = Depends(get_db)):
     return _brief_out(brief_module.build(db, user))
 
 
+# -- teams ---------------------------------------------------------------------
+
+
+def _team_out(db: Session, business: User, person: User) -> schemas.TeamOut:
+    from app.users import teams
+
+    owner_view = person.id == business.id
+    return schemas.TeamOut(
+        owner_email=business.email,
+        you_are="owner" if owner_view else "member",
+        members=[
+            schemas.TeamMemberOut(id=row.id, email=row.email, name=row.full_name or None)
+            for row in teams.members_of(db, business)
+        ],
+        invites=[
+            schemas.TeamInviteOut(id=row.id, email=row.email, expires_at=row.expires_at)
+            for row in (teams.pending(db, business) if owner_view else [])
+        ],
+        audit=[
+            schemas.AuditEntryOut(
+                at=row.created_at, who=row.actor_email, action=row.action, detail=row.detail or {}
+            )
+            for row in teams.audit_log(db, business, limit=50)
+        ],
+    )
+
+
+@router.get("/team", response_model=schemas.TeamOut)
+def team(request: Request, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """The people who read this business, pending invitations (owner only),
+    and the audit log of changes to the business."""
+    from app.api.v1.deps import person_of
+
+    return _team_out(db, user, person_of(request, user))
+
+
+@router.post("/team/invites", response_model=schemas.TeamInviteCreatedOut, dependencies=[Depends(require_csrf)])
+def invite_member(
+    body: schemas.TeamInviteIn,
+    request: Request,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Invite a colleague by address. Returns a link the owner sends themselves;
+    nothing is emailed from here. It works once, for that address, for seven days."""
+    from app.api.v1.deps import person_of
+    from app.users import teams
+
+    if person_of(request, user).id != user.id:
+        raise HTTPException(status_code=403, detail="Only the owner can invite.")
+    try:
+        row, token = teams.invite(db, user, body.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return schemas.TeamInviteCreatedOut(id=row.id, email=row.email, expires_at=row.expires_at, path=f"/join/{token}")
+
+
+@router.post("/team/join/{token}", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def join_team(token: str, person: User = Depends(require_person), db: Session = Depends(get_db)):
+    """Accept an invitation: from now on this account reads the owner's business."""
+    from app.users import teams
+
+    try:
+        owner = teams.accept(db, person, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return schemas.OkOut(message=f"You are now on {owner.company_name or owner.email}'s team.")
+
+
+@router.post("/team/members/{member_id}/remove", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def remove_member(
+    member_id: int, request: Request, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    from app.api.v1.deps import person_of
+    from app.users import teams
+
+    if person_of(request, user).id != user.id:
+        raise HTTPException(status_code=403, detail="Only the owner can remove a member.")
+    try:
+        member = teams.remove(db, user, member_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return schemas.OkOut(message=f"{member.email} no longer reads this business.")
+
+
+@router.post("/team/leave", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def leave_team(person: User = Depends(require_person), db: Session = Depends(get_db)):
+    from app.users import teams
+
+    try:
+        teams.leave(db, person)
+    except LookupError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return schemas.OkOut(message="You have left the team.")
+
+
 @router.get("/what-if", response_model=schemas.WhatIfOut)
 def what_if(
     user: User = Depends(require_api_user),
@@ -606,7 +715,7 @@ def calendar(
 
 
 @router.post("/visits", response_model=schemas.VisitOut, dependencies=[Depends(require_csrf)])
-def record_visit(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+def record_visit(user: User = Depends(require_person), db: Session = Depends(get_db)):
     """The reader is here. Moves the end of their visit forward, and starts
     a new one after half an hour away. Answers with the "new since" line."""
     from app.users import visits
@@ -1496,6 +1605,7 @@ def undo_dismiss_competitor(
     dependencies=[Depends(require_csrf)],
 )
 def decide_competitor(
+    request: Request,
     company_id: int,
     confirm: bool,
     user: User = Depends(require_api_user),
@@ -1506,6 +1616,11 @@ def decide_competitor(
 
     company = _own_company(db, user, company_id)
     discovery.decide(db, company, confirmed=confirm)
+    from app.api.v1.deps import person_of
+    from app.users.teams import record as _audit
+
+    _audit(db, user, person_of(request, user), "confirmed a competitor" if confirm else "dismissed a suggestion",
+           {"company": company.name})
 
     if not confirm:
         return schemas.OkOut(ok=True, message="We will not suggest that again.")

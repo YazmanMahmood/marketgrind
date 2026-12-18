@@ -103,6 +103,9 @@ class MeOut(Camel):
     business: BusinessOut | None = None
     #: Where "New since your last visit" draws its line; null on a first visit.
     last_visit_at: dt.datetime | None = None
+    #: "owner" when others read this business, "member" when this person reads
+    #: someone else's, null for a reader on their own.
+    team_role: str | None = None
 
 
 # -- authentication ----------------------------------------------------------
@@ -923,6 +926,42 @@ class WeeklyBriefOut(Camel):
 class ShareLinkOut(Camel):
     path: str
     expires_at: dt.datetime
+
+
+class TeamMemberOut(Camel):
+    id: int
+    email: str
+    name: str | None = None
+
+
+class TeamInviteOut(Camel):
+    id: int
+    email: str
+    expires_at: dt.datetime
+
+
+class TeamInviteCreatedOut(TeamInviteOut):
+    #: The link the owner sends; the token in it is shown once.
+    path: str
+
+
+class TeamInviteIn(Camel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class AuditEntryOut(Camel):
+    at: dt.datetime
+    who: str
+    action: str
+    detail: dict = Field(default_factory=dict)
+
+
+class TeamOut(Camel):
+    owner_email: str
+    you_are: str
+    members: list[TeamMemberOut] = Field(default_factory=list)
+    invites: list[TeamInviteOut] = Field(default_factory=list)
+    audit: list[AuditEntryOut] = Field(default_factory=list)
 
 
 class WhatIfScenarioOut(Camel):

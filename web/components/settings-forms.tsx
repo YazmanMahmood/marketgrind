@@ -13,6 +13,7 @@ import {
   PageHeader,
   Skeleton,
 } from "@/components/ui/primitives";
+import { TeamCard } from "@/components/team-card";
 import { ApiError, api } from "@/lib/api";
 import { fullDate } from "@/lib/format";
 import type { Brief, Settings } from "@/lib/types";
@@ -77,6 +78,7 @@ export function SettingsForms({ section = "profile" }: { section?: SettingsSecti
         <PageHeader title="Account and devices" lede="Your password, and everywhere you are signed in." />
         <PasswordCard />
         <SessionsCard settings={data} />
+        <TeamCard />
         <DeleteAccountCard />
       </div>
     );

@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app import countries, geo
 from app.api.v1 import schemas
-from app.api.v1.deps import require_api_user, require_csrf, require_llm_budget
+from app.api.v1.deps import person_of, require_api_user, require_csrf, require_llm_budget, require_person
 from app.business import profiler
 from app.business.industries import INDUSTRIES as INDUSTRY_TABLE
 from app.config import get_settings
@@ -79,8 +79,10 @@ def read_settings(
     user: User = Depends(require_api_user),
     db: Session = Depends(get_db),
 ):
-    """Everything the settings page shows."""
+    """Everything the settings page shows. The business is the team's; the
+    email settings and the signed-in devices are the person's own."""
     profile = user.profile
+    person = person_of(request, user)
 
     chosen_topics = sorted(
         row.topic.value
@@ -100,7 +102,7 @@ def read_settings(
             user_agent=row.user_agent,
             current=row.id == here,
         )
-        for row in sessions.active_for(db, user.id)
+        for row in sessions.active_for(db, person.id)
     ]
 
     from app.timezones import choices_for, label_for, zone_name_for
@@ -108,10 +110,10 @@ def read_settings(
     zone = zone_name_for(profile)
     return schemas.SettingsOut(
         email=schemas.EmailSettingsOut(
-            digest_enabled=user.digest_enabled,
-            immediate_alerts_enabled=user.immediate_alerts_enabled,
-            digest_hour=user.digest_hour,
-            suppressed_reason=user.email_suppressed_reason,
+            digest_enabled=person.digest_enabled,
+            immediate_alerts_enabled=person.immediate_alerts_enabled,
+            digest_hour=person.digest_hour,
+            suppressed_reason=person.email_suppressed_reason,
             timezone=zone,
             timezone_label=label_for(zone),
             timezone_choices=sorted(
@@ -128,9 +130,9 @@ def read_settings(
             chosen_cities=chosen_cities,
         ),
         business=schemas.BusinessSettingsOut(
-            full_name=user.full_name,
+            full_name=person.full_name,
             company_name=user.company_name,
-            phone=user.phone,
+            phone=person.phone,
             industry=profile.industry if profile else None,
             size=profile.size.value if profile and profile.size else None,
             revenue_range=(
@@ -188,7 +190,7 @@ def set_markets(profile: BusinessProfile, codes: list[str]) -> None:
 @router.post("/email", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
 def save_email_preferences(
     body: schemas.EmailSettingsIn,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_person),
     db: Session = Depends(get_db),
 ):
     """When, and whether, we write to them -- and on which clock."""
@@ -200,7 +202,10 @@ def save_email_preferences(
 
         if not is_real(body.timezone):
             raise HTTPException(status_code=422, detail="That is not a timezone we know.")
-        profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
+        from app.users.teams import business_of
+
+        business = business_of(user)
+        profile = business.profile or BusinessProfile(user_id=business.id, industry="other")
         profile.timezone = body.timezone.strip()
         _attach(db, profile)
 
@@ -221,6 +226,7 @@ def save_email_preferences(
     "/interests", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
 )
 def save_interests(
+    request: Request,
     body: schemas.InterestsIn,
     user: User = Depends(require_api_user),
     db: Session = Depends(get_db),
@@ -230,6 +236,9 @@ def save_interests(
     Replace rather than merge, both of them. Unticking a box has to mean
     something, and a merge would make it mean nothing.
     """
+    from app.users.teams import record as _audit
+
+    _audit(db, user, person_of(request, user), "changed what to watch", commit=False)
     _replace_topics(db, user, body.topics)
     _replace_cities(db, user, body.cities)
     db.commit()
@@ -249,18 +258,26 @@ def save_interests(
     "/business", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)]
 )
 def save_business(
+    request: Request,
     body: schemas.BusinessSettingsIn,
     user: User = Depends(require_api_user),
     db: Session = Depends(get_db),
 ):
     """Who they are and what they do."""
+    from app.users.teams import record as _audit
+
+    _audit(db, user, person_of(request, user), "changed the business profile", commit=False)
+    # The name and phone are the person's own: a team member saving this
+    # form changes theirs, never the owner's. The company name is the
+    # business's.
+    person = person_of(request, user)
     if body.full_name and body.full_name.strip():
-        user.full_name = body.full_name.strip()[:160]
+        person.full_name = body.full_name.strip()[:160]
     # An empty box clears these two: somebody who deletes their company name
     # meant to delete it. The name above is different -- the account needs
     # one, so a blank there means "unchanged" rather than "remove it".
     user.company_name = (body.company_name or "").strip()[:200] or None
-    user.phone = (body.phone or "").strip()[:40] or None
+    person.phone = (body.phone or "").strip()[:40] or None
 
     profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
     if body.industry and body.industry.strip():
@@ -300,6 +317,7 @@ def save_business(
 
 @router.post("/costs", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
 def save_cost_profile(
+    request: Request,
     body: schemas.CostProfileIn,
     user: User = Depends(require_api_user),
     db: Session = Depends(get_db),
@@ -311,6 +329,9 @@ def save_cost_profile(
     every box answered here turns a "we cannot estimate this" into a number.
     Mixing it into the profile form would hide that.
     """
+    from app.users.teams import record as _audit
+
+    _audit(db, user, person_of(request, user), "changed the cost profile", commit=False)
     profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
 
     # An omitted percentage keeps what was there. Somebody who fills in half
@@ -358,7 +379,7 @@ def save_cost_profile(
 def change_password(
     body: schemas.PasswordChangeIn,
     request: Request,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_person),
     db: Session = Depends(get_db),
 ):
     """Change it, and sign out everywhere else.
@@ -393,7 +414,7 @@ def change_password(
 )
 def end_other_sessions(
     request: Request,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_person),
     db: Session = Depends(get_db),
 ):
     """Sign out everywhere but here."""
@@ -410,7 +431,7 @@ def delete_account(
     body: schemas.AccountDeleteIn,
     request: Request,
     response: Response,
-    user: User = Depends(require_api_user),
+    user: User = Depends(require_person),
     db: Session = Depends(get_db),
 ):
     """Delete the account, and everything made from it, now.

@@ -60,6 +60,7 @@ import type {
   PriceWatch,
   WhatIf,
   WeeklyBrief,
+  Team,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -277,6 +278,12 @@ export const api = {
   /** The what-if choices, or a priced hypothetical when one is asked. */
   whatIf: (ask?: { scenario: string; change: number; commodity?: string }) =>
     request<WhatIf>(`/api/v1/what-if${ask ? query(ask) : ""}`),
+  team: () => request<Team>("/api/v1/team"),
+  inviteMember: (email: string) =>
+    post<{ id: number; email: string; expiresAt: string; path: string }>("/api/v1/team/invites", { email }),
+  joinTeam: (token: string) => post<Ok>(`/api/v1/team/join/${encodeURIComponent(token)}`),
+  removeMember: (id: number) => post<Ok>(`/api/v1/team/members/${id}/remove`),
+  leaveTeam: () => post<Ok>("/api/v1/team/leave"),
   weeklyBrief: () => request<WeeklyBrief>("/api/v1/brief/weekly"),
   shareWeeklyBrief: () => post<{ path: string; expiresAt: string }>("/api/v1/brief/weekly/share"),
   sharedBrief: (token: string) => request<WeeklyBrief>(`/api/v1/brief/shared/${encodeURIComponent(token)}`),
