@@ -97,6 +97,34 @@ def test_every_table_has_a_primary_key() -> None:
     assert missing == []
 
 
+def test_deleting_a_user_leaves_nothing_behind() -> None:
+    """Every foreign key into `users` cascades or nulls itself.
+
+    What makes self-service account deletion one statement: the route runs
+    `DELETE` on `users` and the schema does the rest. A table that merely
+    restricted would make the route fail on the first reader who had used
+    that feature, and a table with no rule at all would keep their rows
+    under an id that no longer means anybody -- which is not "removed, with
+    everything made from it", and that sentence is on the privacy page.
+    """
+    rules: dict[str, str | None] = {}
+    for table in Base.metadata.sorted_tables:
+        for fk in table.foreign_keys:
+            if fk.column.table.name == "users":
+                rules[f"{table.name}.{fk.parent.name}"] = fk.ondelete
+
+    assert rules, "no table names a user; the model import is broken"
+    offending = {name: rule for name, rule in rules.items() if rule not in ("CASCADE", "SET NULL")}
+    assert not offending, offending
+
+    # A column that keeps the row but forgets who must be nullable, or the
+    # SET NULL rule fails at the moment it is needed.
+    for table in Base.metadata.sorted_tables:
+        for fk in table.foreign_keys:
+            if fk.column.table.name == "users" and fk.ondelete == "SET NULL":
+                assert fk.parent.nullable, f"{table.name}.{fk.parent.name} cannot be set null"
+
+
 def test_vocabulary_columns_are_checked_by_the_database() -> None:
     """Fixed vocabularies must reach PostgreSQL as VARCHAR + CHECK.
 

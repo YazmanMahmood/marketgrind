@@ -616,6 +616,89 @@ def test_a_new_password_that_is_too_short_is_refused() -> None:
     assert str(MIN_PASSWORD_LENGTH) in refused.value.detail
 
 
+def test_deleting_an_account_needs_the_password_again() -> None:
+    """A settings page left open on a shared machine is not enough."""
+    import pytest as _pytest
+    from fastapi import HTTPException, Response
+
+    from app.api.v1.schemas import AccountDeleteIn
+    from app.api.v1.settings import delete_account
+    from app.web.security import hash_password
+
+    user = _detached_user()
+    user.password_hash = hash_password("the real password")
+    db = _DeletingDb()
+
+    with _pytest.raises(HTTPException) as refused:
+        delete_account(AccountDeleteIn(password="not it"), _NoCookies(), Response(), user, db)
+
+    assert refused.value.status_code == 403
+    assert db.deleted == []
+
+
+def test_an_admin_account_is_not_deleted_from_the_settings_page() -> None:
+    """Staff, not a reader; the last admin deleting itself locks the portal."""
+    import pytest as _pytest
+    from fastapi import HTTPException, Response
+
+    from app.api.v1.schemas import AccountDeleteIn
+    from app.api.v1.settings import delete_account
+    from app.web.security import hash_password
+
+    user = _detached_user()
+    user.password_hash = hash_password("the real password")
+    user.is_admin = True
+    db = _DeletingDb()
+
+    with _pytest.raises(HTTPException) as refused:
+        delete_account(
+            AccountDeleteIn(password="the real password"), _NoCookies(), Response(), user, db
+        )
+
+    assert refused.value.status_code == 403
+    assert db.deleted == []
+
+
+def test_deleting_an_account_removes_the_row_and_clears_the_cookie() -> None:
+    """One DELETE on users; the schema cascades the rest (tests/test_schema.py
+    holds every foreign key to that). The cookie goes too, so the next page
+    load does not present a session that no longer exists."""
+    from fastapi import Response
+
+    from app.api.v1.schemas import AccountDeleteIn
+    from app.api.v1.settings import delete_account
+    from app.web.security import SESSION_COOKIE, hash_password
+
+    user = _detached_user()
+    user.password_hash = hash_password("the real password")
+    db = _DeletingDb()
+    response = Response()
+
+    out = delete_account(
+        AccountDeleteIn(password="the real password"), _NoCookies(), response, user, db
+    )
+
+    assert db.deleted == [user]
+    assert db.committed
+    assert "deleted" in out.message
+    cleared = response.headers.get("set-cookie", "")
+    assert cleared.startswith(f"{SESSION_COOKIE}=") and "Max-Age=0" in cleared
+
+
+class _DeletingDb:
+    """Enough of a Session for a route that deletes one row and commits."""
+
+    def __init__(self):
+        self.deleted: list = []
+        self.committed = False
+
+    def delete(self, row):
+        self.deleted.append(row)
+
+    def commit(self):
+        self.committed = True
+
+
 def _detached_user():
     """A User that was never put in a session, for testing pure logic."""
     from app.models.user import User

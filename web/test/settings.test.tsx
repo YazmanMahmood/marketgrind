@@ -352,3 +352,81 @@ describe("where you are signed in", () => {
     expect(within(sessions).getByText(/nothing else is signed in/i)).toBeInTheDocument();
   });
 });
+
+describe("deleting the account", () => {
+  let assign: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    // A full page load on purpose: the tab belongs to an account that no
+    // longer exists.
+    assign = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...window.location, assign },
+    });
+  });
+
+  it("will not go until the password is typed and the box is ticked", async () => {
+    const user = userEvent.setup();
+    const saved = backend();
+    renderPage();
+
+    const section = await card("Delete this account");
+    const button = within(section).getByRole("button", { name: /delete my account/i });
+    expect(button).toBeDisabled();
+
+    await user.type(within(section).getByLabelText("Your password"), "the real password");
+    expect(button).toBeDisabled();
+
+    await user.click(within(section).getByRole("checkbox"));
+    expect(button).toBeEnabled();
+    expect(saved.filter((call) => call.path.endsWith("/account/delete"))).toHaveLength(0);
+  });
+
+  it("sends the password, then leaves for the front page", async () => {
+    const user = userEvent.setup();
+    const saved = backend();
+    renderPage();
+
+    const section = await card("Delete this account");
+    await user.type(within(section).getByLabelText("Your password"), "the real password");
+    await user.click(within(section).getByRole("checkbox"));
+    await user.click(within(section).getByRole("button", { name: /delete my account/i }));
+
+    await waitFor(() =>
+      expect(saved).toContainEqual({
+        path: "/api/v1/settings/account/delete",
+        body: { password: "the real password" },
+      })
+    );
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/"));
+  });
+
+  it("shows the server's reason and stays put when refused", async () => {
+    const user = userEvent.setup();
+    backend();
+    fetchMock.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return {
+          ok: false,
+          status: 403,
+          statusText: "Forbidden",
+          json: async () => ({ detail: "That is not your password." }),
+        } as Response;
+      }
+      if (path === "/api/v1/me") return jsonResponse({ id: 1, csrfToken: "token" });
+      return jsonResponse(SETTINGS);
+    });
+    renderPage();
+
+    const section = await card("Delete this account");
+    await user.type(within(section).getByLabelText("Your password"), "not it");
+    await user.click(within(section).getByRole("checkbox"));
+    await user.click(within(section).getByRole("button", { name: /delete my account/i }));
+
+    expect(await within(section).findByRole("alert")).toHaveTextContent(
+      "That is not your password."
+    );
+    expect(assign).not.toHaveBeenCalled();
+  });
+});

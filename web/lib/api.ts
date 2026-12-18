@@ -392,6 +392,18 @@ export const api = {
 
   endOtherSessions: () => post<Ok>("/api/v1/settings/sessions/end-others"),
 
+  /**
+   * Delete the account and everything made from it. The password goes
+   * with it so a page left open is not enough. The cached token is dropped
+   * afterwards for the same reason as sign-out: the session it belonged to
+   * has gone with the account.
+   */
+  deleteAccount: async (password: string) => {
+    const result = await post<Ok>("/api/v1/settings/account/delete", { password });
+    setCsrfToken(null);
+    return result;
+  },
+
   /** Ask for a reading of this business. It arrives as a draft to review. */
   generateBrief: () => post<Brief>("/api/v1/settings/brief"),
 

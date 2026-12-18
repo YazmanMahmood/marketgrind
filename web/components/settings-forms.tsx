@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 
 import {
@@ -77,6 +77,7 @@ export function SettingsForms({ section = "profile" }: { section?: SettingsSecti
         <PageHeader title="Account and devices" lede="Your password, and everywhere you are signed in." />
         <PasswordCard />
         <SessionsCard settings={data} />
+        <DeleteAccountCard />
       </div>
     );
   }
@@ -981,6 +982,84 @@ function SessionsCard({ settings }: { settings: Settings }) {
             onSave={() => end.mutate(undefined)}
           />
         )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/* -- deletion -------------------------------------------------------------- */
+
+/**
+ * The account, gone. Its own card at the foot of the page rather than a
+ * line in the password card, because the two should not be confused by a
+ * reader skimming for the one they came for.
+ *
+ * Two things stand between the button and the deletion: the password, so a
+ * page left open on a shared machine is not enough, and a box that says
+ * what goes. There is no dialog on top of that; a third confirmation
+ * teaches people to click through confirmations.
+ */
+function DeleteAccountCard() {
+  const [password, setPassword] = useState("");
+  const [understood, setUnderstood] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.deleteAccount(password),
+    // A full load, not a router push: everything this tab holds belongs
+    // to an account that no longer exists.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load is the point: see above.
+    onSuccess: () => window.location.assign("/"),
+  });
+  const message =
+    remove.error instanceof ApiError
+      ? remove.error.message
+      : remove.error
+        ? "That did not go through."
+        : null;
+
+  return (
+    <Card>
+      <CardHeader title="Delete this account" hint="Immediate, and there is no undo." />
+      <CardBody>
+        <p className="text-small text-text-muted">
+          Everything made from the account goes with it: your business profile, the companies
+          you watch, your estimates, alerts and signed-in devices. Nothing is kept back.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <Field label="Your password" hint="So we know it is you.">
+            {(control) => (
+              <TextInput
+                {...control}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="mt-3">
+          <Toggle
+            checked={understood}
+            onChange={setUnderstood}
+            label="I understand this deletes the account and everything made from it."
+          />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+          <Button
+            variant="destructive"
+            onClick={() => remove.mutate()}
+            disabled={!understood || password.length === 0}
+            loading={remove.isPending}
+          >
+            <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete my account
+          </Button>
+          {message && (
+            <span role="alert" className="text-small text-negative-text">
+              {message}
+            </span>
+          )}
+        </div>
       </CardBody>
     </Card>
   );

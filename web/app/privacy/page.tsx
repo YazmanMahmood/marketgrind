@@ -135,11 +135,14 @@ export default function PrivacyPage() {
             sign-in.
           </p>
           <p>
-            There is not yet a button that deletes an account. Write to{" "}
+            Settings, under Account and devices, has a button that deletes the account. It asks
+            for your password, then removes the account and everything made from it at once:
+            profile, companies, estimates, alerts, sessions. Nothing is kept back and there is no
+            undo. If you cannot sign in, write to{" "}
             <a href={`mailto:${CONTACT_EMAIL}`} className="underline underline-offset-2">
               {CONTACT_EMAIL}
             </a>{" "}
-            from the address on the account and it will be removed, with everything made from it.
+            from the address on the account and it will be removed the same way.
           </p>
         </Section>
 

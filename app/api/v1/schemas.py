@@ -1487,6 +1487,12 @@ class PasswordChangeIn(Camel):
     new_password: str = Field(max_length=1024)
 
 
+class AccountDeleteIn(Camel):
+    """The password again, so a page left open cannot delete an account."""
+
+    password: str = Field(max_length=1024)
+
+
 class BriefAcceptIn(Camel):
     """Exactly the boxes they ticked, never the whole list.
 

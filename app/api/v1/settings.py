@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -44,7 +44,7 @@ from app.models.user import BusinessProfile, User, UserCity, UserTopic
 #: such matches in a week.
 FOLLOWABLE_TOPICS = tuple(topic for topic in Topic if topic is not Topic.OTHER)
 from app.web import sessions
-from app.web.deps import session_id_of
+from app.web.deps import end_session, session_id_of
 from app.web.security import MIN_PASSWORD_LENGTH, hash_password, verify_password
 
 log = get_logger("api.settings")
@@ -351,6 +351,58 @@ def end_other_sessions(
     """Sign out everywhere but here."""
     count = sessions.destroy_all_for(db, user.id, except_id=session_id_of(request))
     return schemas.OkOut(message=f"{count} other session(s) ended.")
+
+
+@router.post(
+    "/account/delete",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def delete_account(
+    body: schemas.AccountDeleteIn,
+    request: Request,
+    response: Response,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Delete the account, and everything made from it, now.
+
+    The password is asked for again because a settings page left open on a
+    shared machine must not be enough to do this. Wrong password is a 403
+    told apart from nothing else: whoever is asking already holds the
+    session, so the account's existence is not a secret from them.
+
+    One `DELETE` on `users`; the schema does the rest. Every table that
+    names a user either cascades (profile, topics, companies and their
+    aliases, cities, sessions, matches, notifications, saved searches,
+    impact estimates, briefs, dependencies, search credits, the per-reader
+    LLM cache) or sets the column null (`impact_coefficients.updated_by` and
+    the admin audit log, which record that *somebody* changed a thing and are
+    not the reader's data). Nothing is soft-deleted and nothing is kept back,
+    which is what the privacy page says happens. `tests/test_schema.py`
+    holds every `users` foreign key to one of those two rules.
+
+    Admin accounts are refused. They are staff, not readers; the last one
+    deleting itself would lock the portal, and an admin who wants to go is
+    deactivated from the portal by another admin.
+    """
+    if user.is_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="An admin account is not deleted from here. Ask another admin.",
+        )
+    if not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=403, detail="That is not your password.")
+
+    user_id = user.id
+    db.delete(user)
+    db.commit()
+    # The cookie names a session row that no longer exists; clear it so the
+    # next page load does not try to resolve it.
+    end_session(request, response, db)
+    log.info("account deleted", extra={"user_id": user_id})
+
+    return schemas.OkOut(message="Your account has been deleted.")
 
 
 # -- our reading of their business -------------------------------------------
