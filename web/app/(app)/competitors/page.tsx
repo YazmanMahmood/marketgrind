@@ -376,7 +376,7 @@ export default function CompetitorsPage() {
           title="What they've been doing"
           help="Each line is what an article said, with the sentence it came from. Rendered even when empty, so a reader who has just confirmed six competitors sees that we hold nothing yet rather than a page with a card missing."
           action={
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
               <Segmented
                 label="How far back"
                 size="xs"

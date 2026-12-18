@@ -47,7 +47,7 @@ export function CardHeader({
         </div>
         {help && <Tooltip content={help} label={`About ${title.toLowerCase()}`} />}
       </div>
-      {action}
+      {action && <div className="min-w-0 max-w-full">{action}</div>}
     </header>
   );
 }
