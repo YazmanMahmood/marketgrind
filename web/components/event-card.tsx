@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import { NotesShare } from "@/components/notes-share";
 import { RelevanceControls } from "@/components/relevance-controls";
 import { ListRow, MoneyRange, type RowTone } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
@@ -150,6 +151,7 @@ function Expandable({ event, row }: { event: MarketEvent; row: React.ReactNode }
             </div>
           )}
           <RelevanceControls event={shown} />
+          <NotesShare target={{ kind: "item", id: event.id }} note={shown.note} tags={shown.tags} />
           <Link href={`/feed/${event.id}`} className="inline-block text-small font-medium underline underline-offset-2">
             Open the full page
           </Link>

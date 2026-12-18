@@ -274,6 +274,23 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** A note and tags (`/api/v1/events/:id/note`, `/api/v1/competitors/:id/note`). */
+export interface NoteData {
+  note: string | null;
+  tags: string[];
+}
+
+/** Something a teammate shared (`/api/v1/shares`). */
+export interface SharedItem {
+  id: number;
+  fromEmail: string;
+  title: string;
+  href: string;
+  comment: string | null;
+  createdAt: string;
+  read: boolean;
+}
+
 /** Open tenders matched to the business (`/api/v1/tenders`). */
 export interface Tenders {
   items: Array<{
@@ -458,6 +475,9 @@ export interface MarketEvent {
   saved: boolean;
   /** The reader's verdict on this item. */
   feedback?: "useful" | "not_relevant" | null;
+  /** The team's note and tags on this item. */
+  note?: string | null;
+  tags?: string[];
   /** Matched after the reader's last visit. */
   isNew?: boolean;
   facts: Fact[];

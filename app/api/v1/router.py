@@ -1579,6 +1579,101 @@ def item_feedback(
     return schemas.FeedbackIn(verdict=verdict)
 
 
+@router.post("/events/{article_id}/note", response_model=schemas.NoteOut, dependencies=[Depends(require_csrf)])
+def item_note(
+    article_id: int, body: schemas.NoteIn, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    """The team's note and tags on one item."""
+    from app.users import feed as feed_module
+    from app.users import notes
+
+    item = feed_module.one(db, user, article_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="No such alert.")
+    notes.save_item(db, item.match, body.note, body.tags)
+    return schemas.NoteOut(note=item.match.note, tags=item.match.tags or [])
+
+
+@router.get("/competitors/{company_id}/note", response_model=schemas.NoteOut)
+def company_note(company_id: int, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    company = _own_company(db, user, company_id)
+    return schemas.NoteOut(note=company.reader_note, tags=company.tags or [])
+
+
+@router.post("/competitors/{company_id}/note", response_model=schemas.NoteOut, dependencies=[Depends(require_csrf)])
+def save_company_note(
+    company_id: int, body: schemas.NoteIn, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    """The team's note and tags on one watched company."""
+    from app.users import notes
+
+    company = _own_company(db, user, company_id)
+    notes.save_company(db, company, body.note, body.tags)
+    return schemas.NoteOut(note=company.reader_note, tags=company.tags or [])
+
+
+@router.get("/team/people", response_model=list[schemas.PersonOut])
+def team_people(request: Request, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """Teammates this person can share with."""
+    from app.api.v1.deps import person_of
+    from app.users import notes
+
+    return [
+        schemas.PersonOut(id=row.id, email=row.email, name=row.full_name or None)
+        for row in notes.teammates(db, user, person_of(request, user))
+    ]
+
+
+@router.post("/shares", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def share_with_teammate(
+    body: schemas.ShareIn, request: Request, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    """Share an item or a company with a teammate, with a comment."""
+    from app.alerts.outbound import send_alert
+    from app.api.v1.deps import person_of
+    from app.users import feed as feed_module
+    from app.users import notes
+
+    if body.article_id is not None and feed_module.one(db, user, body.article_id) is None:
+        raise HTTPException(status_code=404, detail="No such alert.")
+    if body.company_id is not None:
+        _own_company(db, user, body.company_id)
+    try:
+        notes.share(
+            db, user, person_of(request, user), body.to_id, body.comment or "",
+            article_id=body.article_id, company_id=body.company_id,
+            send=lambda db, to, subject, lines, link: send_alert(db, to, subject, lines, link=link),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return schemas.OkOut(message="Shared.")
+
+
+@router.get("/shares", response_model=list[schemas.ShareOut])
+def shared_with_me(person: User = Depends(require_person), db: Session = Depends(get_db)):
+    """What teammates shared with this person, unread first."""
+    from app.users import notes
+
+    return [
+        schemas.ShareOut(
+            id=row.id, from_email=row.from_email, title=title, href=href, comment=row.comment,
+            created_at=row.created_at, read=row.read_at is not None,
+        )
+        for row, title, href in notes.received(db, person)
+    ]
+
+
+@router.post("/shares/{share_id}/read", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def share_read(share_id: int, person: User = Depends(require_person), db: Session = Depends(get_db)):
+    from app.users import notes
+
+    if not notes.mark_read(db, person, share_id):
+        raise HTTPException(status_code=404, detail="No such share.")
+    return schemas.OkOut(message="Marked read.")
+
+
 def _relevance_out(db: Session, user: User) -> schemas.RelevanceOut:
     from app.users import relevance
 

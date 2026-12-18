@@ -43,6 +43,7 @@ from app.models.workspace import (
     ProfileAudit,
     PushSubscription,
     Regulation,
+    Share,
     TeamInvite,
     TenderMatch,
 )

@@ -24,6 +24,7 @@ import {
   SkeletonKpis,
   SkeletonRows,
 } from "@/components/ui/primitives";
+import { SharedWithYou } from "@/components/notes-share";
 import { api } from "@/lib/api";
 import { byTopic } from "@/lib/topics";
 import type { CostProfile, OverviewStats } from "@/lib/types";
@@ -230,6 +231,7 @@ export default function TodayPage() {
 
             {/* ---------------------------------------------------- side */}
             <div className="space-y-6">
+              <SharedWithYou />
               <NextFortnight />
               {companies.length > 0 && (
                 <Card>

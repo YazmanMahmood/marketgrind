@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { EventCard } from "@/components/event-card";
+import { CompanyNotesCard } from "@/components/notes-share";
 import { SocialPanel } from "@/components/social-panel";
 import {
   Badge,
@@ -195,6 +196,8 @@ export default function CompetitorProfilePage() {
           )}
         </CardBody>
       </Card>
+
+      <CompanyNotesCard companyId={id} />
 
       <Card>
         <CardHeader title="In your feed" help="Items from your own feed that name this company, newest first." />

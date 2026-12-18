@@ -375,6 +375,8 @@ def event(
         read=bool(match is not None and match.read_at),
         saved=bool(match is not None and match.bookmarked_at),
         feedback=getattr(match, "feedback", None) if match is not None else None,
+        note=getattr(match, "note", None) if match is not None else None,
+        tags=list(getattr(match, "tags", None) or []) if match is not None else [],
         is_new=bool(
             since is not None
             and match is not None

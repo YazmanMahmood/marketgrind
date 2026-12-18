@@ -68,6 +68,8 @@ class Match(Base):
     #: (app/users/relevance.py). Counted per rule, never used to train
     #: anything.
     feedback: Mapped[str | None] = mapped_column(String(20))
+    #: The team's own labels on this item (app/users/notes.py).
+    tags: Mapped[list | None] = mapped_column(JSONB)
     feedback_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (

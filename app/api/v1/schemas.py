@@ -574,6 +574,39 @@ class MonitoringOut(Camel):
     industry_label: str = ""
 
 
+class NoteIn(Camel):
+    note: str | None = Field(default=None, max_length=2000)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class NoteOut(Camel):
+    note: str | None = None
+    tags: list[str] = Field(default_factory=list)
+
+
+class PersonOut(Camel):
+    id: int
+    email: str
+    name: str | None = None
+
+
+class ShareIn(Camel):
+    to_id: int
+    article_id: int | None = None
+    company_id: int | None = None
+    comment: str | None = Field(default=None, max_length=500)
+
+
+class ShareOut(Camel):
+    id: int
+    from_email: str
+    title: str
+    href: str
+    comment: str | None = None
+    created_at: dt.datetime
+    read: bool = False
+
+
 class FeedbackIn(Camel):
     verdict: str | None = None
 
@@ -930,6 +963,9 @@ class EventOut(Camel):
     is_new: bool = False
     #: The reader's verdict: "useful", "not_relevant" or null.
     feedback: str | None = None
+    #: The team's own note and labels on this item.
+    note: str | None = None
+    tags: list[str] = Field(default_factory=list)
     facts: list[FactOut] = Field(default_factory=list)
     impact: ImpactOut | None = None
     #: Present only where a reading exists and says something. Never filler.

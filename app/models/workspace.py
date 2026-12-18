@@ -170,3 +170,21 @@ class TenderMatch(Base):
 
     __table_args__ = (UniqueConstraint("user_id", "tender_id", name="uq_tender_match"),)
 
+
+class Share(Base):
+    """An item or a company one teammate shared with another, with a comment."""
+
+    __tablename__ = "shares"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    #: The business both people read.
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    from_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="SET NULL"))
+    from_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    to_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    article_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("articles.id", ondelete="CASCADE"))
+    company_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("tracked_companies.id", ondelete="CASCADE"))
+    comment: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    read_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+

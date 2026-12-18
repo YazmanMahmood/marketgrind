@@ -420,6 +420,10 @@ class TrackedCompany(TimestampMixin, Base):
     sector: Mapped[str | None] = mapped_column(String(120))
     head_office: Mapped[str | None] = mapped_column(String(120))
     notes: Mapped[str | None] = mapped_column(Text)
+    #: The team's own note and labels on this company (app/users/notes.py).
+    #: Separate from `notes`, which the product writes.
+    reader_note: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list | None] = mapped_column(JSONB)
 
     # -- how it competes, and what stands behind the claim that it does -----
     competitor_type: Mapped[CompetitorType] = mapped_column(

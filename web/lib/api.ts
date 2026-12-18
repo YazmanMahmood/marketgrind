@@ -66,6 +66,8 @@ import type {
   Relevance,
   Regulations,
   Tenders,
+  NoteData,
+  SharedItem,
   PushStatus,
 } from "@/lib/types";
 
@@ -287,6 +289,15 @@ export const api = {
   setFeedback: (id: number, verdict: "useful" | "not_relevant" | null) =>
     post<{ verdict: string | null }>(`/api/v1/events/${id}/feedback`, { verdict }),
   relevance: () => request<Relevance>("/api/v1/relevance"),
+  saveItemNote: (id: number, note: string, tags: string[]) => post<NoteData>(`/api/v1/events/${id}/note`, { note, tags }),
+  companyNote: (id: number) => request<NoteData>(`/api/v1/competitors/${id}/note`),
+  saveCompanyNote: (id: number, note: string, tags: string[]) =>
+    post<NoteData>(`/api/v1/competitors/${id}/note`, { note, tags }),
+  teamPeople: () => request<Array<{ id: number; email: string; name: string | null }>>("/api/v1/team/people"),
+  share: (payload: { toId: number; articleId?: number; companyId?: number; comment: string }) =>
+    post<Ok>("/api/v1/shares", payload),
+  sharedWithMe: () => request<SharedItem[]>("/api/v1/shares"),
+  markShareRead: (id: number) => post<Ok>(`/api/v1/shares/${id}/read`),
   tenders: () => request<Tenders>("/api/v1/tenders"),
   tenderRemind: (id: number) => post<Ok>(`/api/v1/tenders/${id}/remind`),
   regulations: (upcoming = false) => request<Regulations>(`/api/v1/regulations${upcoming ? "?upcoming=true" : ""}`),
