@@ -168,7 +168,7 @@ export default function CompetitorsPage() {
                 key={company.id}
                 className="flex flex-wrap items-start justify-between gap-3 py-3"
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[16rem] flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-h3 font-semibold">{company.name}</span>
                     {company.competitorType !== "unknown" && (

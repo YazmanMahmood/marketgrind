@@ -39,7 +39,7 @@ export function CardHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-border px-5 py-3">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-5 py-3">
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="min-w-0">
           <h2 className="truncate text-body font-semibold tracking-tight">{title}</h2>

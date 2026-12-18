@@ -154,8 +154,11 @@ export default function CostsPage() {
               ? "Nothing in this period came with a figure we could put against your business. A longer period may hold one."
               : "We need a rough monthly revenue and your cost split before these can be turned into money."
           }
+          // The one line below the list carries the link when there are
+          // unpriced changes; the empty state repeats it only when there is
+          // no such line to carry it.
           action={
-            data.canPrice ? undefined : (
+            data.canPrice || unpriced > 0 ? undefined : (
               <Link
                 href="/settings#costs"
                 className="text-body font-medium text-text underline-offset-2 hover:underline"

@@ -29,7 +29,7 @@ export function Segmented<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn("inline-flex items-center rounded-control border border-border bg-surface p-0.5", className)}
+      className={cn("inline-flex max-w-full items-center overflow-x-auto rounded-control border border-border bg-surface p-0.5", className)}
     >
       {options.map((option) => {
         const selected = option.value === value;
