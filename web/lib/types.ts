@@ -273,6 +273,13 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** A hypothetical priced by the same formula as a real estimate. */
+export interface WhatIf {
+  scenarios: Array<{ key: string; label: string; unit: string }>;
+  commodities: string[];
+  impact: Impact | null;
+}
+
 /** A threshold on a tracked price (`/api/v1/price-watches`). */
 export interface PriceWatch {
   id: number;

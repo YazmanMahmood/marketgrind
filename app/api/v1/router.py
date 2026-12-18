@@ -458,6 +458,47 @@ def delete_price_watch(watch_id: int, user: User = Depends(require_api_user), db
     return schemas.OkOut(message="Price watch removed.")
 
 
+@router.get("/what-if", response_model=schemas.WhatIfOut)
+def what_if(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    scenario: str | None = Query(default=None, max_length=40),
+    change: float | None = Query(default=None, ge=-1000, le=1000),
+    commodity: str | None = Query(default=None, max_length=80),
+):
+    """"If diesel rises 10%, what does it cost me?" -- worked by the formula that
+    prices real articles, on the reader's own profile. Without a scenario,
+    only the choices. Reads; stores nothing."""
+    from app.business.industries import dependencies_for
+    from app.impact import what_if as what_if_module
+
+    profile = user.profile
+    choices = [
+        schemas.WhatIfScenarioOut(key=item.key, label=item.label, unit=item.unit)
+        for item in what_if_module.scenarios_for(profile.country if profile else None)
+    ]
+    bought = sorted(dependencies_for(profile).commodities)[:40] if profile else []
+    impact = None
+    if scenario and change is not None:
+        outcome = what_if_module.run(db, profile, scenario, change, commodity)
+        impact = schemas.ImpactOut(
+            estimated=outcome.estimated,
+            unestimable_reason=outcome.unestimable_reason,
+            pct_low=outcome.pct_of_cost.low if outcome.pct_of_cost else None,
+            pct_high=outcome.pct_of_cost.high if outcome.pct_of_cost else None,
+            amount_low=outcome.money.low if outcome.money else None,
+            amount_high=outcome.money.high if outcome.money else None,
+            currency=(profile.currency if profile else None) or countries.DEFAULT_CURRENCY,
+            confidence=outcome.confidence.value if outcome.confidence else None,
+            time_horizon=outcome.time_horizon,
+            effect_channel=outcome.effect_channel,
+            explanation=outcome.explanation or None,
+            assumptions=list(outcome.assumptions),
+            actions=list(outcome.actions),
+        )
+    return schemas.WhatIfOut(scenarios=choices, commodities=bought, impact=impact)
+
+
 @router.get("/calendar", response_model=schemas.CalendarOut)
 def calendar(
     user: User = Depends(require_api_user),

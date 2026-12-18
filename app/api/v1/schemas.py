@@ -879,6 +879,22 @@ class EventOut(Camel):
     implication: ImplicationOut | None = None
 
 
+class WhatIfScenarioOut(Camel):
+    key: str
+    label: str
+    #: "percent" or "percentage_points": how the change is entered.
+    unit: str
+
+
+class WhatIfOut(Camel):
+    """A hypothetical, priced by the same formula as a real estimate."""
+
+    scenarios: list[WhatIfScenarioOut] = Field(default_factory=list)
+    #: What the business buys, for the "something you buy" scenario.
+    commodities: list[str] = Field(default_factory=list)
+    impact: ImpactOut | None = None
+
+
 class PriceWatchOut(Camel):
     id: int
     commodity: str

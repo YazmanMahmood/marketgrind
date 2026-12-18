@@ -24,6 +24,7 @@ import {
   SkeletonRows,
   Tooltip,
 } from "@/components/ui/primitives";
+import { WhatIfCard } from "@/components/what-if";
 import { api } from "@/lib/api";
 import { figure, fullDate, label, moneyIn, percent, range } from "@/lib/format";
 import type { ImpactChange } from "@/lib/types";
@@ -213,6 +214,8 @@ export default function CostsPage() {
           )}
         </p>
       )}
+
+      <WhatIfCard />
 
       {/* ----------------------------------------------------------- charts */}
       {!nothingPriced && data.months.length > 1 && (

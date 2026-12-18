@@ -58,6 +58,7 @@ import type {
   SearchResults,
   CalendarAnswer,
   PriceWatch,
+  WhatIf,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -272,6 +273,9 @@ export const api = {
   /** The reader is here; returns where "new since your last visit" is drawn. */
   recordVisit: () => post<{ since: string | null }>("/api/v1/visits"),
 
+  /** The what-if choices, or a priced hypothetical when one is asked. */
+  whatIf: (ask?: { scenario: string; change: number; commodity?: string }) =>
+    request<WhatIf>(`/api/v1/what-if${ask ? query(ask) : ""}`),
   priceWatches: () => request<PriceWatch[]>("/api/v1/price-watches"),
   addPriceWatch: (payload: { commodity: string; direction: "above" | "below"; threshold: number; unit?: string | null }) =>
     post<PriceWatch>("/api/v1/price-watches", payload),
