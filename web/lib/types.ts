@@ -273,6 +273,14 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** A feed search kept by name (`/api/v1/saved-searches`). */
+export interface SavedSearch {
+  id: number;
+  name: string;
+  query: string | null;
+  filters: Record<string, string>;
+}
+
 /** The person's Telegram channel (`/api/v1/telegram`). */
 export interface TelegramStatus {
   available: boolean;

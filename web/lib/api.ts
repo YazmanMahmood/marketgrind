@@ -62,6 +62,7 @@ import type {
   WeeklyBrief,
   Team,
   TelegramStatus,
+  SavedSearch,
 } from "@/lib/types";
 
 export class ApiError extends Error {
@@ -279,6 +280,11 @@ export const api = {
   /** The what-if choices, or a priced hypothetical when one is asked. */
   whatIf: (ask?: { scenario: string; change: number; commodity?: string }) =>
     request<WhatIf>(`/api/v1/what-if${ask ? query(ask) : ""}`),
+  savedSearches: () => request<SavedSearch[]>("/api/v1/saved-searches"),
+  saveSearch: (payload: { name: string; query?: string | null; filters: Record<string, string> }) =>
+    post<SavedSearch>("/api/v1/saved-searches", payload),
+  deleteSavedSearch: (id: number) => post<Ok>(`/api/v1/saved-searches/${id}/delete`),
+  watchTerm: (term: string) => post<{ terms: string[]; matched: number; message: string }>("/api/v1/monitoring/keywords/add", { term }),
   telegram: () => request<TelegramStatus>("/api/v1/telegram"),
   connectTelegram: () => post<TelegramStatus>("/api/v1/telegram/connect"),
   disconnectTelegram: () => post<TelegramStatus>("/api/v1/telegram/disconnect"),

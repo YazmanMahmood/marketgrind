@@ -1097,6 +1097,74 @@ def monitoring(
     )
 
 
+#: The feed filters a saved search may carry; anything else is dropped.
+SAVED_FILTER_KEYS = ("topic", "urgency", "unread", "saved")
+
+
+@router.get("/saved-searches", response_model=list[schemas.SavedSearchOut])
+def saved_searches(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    """The feed searches this business saved, by name."""
+    from app.models.matching import SavedSearch
+
+    rows = db.scalars(select(SavedSearch).where(SavedSearch.user_id == user.id).order_by(SavedSearch.name))
+    return [
+        schemas.SavedSearchOut(id=row.id, name=row.name, query=row.query, filters=row.filters or {})
+        for row in rows
+    ]
+
+
+@router.post("/saved-searches", response_model=schemas.SavedSearchOut, dependencies=[Depends(require_csrf)])
+def save_search(
+    body: schemas.SavedSearchIn, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    """Keep a feed search to reopen. A name already used is replaced."""
+    from app.models.matching import SavedSearch
+
+    name = body.name.strip()[:120]
+    filters = {key: str(body.filters[key])[:40] for key in SAVED_FILTER_KEYS if body.filters.get(key)}
+    row = db.scalar(select(SavedSearch).where(SavedSearch.user_id == user.id, SavedSearch.name == name))
+    if row is None:
+        count = db.scalar(select(func.count(SavedSearch.id)).where(SavedSearch.user_id == user.id)) or 0
+        if count >= 30:
+            raise HTTPException(status_code=422, detail="You can keep up to 30 saved searches.")
+        row = SavedSearch(user_id=user.id, name=name)
+        db.add(row)
+    row.query = (body.query or "").strip()[:200] or None
+    row.filters = filters
+    db.commit()
+    return schemas.SavedSearchOut(id=row.id, name=row.name, query=row.query, filters=row.filters or {})
+
+
+@router.post("/saved-searches/{search_id}/delete", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def delete_saved_search(search_id: int, user: User = Depends(require_api_user), db: Session = Depends(get_db)):
+    from app.models.matching import SavedSearch
+
+    row = db.get(SavedSearch, search_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="No such saved search.")
+    db.delete(row)
+    db.commit()
+    return schemas.OkOut(message="Saved search removed.")
+
+
+@router.post("/monitoring/keywords/add", response_model=schemas.KeywordsOut, dependencies=[Depends(require_csrf)])
+def add_monitoring_keyword(
+    body: schemas.KeywordAddIn, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    """Watch one more term: items that name it reach the feed from now on,
+    and recent ones are matched straight away."""
+    from app.alerts.matching import match_for_user
+    from app.users import monitoring as module
+
+    existing = (user.profile.monitoring_keywords if user.profile else None) or ""
+    terms = module.save_keywords(db, user, f"{existing}, {body.term}")
+    matched = match_for_user(db, user)
+    return schemas.KeywordsOut(
+        terms=terms, matched=matched,
+        message=f"Watching \u201c{body.term.strip()}\u201d." + (f" {matched} item(s) now match." if matched else ""),
+    )
+
+
 @router.post(
     "/monitoring/keywords",
     response_model=schemas.KeywordsOut,

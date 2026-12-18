@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { EventCard } from "@/components/event-card";
+import { SavedSearches } from "@/components/saved-searches";
 import {
   Button,
   Card,
@@ -237,6 +238,19 @@ function Feed() {
           </Button>
         )}
       </div>
+
+      <SavedSearches
+        query={filters.q}
+        filters={Object.fromEntries(
+          Object.entries({
+            topic: filters.topic,
+            urgency: filters.urgency,
+            unread: filters.unread ? "1" : undefined,
+            saved: filters.saved ? "1" : undefined,
+          }).filter(([, value]) => Boolean(value))
+        ) as Record<string, string>}
+        active={active}
+      />
 
       {feed.isLoading ? (
         <Card>

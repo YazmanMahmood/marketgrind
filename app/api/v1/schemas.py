@@ -573,6 +573,24 @@ class MonitoringOut(Camel):
     industry_label: str = ""
 
 
+class SavedSearchOut(Camel):
+    id: int
+    name: str
+    query: str | None = None
+    #: The feed's own URL parameters: topic, urgency, unread, saved.
+    filters: dict = Field(default_factory=dict)
+
+
+class SavedSearchIn(Camel):
+    name: str = Field(min_length=1, max_length=120)
+    query: str | None = Field(default=None, max_length=200)
+    filters: dict = Field(default_factory=dict)
+
+
+class KeywordAddIn(Camel):
+    term: str = Field(min_length=3, max_length=80)
+
+
 class KeywordsIn(Camel):
     keywords: str | None = Field(default=None, max_length=2000)
 
