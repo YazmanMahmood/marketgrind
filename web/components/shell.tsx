@@ -4,11 +4,14 @@ import { useQuery } from "@tanstack/react-query";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { AccountMenu } from "@/components/account-menu";
+import { CommandPalette } from "@/components/command-palette";
 import { MobileTabBar } from "@/components/mobile-nav";
 import { SectionTabs } from "@/components/section-tabs";
+import { ShortcutSheet } from "@/components/shortcut-sheet";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { NAV, type NavItem, sectionFor, tabFor } from "@/lib/nav";
@@ -19,6 +22,7 @@ import {
   setSidebarCollapsed,
   subscribeSidebar,
 } from "@/lib/sidebar";
+import { useShortcuts } from "@/lib/shortcuts";
 import type { Me } from "@/lib/types";
 
 /**
@@ -53,6 +57,33 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
     enabled: !onboarding,
   });
   const unread = unreadFeed?.total ?? 0;
+
+  // The palette and the shortcut sheet live here so every page has them.
+  const router = useRouter();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useShortcuts({
+    "/": () => setPaletteOpen(true),
+    "?": () => setSheetOpen(true),
+    "g t": () => router.push("/overview"),
+    "g f": () => router.push("/feed"),
+    "g c": () => router.push("/competitors"),
+    "g p": () => router.push("/costs"),
+    "g m": () => router.push("/market"),
+    "g a": () => router.push("/ask"),
+  });
+  // Ctrl/Cmd K is a chord, which the shortcuts hook deliberately leaves
+  // alone, and it must work from inside a field too.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (onboarding) {
     return <OnboardingFrame>{children}</OnboardingFrame>;
@@ -145,6 +176,8 @@ export function Shell({ me, children }: { me: Me | null; children: React.ReactNo
 
         <MobileTabBar pathname={pathname} unread={unread} />
       </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <ShortcutSheet open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
   );
 }

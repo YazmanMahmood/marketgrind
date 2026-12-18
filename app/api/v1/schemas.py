@@ -869,6 +869,24 @@ class EventOut(Camel):
     implication: ImplicationOut | None = None
 
 
+class SearchHitOut(Camel):
+    """One thing the command palette can jump to."""
+
+    kind: str  # "company", "price" or "item"
+    label: str
+    href: str
+    detail: str | None = None
+
+
+class SearchOut(Camel):
+    """What `GET /search` found, grouped by kind, each group short."""
+
+    q: str
+    companies: list[SearchHitOut] = Field(default_factory=list)
+    prices: list[SearchHitOut] = Field(default_factory=list)
+    items: list[SearchHitOut] = Field(default_factory=list)
+
+
 class FeedOut(Camel):
     items: list[EventOut] = Field(default_factory=list)
     total: int = 0

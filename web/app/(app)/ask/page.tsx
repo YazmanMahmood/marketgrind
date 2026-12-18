@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import {
   Button,
@@ -28,7 +29,21 @@ import { shortDate } from "@/lib/format";
  * in the product on which to sound authoritative about nothing.
  */
 export default function AskPage() {
-  const [question, setQuestion] = useState("");
+  return (
+    <Suspense fallback={null}>
+      <Ask />
+    </Suspense>
+  );
+}
+
+/**
+ * The page itself. A question typed into the command palette arrives as
+ * `?q=` and waits in the box, not asked: asking spends a model call, and
+ * the reader should press the button that says so.
+ */
+function Ask() {
+  const params = useSearchParams();
+  const [question, setQuestion] = useState(() => params.get("q") ?? "");
 
   const { data: suggestions } = useQuery({
     queryKey: ["ask-suggestions"],

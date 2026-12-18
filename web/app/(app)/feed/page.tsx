@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -14,10 +14,12 @@ import {
   PageHeader,
   Segmented,
   SkeletonRows,
+  useToast,
 } from "@/components/ui/primitives";
 import { api, type FeedFilters } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { label } from "@/lib/format";
+import { useShortcuts } from "@/lib/shortcuts";
 
 const TOPICS = [
   "fuel", "exchange_rate", "interest_rate_sbp", "tax_fbr", "import_duty_customs",
@@ -99,6 +101,34 @@ function Feed() {
 
   const items = feed.data?.pages.flatMap((page) => page.items) ?? [];
   const total = feed.data?.pages[0]?.total ?? 0;
+
+  // j and k walk the rows by moving focus, so Enter opens the focused one
+  // with no extra code and a screen reader announces each as it arrives.
+  // s saves or unsaves whichever row has focus.
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  function step(by: number) {
+    const all = Array.from(document.querySelectorAll<HTMLElement>("[data-row-id]"));
+    if (all.length === 0) return;
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const next = at === -1 ? all[0] : all[Math.min(Math.max(at + by, 0), all.length - 1)];
+    next.focus();
+    next.scrollIntoView({ block: "nearest" });
+  }
+  async function toggleFocused() {
+    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-row-id]");
+    const id = Number(focused?.dataset.rowId);
+    if (!id) return;
+    const wasSaved = items.find((item) => item.id === id)?.saved ?? false;
+    try {
+      await api.toggleSave(id);
+      toast({ title: wasSaved ? "Removed from saved." : "Saved.", tone: "positive" });
+      await queryClient.invalidateQueries({ queryKey: ["feed"] });
+    } catch {
+      toast({ title: "That did not save. Try again.", tone: "negative" });
+    }
+  }
+  useShortcuts({ j: () => step(1), k: () => step(-1), s: () => void toggleFocused() });
 
   return (
     <div className="space-y-5">

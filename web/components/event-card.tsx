@@ -36,6 +36,7 @@ export function EventCard({ event }: { event: MarketEvent; compact?: boolean }) 
   return (
     <ListRow
       href={`/feed/${event.id}`}
+      rowId={event.id}
       tone={tone}
       title={event.title}
       why={why}

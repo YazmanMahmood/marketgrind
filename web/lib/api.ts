@@ -55,7 +55,8 @@ import type {
   SessionStarted,
   Settings,
   Sources,
-} from "./types";
+  SearchResults,
+} from "@/lib/types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -265,6 +266,9 @@ export const api = {
   overview: () => request<Overview>("/api/v1/overview"),
 
   feed: (filters: FeedFilters = {}) => request<Feed>(`/api/v1/feed${query(filters)}`),
+
+  /** The command palette's lookup: the reader's own companies, prices and feed items. */
+  search: (q: string) => request<SearchResults>(`/api/v1/search?q=${encodeURIComponent(q)}`),
 
   facts: (filters: FactFilters = {}) => request<Facts>(`/api/v1/facts${query(filters)}`),
 

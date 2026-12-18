@@ -27,6 +27,7 @@ export function ListRow({
   meta,
   aside,
   className,
+  rowId,
 }: {
   href: string;
   tone?: RowTone;
@@ -36,6 +37,8 @@ export function ListRow({
   meta?: Array<string | null | undefined> | React.ReactNode;
   aside?: React.ReactNode;
   className?: string;
+  /** Marks the row for keyboard navigation (`j`/`k` in the feed). */
+  rowId?: string | number;
 }) {
   const metaLine = Array.isArray(meta)
     ? meta.filter((part): part is string => Boolean(part)).join(" · ")
@@ -43,6 +46,7 @@ export function ListRow({
   return (
     <Link
       href={href}
+      data-row-id={rowId}
       className={cn(
         "group -mx-3 flex items-start gap-3 rounded-control px-3 py-3 transition-colors duration-150 hover:bg-sunken",
         className

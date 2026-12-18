@@ -381,6 +381,70 @@ def feed(
     )
 
 
+@router.get("/search", response_model=schemas.SearchOut)
+def search(
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+    q: str = Query(..., min_length=1, max_length=120),
+    limit: int = Query(6, ge=1, le=20),
+):
+    """What the command palette offers for a few typed letters.
+
+    The reader's own things only: companies they watch, prices on their
+    dependency list, and items in their own feed. Read-only and additive;
+    every result is something a page already shows them, reached by the
+    same queries those pages use.
+    """
+    from sqlalchemy import func
+
+    from app.business import dependencies as deps
+    from app.models.user import TrackedCompany
+    from app.users import feed as feed_module
+
+    term = q.strip()
+    needle = term.lower()
+
+    companies = db.scalars(
+        select(TrackedCompany)
+        .where(
+            TrackedCompany.user_id == user.id,
+            func.lower(TrackedCompany.name).contains(needle),
+        )
+        .order_by(TrackedCompany.name)
+        .limit(limit)
+    ).all()
+    prices = [
+        row for row in deps.ensure(db, user)
+        if needle in (row.label or "").lower() or needle in (row.slug or "").lower()
+    ][:limit]
+    items, _total = feed_module.browse(db, user, search=term, limit=limit)
+
+    return schemas.SearchOut(
+        q=term,
+        companies=[
+            schemas.SearchHitOut(
+                kind="company", label=row.name, href=f"/competitors?company={row.id}",
+                detail=row.status.value if row.status else None,
+            )
+            for row in companies
+        ],
+        prices=[
+            schemas.SearchHitOut(
+                kind="price", label=row.label, href=f"/costs/prices?commodity={row.slug}",
+                detail=row.unit or None,
+            )
+            for row in prices
+        ],
+        items=[
+            schemas.SearchHitOut(
+                kind="item", label=item.article.display_title, href=f"/feed/{item.article.id}",
+                detail=item.article.source.name if item.article.source else None,
+            )
+            for item in items
+        ],
+    )
+
+
 @router.get("/facts", response_model=schemas.FactsOut)
 def facts(
     _user: User = Depends(require_api_user),

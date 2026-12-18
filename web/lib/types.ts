@@ -273,6 +273,21 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** One thing the command palette can jump to (`GET /api/v1/search`). */
+export interface SearchHit {
+  kind: "company" | "price" | "item";
+  label: string;
+  href: string;
+  detail: string | null;
+}
+
+export interface SearchResults {
+  q: string;
+  companies: SearchHit[];
+  prices: SearchHit[];
+  items: SearchHit[];
+}
+
 export interface MarketEvent {
   id: number;
   title: string;
