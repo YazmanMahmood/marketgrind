@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -127,4 +127,28 @@ class Mute(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('topic', 'source', 'company', 'reset')", name="mute_kind"),
     )
+
+
+class Regulation(Base):
+    """One official regulation, with the dates its publisher states
+    (app/regulations.py). Shared by every reader in its market."""
+
+    __tablename__ = "regulations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    country: Mapped[str] = mapped_column(String(2), nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: The publisher's own identifier, e.g. "uksi/2026/1362".
+    ref: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    #: As the publisher numbers it, e.g. "S.I. 2026/1362".
+    number: Mapped[str] = mapped_column(String(60), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    summary: Mapped[str | None] = mapped_column(String(2000))
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    issued_on: Mapped[dt.date | None] = mapped_column(Date)
+    #: The earliest date it comes into force, as stated; null when none is.
+    effective_on: Mapped[dt.date | None] = mapped_column(Date, index=True)
+    #: The publisher's subject headings.
+    sectors: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 

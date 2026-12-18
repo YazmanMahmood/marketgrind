@@ -274,6 +274,25 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** Official regulations (`/api/v1/regulations`). */
+export interface Regulation {
+  id: number;
+  country: string;
+  source: string;
+  number: string;
+  title: string;
+  summary: string | null;
+  url: string;
+  issuedOn: string | null;
+  effectiveOn: string | null;
+  sectors: string[];
+}
+
+export interface Regulations {
+  items: Regulation[];
+  coverage: Array<{ country: string; source: string | null; licence: string | null; note: string | null }>;
+}
+
 /** Mutes and per-rule feedback weights (`/api/v1/relevance`). */
 export interface Relevance {
   mutes: Array<{ id: number; kind: "topic" | "source" | "company"; label: string; createdAt: string }>;

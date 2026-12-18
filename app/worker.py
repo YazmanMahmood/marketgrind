@@ -380,6 +380,13 @@ def price_watches() -> None:
     _job("price_watches", lambda db: len(check_all(db)))
 
 
+def regulation_register() -> None:
+    """New official regulations and the dates they take effect."""
+    from app.regulations import collect
+
+    _job("regulations", collect)
+
+
 def telegram_links() -> None:
     """Link readers who sent the bot their one-time code. Idle without a token."""
     from app.alerts.telegram import configured, poll_links
@@ -586,6 +593,16 @@ def build_scheduler() -> BlockingScheduler:
         coalesce=True,
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=9),
+    )
+    scheduler.add_job(
+        regulation_register,
+        trigger="cron",
+        hour=6,
+        minute=20,
+        id="regulations",
+        name="Read new official regulations",
+        coalesce=True,
+        max_instances=1,
     )
     scheduler.add_job(
         telegram_links,

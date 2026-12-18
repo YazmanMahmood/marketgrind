@@ -753,10 +753,45 @@ def what_if(
     return schemas.WhatIfOut(scenarios=choices, commodities=bought, impact=impact)
 
 
+@router.get("/regulations", response_model=schemas.RegulationsOut)
+def regulations_list(
+    upcoming: bool = Query(False),
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Official regulations in the reader's markets, with the dates their
+    publishers state, and for each market whether a verified source exists."""
+    from app import regulations
+
+    markets = list(user.profile.market_codes if user.profile else (countries.DEFAULT_COUNTRY,))
+    rows = regulations.for_markets(db, markets, upcoming_only=upcoming)
+    return schemas.RegulationsOut(
+        items=[
+            schemas.RegulationOut(
+                id=row.id, country=row.country, source=row.source, number=row.number, title=row.title,
+                summary=row.summary, url=row.url, issued_on=row.issued_on, effective_on=row.effective_on,
+                sectors=list(row.sectors or []),
+            )
+            for row in rows
+        ],
+        coverage=[
+            schemas.RegulationCoverageOut(
+                country=code,
+                source=(regulations.COVERAGE.get(code) or {}).get("source"),
+                licence=(regulations.COVERAGE.get(code) or {}).get("licence"),
+                note=(regulations.COVERAGE.get(code) or {}).get("note")
+                or (None if code in regulations.COVERAGE else "No verified official source for this market yet."),
+            )
+            for code in markets
+        ],
+    )
+
+
 @router.get("/calendar", response_model=schemas.CalendarOut)
 def calendar(
     user: User = Depends(require_api_user),
     days: int = Query(14, ge=1, le=180),
+    db: Session = Depends(get_db),
 ):
     """Scheduled events in the reader's markets, from official calendars only.
 
@@ -772,7 +807,7 @@ def calendar(
         from app import regulations
 
         items = sorted(
-            [*items, *regulations.upcoming_for(user, days=days)],
+            [*items, *regulations.upcoming_for(db, user, days=days)],
             key=lambda event: (event.date, event.country, event.title),
         )
     except ImportError:

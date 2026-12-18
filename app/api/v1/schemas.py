@@ -936,6 +936,31 @@ class EventOut(Camel):
     implication: ImplicationOut | None = None
 
 
+class RegulationOut(Camel):
+    id: int
+    country: str
+    source: str
+    number: str
+    title: str
+    summary: str | None = None
+    url: str
+    issued_on: dt.date | None = None
+    effective_on: dt.date | None = None
+    sectors: list[str] = Field(default_factory=list)
+
+
+class RegulationCoverageOut(Camel):
+    country: str
+    source: str | None = None
+    licence: str | None = None
+    note: str | None = None
+
+
+class RegulationsOut(Camel):
+    items: list[RegulationOut] = Field(default_factory=list)
+    coverage: list[RegulationCoverageOut] = Field(default_factory=list)
+
+
 class CalendarEventOut(Camel):
     """One scheduled event from an official calendar. Never a prediction."""
 

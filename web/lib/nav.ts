@@ -92,6 +92,7 @@ export const SECTIONS: Section[] = [
       { href: "/market/analysis", label: "Analysis" },
       { href: "/market/opportunities", label: "Opportunities" },
       { href: "/market/calendar", label: "What to watch next" },
+      { href: "/market/regulations", label: "Regulations" },
       { href: "/market/brief", label: "Weekly brief" },
       { href: "/market/reports", label: "Reports" },
     ],
