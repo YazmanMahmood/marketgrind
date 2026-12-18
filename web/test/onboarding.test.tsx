@@ -113,3 +113,39 @@ describe("what you buy", () => {
     expect(screen.getByLabelText("Something else you buy")).toBeInTheDocument();
   });
 });
+
+describe("the preview beside the form", () => {
+  it("says its items are examples and follows the industry as it is picked", async () => {
+    const user = userEvent.setup();
+    mocks.industries.mockResolvedValue([]);
+    mount();
+    const preview = screen.getByRole("complementary", { name: "Preview of your feed" });
+    expect(preview).toHaveTextContent("Examples, not your feed.");
+
+    await user.type(screen.getByLabelText(/your name/i), "Someone");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.selectOptions(await screen.findByLabelText(/^industry/i), "logistics");
+
+    await waitFor(() => expect(preview).toHaveTextContent("Diesel price revised for the next fortnight"));
+    expect(preview).toHaveTextContent("in logistics and transportation");
+  });
+
+  it("puts the country first on the business step", async () => {
+    const user = userEvent.setup();
+    mocks.industries.mockResolvedValue([]);
+    mount();
+    await user.type(screen.getByLabelText(/your name/i), "Someone");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    const country = await screen.findByLabelText(/country/i);
+    const name = screen.getByLabelText(/business name/i);
+    expect(country.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("never shows a figure in an example", async () => {
+    const { SAMPLES, samplesFor } = await import("@/lib/onboarding-samples");
+    const all = [...Object.values(SAMPLES).flat(), ...samplesFor(null)];
+    for (const item of all) {
+      expect(`${item.title} ${item.why}`, item.title).not.toMatch(/[0-9]/);
+    }
+  });
+});

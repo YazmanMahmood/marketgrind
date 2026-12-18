@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, type FieldValues, type Resolver } from "react-hook-form";
 
 import {
@@ -15,6 +15,7 @@ import {
   Badge,
   PageHeader,
 } from "@/components/ui/primitives";
+import { OnboardingPreview } from "@/components/onboarding-preview";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
@@ -49,6 +50,8 @@ export default function OnboardingPage() {
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<Partial<OnboardingValues>>({});
+  // The step being answered, as typed, for the preview beside the form.
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
 
   // Through the api client, which fetches and caches the CSRF token itself.
   // A hand-rolled fetch here would have to remember the header, the
@@ -89,7 +92,8 @@ export default function OnboardingPage() {
   const COUNT = ["one", "two", "three", "four", "five", "six", "seven"];
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <div className="mx-auto max-w-5xl lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-8">
+    <div className="min-w-0 space-y-5">
       <PageHeader
         title="Tell us about your business"
         lede={`${COUNT[steps.length - 1] ?? steps.length} short steps. Almost everything is optional and can be changed later.`}
@@ -190,6 +194,14 @@ export default function OnboardingPage() {
               form.setValue(name, next, { shouldDirty: true });
             return (
               <>
+                <MirrorInto form={form} onChange={setDraft} />
+                {/* The market first: cities, currency and news all follow it. */}
+                <Select
+                  label="Country"
+                  options={COUNTRIES.map((item) => ({ ...item }))}
+                  {...field("country")}
+                  hint="Your cities, currency and news follow it."
+                />
                 <Field label="Business name" required {...field("companyName")} />
                 <Select
                   label="Industry"
@@ -218,12 +230,6 @@ export default function OnboardingPage() {
                   />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Select
-                    label="Country"
-                    options={COUNTRIES.map((item) => ({ ...item }))}
-                    {...field("country")}
-                    hint="Pakistan and the six GCC markets. Your cities, currency and news follow it."
-                  />
                   <ChoiceOrOther
                     label="Primary city"
                     hint="We cover these cities. Pick the one you are based in."
@@ -306,6 +312,7 @@ export default function OnboardingPage() {
         >
           {(field, form) => (
             <>
+              <MirrorInto form={form} onChange={setDraft} />
               <Area
                 label="What your business does"
                 {...field("description")}
@@ -441,7 +448,33 @@ export default function OnboardingPage() {
         <DiscoveryStep discovery={discovery} onDone={() => router.push("/overview")} />
       )}
     </div>
+    <OnboardingPreview
+      industry={(draft.industry as string | undefined) ?? values.industry}
+      country={(draft.country as string | undefined) ?? values.country}
+      city={(draft.primaryCity as string | undefined) ?? values.primaryCity}
+      competitors={(draft.knownCompetitors as string | undefined) ?? values.knownCompetitors}
+    />
+    </div>
   );
+}
+
+/**
+ * Copies a step form's answers up to the page as they are typed, so the
+ * preview can follow them. Subscribes to react-hook-form's watch rather
+ * than re-rendering the page on every keystroke through `form.watch()`.
+ */
+function MirrorInto({
+  form,
+  onChange,
+}: {
+  form: ReturnType<typeof useForm>;
+  onChange: (values: Record<string, unknown>) => void;
+}) {
+  useEffect(() => {
+    const subscription = form.watch((values) => onChange(values as Record<string, unknown>));
+    return () => subscription.unsubscribe();
+  }, [form, onChange]);
+  return null;
 }
 
 /* -------------------------------------------------------------------------- */
