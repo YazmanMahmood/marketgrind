@@ -374,19 +374,34 @@ function EmailCard({ settings }: { settings: Settings }) {
               setDraft({ ...draft, immediateAlertsEnabled })
             }
           />
-          <Field label="Digest hour" className="max-w-[12rem]">
-            {(control) => (
-              <Select
-                {...control}
-                value={String(draft.digestHour)}
-                onChange={(value) => setDraft({ ...draft, digestHour: Number(value) })}
-                options={Array.from({ length: 24 }, (_, hour) => ({
-                  value: String(hour),
-                  label: `${String(hour).padStart(2, "0")}:00`,
-                }))}
-              />
-            )}
-          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Digest hour" hint={`On your clock: ${draft.timezoneLabel}.`}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={String(draft.digestHour)}
+                  onChange={(value) => setDraft({ ...draft, digestHour: Number(value) })}
+                  options={Array.from({ length: 24 }, (_, hour) => ({
+                    value: String(hour),
+                    label: `${String(hour).padStart(2, "0")}:00`,
+                  }))}
+                />
+              )}
+            </Field>
+            <Field
+              label="Timezone"
+              hint="Where the business keeps its hours. Set from your city; change it if that is wrong."
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={draft.timezone}
+                  onChange={(timezone) => setDraft({ ...draft, timezone })}
+                  options={draft.timezoneChoices.map((zone) => ({ value: zone, label: zone }))}
+                />
+              )}
+            </Field>
+          </div>
 
           {/* A bounce is the address being broken, not a preference. Turning
               email back on does not clear it, so the page says so rather than
@@ -513,6 +528,8 @@ function BusinessCard({ settings }: { settings: Settings }) {
   const save = useSave(api.saveBusinessSettings, (fresh) => setDraft(fresh.business));
   const set = (key: keyof typeof draft) => (value: string) =>
     setDraft({ ...draft, [key]: value });
+  const toggleMarket = (code: string) =>
+    setDraft({ ...draft, markets: toggled(draft.markets, code) });
 
   return (
     <Card>
@@ -593,6 +610,32 @@ function BusinessCard({ settings }: { settings: Settings }) {
             )}
           </Field>
         </div>
+        {draft.marketChoices.length > 0 && (
+          <div className="mt-3">
+            <Label hint="News from these markets reaches you too. Your costs stay in your own currency.">
+              Other markets you follow
+            </Label>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {draft.marketChoices.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={draft.markets.includes(option.value)}
+                  onClick={() => toggleMarket(option.value)}
+                  className={
+                    "rounded-control border px-2.5 py-1 text-small transition-colors " +
+                    (draft.markets.includes(option.value)
+                      ? "border-primary bg-primary text-on-primary"
+                      : "border-border bg-surface text-text-muted hover:bg-sunken")
+                  }
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
 
         <SaveRow
           pending={save.isPending}

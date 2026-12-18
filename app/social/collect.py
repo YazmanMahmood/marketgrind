@@ -26,6 +26,9 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import re
+
+from app import countries
 from app.logging import get_logger
 from app.models.enums import SocialPlatform, SocialVerification
 from app.models.social import CompanySocialProfile, SocialPost
@@ -65,6 +68,36 @@ def collectable_profiles(db: Session, company: TrackedCompany) -> list[CompanySo
     return [row for row in rows if platforms.readable(platforms.by_key(row.platform))]
 
 
+#: An @mention: another account named inside a caption. For a business in a
+#: strict region that is another person's handle, and is not stored.
+_MENTION = re.compile(r"(?<![\w.])@[\w.]{2,30}")
+
+
+def scrub_personal(text: str | None) -> str | None:
+    """A caption with every @mention replaced by a plain marker.
+
+    What the post says is kept; who it names is not. "Thanks @imran_khan for
+    the visit" becomes "Thanks [account] for the visit", which still tells
+    the analysis step there was a visit.
+    """
+    if not text:
+        return text
+    return _MENTION.sub("[account]", text)
+
+
+def strict_for(profile: CompanySocialProfile) -> bool:
+    """Whether the business watching this account is in a region where other
+    people's handles must not be stored (`countries.STRICT_PERSONAL_DATA`).
+
+    Walks profile -> company -> user -> business profile; any missing link
+    reads as not strict, which is the pre-Stage-1 behaviour for every row.
+    """
+    company = getattr(profile, "company", None)
+    user = getattr(company, "user", None)
+    business = getattr(user, "profile", None)
+    return countries.strict_personal_data(getattr(business, "country", None))
+
+
 def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
     """Write uploads against one account. Returns how many are new.
 
@@ -75,10 +108,16 @@ def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
     An existing post has its title and description refreshed -- a company
     does edit a description after publishing -- but keeps `analysed_at`,
     because a re-read is not a reason to pay to reason about it again.
+
+    Nothing stored names another person: no collector here carries
+    commenters or authors (the dataclasses have no such field, and
+    tests/test_social_instagram.py holds them to that), and for a business
+    in a strict region the @mentions inside a caption go too.
     """
     if not uploads:
         return 0
 
+    scrub = scrub_personal if strict_for(profile) else (lambda text: text)
     now = dt.datetime.now(dt.UTC)
     existing = {
         row.platform_post_id: row
@@ -91,16 +130,16 @@ def store(db: Session, profile: CompanySocialProfile, uploads) -> int:
     for upload in uploads:
         row = existing.get(upload.post_id)
         if row is not None:
-            row.title = upload.title or row.title
-            row.body = upload.description or row.body
+            row.title = scrub(upload.title) or row.title
+            row.body = scrub(upload.description) or row.body
             _apply_counts(row, upload)
             continue
         post = SocialPost(
             profile_id=profile.id,
             platform_post_id=upload.post_id,
             url=upload.url,
-            title=upload.title or None,
-            body=upload.description or None,
+            title=scrub(upload.title) or None,
+            body=scrub(upload.description) or None,
             published_at=upload.published_at,
             collected_at=now,
         )

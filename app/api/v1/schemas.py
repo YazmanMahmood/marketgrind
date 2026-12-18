@@ -69,6 +69,14 @@ class BusinessOut(Camel):
     country_name: str | None = None
     currency: str = DEFAULT_CURRENCY
     currency_symbol: str | None = None
+    #: How this market writes numbers and dates: a BCP 47 tag for
+    #: `Intl.NumberFormat`, and "dmy" or "mdy". From app/countries.py.
+    locale: str = "en"
+    date_order: str = "dmy"
+    #: The IANA zone this business keeps its hours in.
+    timezone: str | None = None
+    #: Every market this business follows, its own first.
+    markets: list[str] = Field(default_factory=list)
     primary_city: str | None = None
     description: str | None = None
     #: What this business is exposed to, from the industry table plus their
@@ -448,7 +456,7 @@ class AlertsOut(Camel):
 
 
 class NewsletterScheduleOut(Camel):
-    """When the next digest goes, in the product's timezone, or why it
+    """When the next digest goes, on the reader's own clock, or why it
     will not."""
 
     enabled: bool
@@ -456,6 +464,9 @@ class NewsletterScheduleOut(Camel):
     next_at: dt.datetime | None = None
     suppressed: bool = False
     suppressed_reason: str | None = None
+    #: The zone the hour is read in, and how to name it: "Asia/Karachi (PKT)".
+    timezone: str = ""
+    timezone_label: str = ""
 
 
 class NextIssueOut(Camel):
@@ -1370,6 +1381,12 @@ class EmailSettingsOut(Camel):
     digest_enabled: bool = True
     immediate_alerts_enabled: bool = True
     digest_hour: int = 8
+    #: The zone the hour is read in, and the zones this business may pick
+    #: from (its country's; one for most markets, several for the United
+    #: States and Australia).
+    timezone: str = ""
+    timezone_label: str = ""
+    timezone_choices: list[str] = Field(default_factory=list)
     #: Why we are not emailing them, when we are not. "unsubscribed" is their
     #: own doing and turning email back on clears it; "bounced" is the
     #: address being broken, and sending to it again damages our standing
@@ -1414,6 +1431,12 @@ class BusinessSettingsOut(Camel):
     revenue_range: str | None = None
     main_products: str | None = None
     main_materials: str | None = None
+    #: The home market, read-only here, and the other markets this business
+    #: follows, which the form edits. `market_choices` is every launched
+    #: market a business may add.
+    country: str = DEFAULT_COUNTRY
+    markets: list[str] = Field(default_factory=list)
+    market_choices: list[ChoiceOut] = Field(default_factory=list)
 
 
 class SettingsOut(Camel):
@@ -1442,6 +1465,9 @@ class EmailSettingsIn(Camel):
     digest_enabled: bool = True
     immediate_alerts_enabled: bool = True
     digest_hour: int = Field(default=8, ge=0, le=23)
+    #: An IANA zone name. Omitted keeps what is set; a name the system does
+    #: not know is refused rather than stored.
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 class InterestsIn(Camel):
@@ -1458,6 +1484,10 @@ class BusinessSettingsIn(Camel):
     revenue_range: str | None = None
     main_products: str | None = Field(default=None, max_length=2000)
     main_materials: str | None = Field(default=None, max_length=2000)
+    #: Other markets this business follows, as country codes. Omitted (not
+    #: sent) leaves them alone; an empty list clears them. Codes that are
+    #: not launched are dropped, not stored.
+    markets: list[str] | None = None
 
 
 class CostProfileIn(Camel):
@@ -1534,6 +1564,12 @@ class OnboardingIn(Camel):
     #: silently accepted -- a business told it is signed up for a market we
     #: cannot collect for would get an empty feed and no explanation.
     country: str | None = Field(default=None, min_length=2, max_length=2)
+    #: Other markets this business sells into or buys from, as country
+    #: codes. Only launched markets are kept; the home country is implied.
+    markets: list[str] = Field(default_factory=list)
+    #: An IANA zone. Omitted means "work it out from the city", which is
+    #: what the form does; the settings page lets it be changed.
+    timezone: str | None = Field(default=None, max_length=64)
     primary_city: str | None = Field(default=None, max_length=120)
     #: Areas inside the primary city -- an industrial estate, a trade
     #: district -- comma-separated. Stored as places the reader operates in,

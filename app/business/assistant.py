@@ -320,6 +320,7 @@ def ask(
         else:
             result = llm.complete(
                 "assistant_answer",
+                country=llm.country_of(user),
                 system=system, user=prompt,
                 purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
             )

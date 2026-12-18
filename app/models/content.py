@@ -391,6 +391,10 @@ class ExtractedFact(Base):
     magnitude: Mapped[float | None] = mapped_column(Numeric(18, 4))
     # "PKR_per_litre", "percent", "PKR_per_USD", "percentage_points", "PKR_per_bag".
     unit: Mapped[str | None] = mapped_column(String(40))
+    # The currency of the market the article came from, ISO 4217. Null only
+    # on rows older than the column; `FactView.of` reads it and falls back
+    # to the default, which is what every row was before.
+    currency: Mapped[str | None] = mapped_column(String(3))
     # The values either side of the change, when the article states them.
     previous_value: Mapped[float | None] = mapped_column(Numeric(18, 4))
     new_value: Mapped[float | None] = mapped_column(Numeric(18, 4))

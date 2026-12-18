@@ -485,6 +485,7 @@ def classify(
         else:
             answer = llm.complete(
                 "competitor_classification",
+                country=llm.country_of(user),
                 system=system, user=prompt,
                 purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
             )
@@ -536,6 +537,7 @@ def propose(db: Session, user: User, client: GroqClient | None = None) -> list[S
         else:
             answer = llm.complete(
                 "competitor_discovery",
+                country=llm.country_of(user),
                 system=system_prompt(PROPOSE_TASK),
                 user=prompt,
                 purpose=LlmPurpose.ANALYSIS,
@@ -615,6 +617,7 @@ def _propose_peers(
             answer = llm.complete(
                 "competitor_discovery", system=system_prompt(PEERS_TASK), user=prompt,
                 purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
+                country=llm.country_of(user),
             )
         db.add_all(answer.log_rows())
         if not answer.ok:
@@ -872,6 +875,7 @@ def classify_named(db: Session, user: User, client: GroqClient | None = None) ->
             else:
                 answer = llm.complete(
                     "competitor_named",
+                    country=llm.country_of(user),
                     system=system, user=prompt,
                     purpose=LlmPurpose.ANALYSIS, max_tokens=MAX_TOKENS,
                 )
@@ -1007,6 +1011,7 @@ def find_websites(db: Session, user: User, client: GroqClient | None = None) -> 
             answer = llm.complete(
                 "competitor_discovery", system=system_prompt(WEBSITES_TASK), user=prompt,
                 purpose=LlmPurpose.ANALYSIS, max_tokens=600,
+                country=llm.country_of(user),
             )
         db.add_all(answer.log_rows())
         return answer

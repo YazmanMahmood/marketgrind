@@ -29,6 +29,13 @@ export interface Business {
   countryName: string | null;
   currency: string;
   currencySymbol: string | null;
+  /** BCP 47 tag the numbers follow, and "dmy" or "mdy" for dates. */
+  locale: string;
+  dateOrder: "dmy" | "mdy";
+  /** The IANA zone this business keeps its hours in. */
+  timezone: string | null;
+  /** Every market this business follows, its own first. */
+  markets: string[];
   primaryCity: string | null;
   description: string | null;
   /** What this business is exposed to. Decides which charts it may see. */
@@ -156,6 +163,12 @@ export interface EmailSettings {
   digestEnabled: boolean;
   immediateAlertsEnabled: boolean;
   digestHour: number;
+  /** The IANA zone the hour is read in, how to name it, and the zones this
+   *  business may choose from (its country's; several for the US and
+   *  Australia). */
+  timezone: string;
+  timezoneLabel: string;
+  timezoneChoices: string[];
   /** Why we are not writing to them, when we are not. "bounced" is the
    *  address being broken and is not clearable from this page. */
   suppressedReason: string | null;
@@ -177,6 +190,10 @@ export interface BusinessSettings {
   revenueRange: string | null;
   mainProducts: string | null;
   mainMaterials: string | null;
+  /** The home market, and the other markets this business follows. */
+  country: string;
+  markets: string[];
+  marketChoices: Choice[];
 }
 
 /** Every figure the impact estimator works from. Nulls are real answers:
@@ -478,10 +495,13 @@ export interface Alerts {
 export interface NewsletterSchedule {
   enabled: boolean;
   hour: number;
-  /** ISO 8601 with the product's offset; null when nothing will be sent. */
+  /** ISO 8601 with the reader's own offset; null when nothing will be sent. */
   nextAt: string | null;
   suppressed: boolean;
   suppressedReason: string | null;
+  /** The zone the hour is read in: "Asia/Karachi (PKT)". */
+  timezone: string;
+  timezoneLabel: string;
 }
 
 /** The digest as it would go now, rendered by the email templates. */

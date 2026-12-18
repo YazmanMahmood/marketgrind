@@ -89,15 +89,26 @@ def _when(fact: ExtractedFact, article: Article) -> dt.date | None:
     return article.published_at.date() if article.published_at else None
 
 
+def _market_conditions(markets: tuple[str, ...] | None) -> list:
+    """Keep the ledger to these markets' sources. None is every market."""
+    from app.models.source import Source
+
+    if not markets:
+        return []
+    return [Article.source_id.in_(select(Source.id).where(Source.country.in_(list(markets))))]
+
+
 def browse(
     db: Session,
     commodity: str | None = None,
     days: int = DEFAULT_WINDOW,
     offset: int = 0,
     limit: int = 50,
+    markets: tuple[str, ...] | None = None,
 ) -> tuple[list[tuple[ExtractedFact, Article]], int]:
-    """Facts newest first, optionally for one commodity. Returns (rows, total)."""
-    conditions = [Article.published_at >= _since(days)]
+    """Facts newest first, optionally for one commodity and for the
+    reader's markets only. Returns (rows, total)."""
+    conditions = [Article.published_at >= _since(days), *_market_conditions(markets)]
     if commodity:
         conditions.append(ExtractedFact.commodity == commodity)
 
@@ -119,18 +130,25 @@ def browse(
     return [(fact, article) for fact, article in rows], total
 
 
-def summaries(db: Session, days: int = DEFAULT_WINDOW) -> list[Summary]:
+def summaries(
+    db: Session, days: int = DEFAULT_WINDOW, markets: tuple[str, ...] | None = None
+) -> list[Summary]:
     """Every commodity with at least one reading in the window.
 
     Ordered by how many readings it has, so the things the press writes
     about most sit first. Readings inside a summary are oldest first, which
-    is what a chart and a first-to-latest change both want.
+    is what a chart and a first-to-latest change both want. A reader's
+    markets keep a Saudi price out of a Lahore chart.
     """
     rows = db.execute(
         select(ExtractedFact, Article)
         .join(Article, Article.id == ExtractedFact.article_id)
         .options(joinedload(Article.source))
-        .where(Article.published_at >= _since(days), ExtractedFact.commodity.is_not(None))
+        .where(
+            Article.published_at >= _since(days),
+            ExtractedFact.commodity.is_not(None),
+            *_market_conditions(markets),
+        )
         .order_by(Article.published_at.asc())
     ).all()
 

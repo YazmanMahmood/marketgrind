@@ -232,6 +232,7 @@ def generate(db: Session, user: User, client: GroqClient | None = None) -> Brief
     def ask():
         answer = llm.complete(
             "business_profile",
+            country=llm.country_of(user),
             system=system_prompt(TASK),
             user=prompt,
             purpose=LlmPurpose.ANALYSIS,
@@ -356,4 +357,4 @@ def _answering_model() -> str:
     """
     from app.analysis import llm
 
-    return llm.client_for("business_profile").model
+    return llm.client_for("business_profile", llm.country_of(user)).model

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  exactMoney,
   figure,
   fullDate,
   isSaving,
@@ -12,6 +13,9 @@ import {
   range,
   shortDate,
 } from "@/lib/format";
+import { setViewerCountry } from "@/lib/markets";
+
+import fixture from "../../tests/fixtures/money.json";
 
 /**
  * How figures are written.
@@ -45,9 +49,30 @@ describe("money", () => {
   it("degrades an unknown currency to rupees rather than blanking the page", () => {
     // Deliberate, and worth pinning: this is on every path that renders
     // money, and a profile carrying a currency we do not have -- a
-    // hand-edited row, a market withdrawn -- should still render. USD is
-    // not a launched market, so it takes this path.
-    expect(money(5000, "USD")).toBe(money(5000, "PKR"));
+    // hand-edited row, a market withdrawn -- should still render.
+    expect(money(5000, "XXX")).toBe(money(5000, "PKR"));
+  });
+
+  it("writes every market the way tests/fixtures/money.json says, as Babel does", () => {
+    // The fixture is the contract between this formatter and the Python
+    // one; the strings are written by hand so neither side is the other's
+    // oracle. A locale decides the separators and the symbol's side; the
+    // symbol is the product's own.
+    for (const c of fixture.cases) {
+      if ("estimate" in c) expect(money(c.amount, c.currency, c.country), JSON.stringify(c)).toBe(c.estimate);
+      if ("exact" in c) expect(exactMoney(c.amount, c.currency, c.country), JSON.stringify(c)).toBe(c.exact);
+    }
+  });
+
+  it("writes a shared currency in the viewer's conventions when no country is named", () => {
+    setViewerCountry("DE");
+    try {
+      expect(money(6200, "EUR")).toBe("6.200 €");
+      // A figure in another currency is still that currency's.
+      expect(money(6200, "PKR")).toBe("Rs 6,200");
+    } finally {
+      setViewerCountry(null);
+    }
   });
 
   it("rounds a thousands figure to the nearest hundred", () => {
@@ -115,6 +140,17 @@ describe("percent and points", () => {
 });
 
 describe("dates", () => {
+  it("puts the month first for a business in the United States, and only there", () => {
+    setViewerCountry("US");
+    try {
+      expect(fullDate("2026-12-17")).toBe("Dec 17, 2026");
+      expect(shortDate("2026-12-17")).toBe("Dec 17");
+    } finally {
+      setViewerCountry(null);
+    }
+    expect(fullDate("2026-12-17")).toBe("17 Dec 2026");
+  });
+
   // Node reads TZ when a Date is formatted, so a test can put the viewer
   // in California. Somewhere west of Greenwich is the point: UTC midnight
   // is the evening before there.

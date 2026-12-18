@@ -24,6 +24,7 @@ from app.design.tokens import COLOURS, tone_for_urgency
 from app.models.content import Article
 from app.models.matching import Match
 from app.models.user import User
+from app.timezones import label_for, zone_for
 from app.web.templates import templates
 
 #: Tone name -> the two colours an email uses for it. Resolved here rather
@@ -81,7 +82,12 @@ def explain(match: Match | None) -> str:
 
 def _context(user: User, link_target: str | None = None) -> dict:
     root = base_url()
+    zone = zone_for(user)
     return {
+        # Which clock every time in the message is read on. The footer
+        # names it, because "8 am" without a zone is a guess for a reader
+        # whose business is not where the server is.
+        "timezone_label": label_for(zone),
         # Set when the message is shown inside a frame on the site rather
         # than in a mail client, so a link leaves the frame instead of
         # loading the whole app inside it.
@@ -94,7 +100,7 @@ def _context(user: User, link_target: str | None = None) -> dict:
         "preferences": preferences_url(user.id, root),
         "explain": explain,
         "tone_for_urgency": tone_for_urgency,
-        "today": dt.datetime.now(get_settings().tz),
+        "today": dt.datetime.now(zone),
     }
 
 
@@ -143,8 +149,7 @@ def render_digest(
     greeting and the masthead date follow it, so an issue from Tuesday does
     not say good morning on Thursday.
     """
-    settings = get_settings()
-    when = (when or dt.datetime.now(dt.UTC)).astimezone(settings.tz)
+    when = (when or dt.datetime.now(dt.UTC)).astimezone(zone_for(user))
     context = _context(user, link_target=link_target)
     findings = list(findings or [])
 
@@ -190,7 +195,7 @@ def render_immediate(
             "match": match,
             "article": article,
             "subject": subject,
-            "when": dt.datetime.now(get_settings().tz),
+            "when": dt.datetime.now(zone_for(user)),
         }
     )
 

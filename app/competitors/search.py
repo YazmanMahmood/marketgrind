@@ -158,6 +158,7 @@ def build_queries(db: Session, user: User, client=None) -> list[str]:
             answer = llm.complete(
                 "competitor_discovery", system=system_prompt(QUERIES_TASK), user=prompt,
                 purpose=LlmPurpose.ANALYSIS, max_tokens=600,
+                country=llm.country_of(user),
             )
         db.add_all(answer.log_rows())
         return answer

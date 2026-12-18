@@ -59,11 +59,14 @@ REBUILT_NOTE = (
 class Schedule:
     enabled: bool
     hour: int
-    #: The next moment a digest can go, in the product's timezone; None when
+    #: The next moment a digest can go, on the reader's own clock; None when
     #: nothing will be sent.
     next_at: dt.datetime | None
     suppressed: bool
     suppressed_reason: str | None
+    #: The IANA zone the hour is read in, and how the page names it.
+    timezone: str = ""
+    timezone_label: str = ""
 
 
 @dataclass
@@ -119,8 +122,9 @@ def next_send_at(user: User, now: dt.datetime | None = None) -> dt.datetime | No
     """
     if not user.digest_enabled or user.email_suppressed_at is not None:
         return None
-    tz = get_settings().tz
-    local = (now or dt.datetime.now(dt.UTC)).astimezone(tz)
+    from app.timezones import zone_for
+
+    local = (now or dt.datetime.now(dt.UTC)).astimezone(zone_for(user))
     candidate = local.replace(hour=user.digest_hour, minute=0, second=0, microsecond=0)
     if candidate <= local:
         candidate += dt.timedelta(days=1)
@@ -128,7 +132,12 @@ def next_send_at(user: User, now: dt.datetime | None = None) -> dt.datetime | No
 
 
 def schedule_for(user: User, now: dt.datetime | None = None) -> Schedule:
+    from app.timezones import label_for, zone_for
+
+    zone = zone_for(user)
     return Schedule(
+        timezone=getattr(zone, "key", str(zone)),
+        timezone_label=label_for(zone, now),
         enabled=bool(user.digest_enabled),
         hour=user.digest_hour,
         next_at=next_send_at(user, now),

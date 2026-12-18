@@ -126,10 +126,10 @@ function ScheduleCard({ schedule }: { schedule: NewsletterSchedule }) {
     sentence = "The daily digest is off. Turn it on in settings and it goes at the hour you choose.";
   } else if (schedule.nextAt) {
     chip = <Badge tone="positive">digest on</Badge>;
-    sentence = `The next issue goes ${dayOf(schedule.nextAt)} at ${hourLabel(schedule.hour)}, Pakistan time.`;
+    sentence = `The next issue goes ${dayOf(schedule.nextAt)} at ${hourLabel(schedule.hour)}, ${schedule.timezoneLabel}.`;
   } else {
     chip = <Badge tone="positive">digest on</Badge>;
-    sentence = `The digest goes daily at ${hourLabel(schedule.hour)}, Pakistan time.`;
+    sentence = `The digest goes daily at ${hourLabel(schedule.hour)}, ${schedule.timezoneLabel}.`;
   }
 
   return (

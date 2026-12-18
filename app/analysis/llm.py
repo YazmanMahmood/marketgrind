@@ -143,35 +143,50 @@ class Completer(Protocol):
     ) -> LlmResult: ...
 
 
-def gemini_allowed(task: str) -> bool:
+def country_of(user) -> str | None:
+    """The market a reader's business is in, for the region rule below."""
+    profile = getattr(user, "profile", None)
+    return getattr(profile, "country", None) if profile is not None else None
+
+
+def gemini_allowed(task: str, country: str | None = None) -> bool:
     """Whether this task may be sent to Gemini on the configured tier.
 
     On the paid tier, every deep task. On the free tier, only those whose
-    prompt holds nothing of the reader's -- see `BUSINESS_DATA_TASKS`. A
-    task not in `DEEP_TASKS` is never Gemini's in the first place, except
-    through `rescue_rate_limited`, whose one caller is per-article analysis
-    of published text.
+    prompt holds nothing of the reader's -- see `BUSINESS_DATA_TASKS` --
+    and never for a business in the EEA, Switzerland or the UK, where
+    Google's terms allow only the paid tier for an application used there
+    (`countries.PAID_GEMINI_ONLY`). A task not in `DEEP_TASKS` is never
+    Gemini's in the first place, except through `rescue_rate_limited`,
+    whose one caller is per-article analysis of published text.
     """
     if task not in DEEP_TASKS:
         return False
-    if task in BUSINESS_DATA_TASKS and get_settings().gemini_tier != "paid":
+    paid = get_settings().gemini_tier == "paid"
+    if task in BUSINESS_DATA_TASKS and not paid:
         return False
+    if country and not paid:
+        from app import countries
+
+        if not countries.gemini_free_tier_allowed(country):
+            return False
     return True
 
 
-def provider_for(task: str) -> str:
+def provider_for(task: str, country: str | None = None) -> str:
     """"gemini" or "groq", and why, for the admin page. Does not build a
     client: the answer here is the rule, not whether a key is set."""
     if task not in DEEP_TASKS:
         return "groq"
-    return "gemini" if gemini_allowed(task) else "groq"
+    return "gemini" if gemini_allowed(task, country) else "groq"
 
 
-def client_for(task: str) -> Completer:
-    """The model that should answer this task.
+def client_for(task: str, country: str | None = None) -> Completer:
+    """The model that should answer this task, for a business in `country`.
 
     Checks the tier before the key: a deep task that carries business data
-    stays on Groq on the free tier whether or not Gemini is configured.
+    stays on Groq on the free tier whether or not Gemini is configured, and
+    so does any task for a business where the free tier may not be used.
 
     Falls back to Groq whenever Gemini is not configured, so a deployment
     without a Gemini key is a slightly less capable product rather than a
@@ -179,7 +194,7 @@ def client_for(task: str) -> Completer:
     """
     from app.analysis.groq_client import get_client
 
-    if task in DEEP_TASKS and gemini_allowed(task):
+    if task in DEEP_TASKS and gemini_allowed(task, country):
         from app.analysis.gemini_client import GeminiClient
 
         gemini = GeminiClient()
@@ -202,6 +217,7 @@ def complete(
     temperature: float = 0.1,
     max_tokens: int = 1600,
     allow_fallback: bool = True,
+    country: str | None = None,
 ) -> LlmResult:
     """Answer one task with whichever model should answer it.
 
@@ -209,9 +225,10 @@ def complete(
     competitor assessment that cannot be made because one provider is down is
     a worse outcome than one made by the faster model, and both results are
     logged, so the admin page shows the fallback happening rather than hiding
-    it.
+    it. `country` is the reader's market, for the region rule in
+    `gemini_allowed`; a call with no reader behind it passes none.
     """
-    chosen = client_for(task)
+    chosen = client_for(task, country)
     result = chosen.complete(
         system, user, purpose,
         json_object=json_object, temperature=temperature, max_tokens=max_tokens,

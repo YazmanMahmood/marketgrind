@@ -17,7 +17,7 @@
  *     arithmetic does not have.
  */
 
-import { marketFor } from "@/lib/markets";
+import { marketFor, viewerMarket, type Market } from "@/lib/markets";
 
 /** A fraction as a percentage. 0.0123 -> "1.23%". */
 export function percent(value: number | null | undefined, signed = false): string {
@@ -58,32 +58,43 @@ export function points(value: number | null | undefined, signed = true): string 
  */
 export function money(
   value: number | null | undefined,
-  currency?: string | null
+  currency?: string | null,
+  country?: string | null
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const market = marketFor(currency);
+  const market = marketFor(currency, country);
   const sign = value < 0 ? "−" : "";
   const amount = Math.abs(value);
-  const { symbol } = market;
 
+  let number: string | null = null;
   if (market.grouping === "south_asian") {
-    if (amount >= 10_000_000)
-      return `${sign}${symbol} ${threeFigures(amount / 10_000_000)} crore`;
-    if (amount >= 100_000)
-      return `${sign}${symbol} ${threeFigures(amount / 100_000)} lakh`;
+    if (amount >= 10_000_000) number = `${threeFigures(amount / 10_000_000, market)} crore`;
+    else if (amount >= 100_000) number = `${threeFigures(amount / 100_000, market)} lakh`;
   } else {
-    if (amount >= 1_000_000_000)
-      return `${sign}${symbol} ${threeFigures(amount / 1_000_000_000)}bn`;
-    if (amount >= 1_000_000)
-      return `${sign}${symbol} ${threeFigures(amount / 1_000_000)}m`;
+    if (amount >= 1_000_000_000) number = `${threeFigures(amount / 1_000_000_000, market)}bn`;
+    else if (amount >= 1_000_000) number = `${threeFigures(amount / 1_000_000, market)}m`;
   }
+  if (number === null) {
+    // To the nearest hundred above a thousand: the hundreds digit of an
+    // estimate is already further than the arithmetic can honestly see.
+    number = digits(amount >= 1000 ? Math.round(amount / 100) * 100 : Math.round(amount), market, 0);
+  }
+  return sign + withSymbol(number, market);
+}
 
-  if (amount >= 1000) {
-    // To the nearest hundred: the hundreds digit of an estimate is already
-    // further than the arithmetic can honestly see.
-    return `${sign}${symbol} ${grouped(Math.round(amount / 100) * 100)}`;
-  }
-  return `${sign}${symbol} ${Math.round(amount)}`;
+/**
+ * An exact figure read out of an article, with its currency's minor units:
+ * "Rs 272.50", "KD 1,234,567.891". Not for estimates (see `money`).
+ */
+export function exactMoney(
+  value: number | null | undefined,
+  currency?: string | null,
+  country?: string | null
+): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const market = marketFor(currency, country);
+  const sign = value < 0 ? "−" : "";
+  return sign + withSymbol(digits(Math.abs(value), market, market.minorUnits), market);
 }
 
 /**
@@ -93,19 +104,51 @@ export function money(
  * figures rather than to the call site repeating it twice.
  */
 export function moneyIn(
-  currency: string | null | undefined
+  currency: string | null | undefined,
+  country?: string | null
 ): (value: number | null | undefined) => string {
-  return (value) => money(value, currency);
+  return (value) => money(value, currency, country);
 }
 
-function threeFigures(value: number): string {
-  if (value >= 100) return grouped(Math.round(value));
-  if (value >= 10) return value.toFixed(0);
-  return value.toFixed(1);
+function threeFigures(value: number, market: Market): string {
+  if (value >= 10) return digits(Math.round(value), market, 0);
+  return digits(Math.round(value * 10) / 10, market, 1);
 }
 
-function grouped(value: number): string {
-  return `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** A number in the market's separators with exactly `places` decimals. */
+function digits(value: number, market: Market, places: number): string {
+  return new Intl.NumberFormat(market.locale, {
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  }).format(value);
+}
+
+/**
+ * Where the locale puts the symbol, learned from `Intl` once per market: a
+ * leading symbol, with or without a space; or a trailing one. The symbol
+ * itself is the market's own. A letter symbol before digits takes a space,
+ * as ICU's currency spacing rule gives: "Rs 6,200" and "SR 6,200" but
+ * "£6,200" and "$6,200"; a trailing symbol always does: "6.200 €".
+ */
+const SIDES = new Map<string, { leading: boolean; spaced: boolean }>();
+
+function withSymbol(number: string, market: Market): string {
+  let side = SIDES.get(market.country);
+  if (!side) {
+    const parts = new Intl.NumberFormat(market.locale, {
+      style: "currency",
+      currency: market.currency,
+    }).formatToParts(1);
+    const leading = parts[0]?.type === "currency";
+    side = { leading, spaced: leading && parts[1]?.type === "literal" };
+    SIDES.set(market.country, side);
+  }
+  const { symbol } = market;
+  if (side.leading) {
+    const space = /[A-Za-z]$/.test(symbol) || side.spaced ? " " : "";
+    return `${symbol}${space}${number}`;
+  }
+  return `${number} ${symbol}`;
 }
 
 /**
@@ -151,12 +194,21 @@ function dateOptions(
   return DATE_ONLY.test(value) ? { ...options, timeZone: "UTC" } : options;
 }
 
+/**
+ * The locale dates are written in: day first everywhere, month first for a
+ * business in the United States. English either way, with the month by
+ * name, so "17 Dec" and "Dec 17" can never be read as the other.
+ */
+export function dateLocale(): string {
+  return viewerMarket().dateOrder === "mdy" ? "en-US" : "en-GB";
+}
+
 export function shortDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString(
-    "en-GB",
+    dateLocale(),
     dateOptions(value, { day: "numeric", month: "short" })
   );
 }
@@ -166,7 +218,7 @@ export function fullDate(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString(
-    "en-GB",
+    dateLocale(),
     dateOptions(value, { day: "numeric", month: "short", year: "numeric" })
   );
 }
@@ -203,12 +255,17 @@ export function safeHttpUrl(value: string | null | undefined): string | undefine
 }
 
 /** Currency codes the data carries. A pair of them is a rate, "USD/PKR". */
-const CURRENCIES = new Set(["USD", "PKR", "EUR", "GBP", "AED", "SAR", "CNY", "JPY", "INR", "BDT", "LKR"]);
+const CURRENCIES = new Set([
+  "USD", "PKR", "EUR", "GBP", "AED", "SAR", "QAR", "OMR", "KWD", "BHD", "AUD", "CAD", "CHF",
+  "CNY", "JPY", "INR", "BDT", "LKR", "NGN", "KES", "EGP", "PHP",
+]);
 
 /** Names that are initials and stay in capitals however the key spelt them. */
 const ACRONYMS = new Set([
   "SBP", "PSX", "SECP", "KSE", "LNG", "LPG", "GDP", "IMF", "OGRA", "NEPRA", "FBR", "PBS", "CPI", "WPI",
   "FDI", "UAE", "US", "UK", "EU", "IT", "API", "KIBOR", "PKRV", "OPEC", "WTI", "MW", "KW",
+  "FCA", "BOE", "ONS", "ECB", "FED", "SEC", "BLS", "EIA", "RBA", "ABS", "ASX", "ACCC", "CSO",
+  "CBI", "VAT", "GST", "HMRC",
 ]);
 
 /**
@@ -242,7 +299,7 @@ export function label(value: string | null | undefined): string {
  */
 export function figure(value: number | null | undefined, unit?: string | null): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "";
-  const text = value.toLocaleString("en-GB", {
+  const text = value.toLocaleString(viewerMarket().locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });

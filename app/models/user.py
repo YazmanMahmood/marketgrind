@@ -207,6 +207,11 @@ class BusinessProfile(TimestampMixin, Base):
     # everywhere it operates: a Lahore firm with a Karachi warehouse has one
     # home and two cities.
     primary_city: Mapped[str | None] = mapped_column(String(120), index=True)
+    # The IANA zone this business keeps its hours in. Set from the city at
+    # onboarding, changeable in settings; null means the country's default,
+    # which `app.timezones.zone_name_for` resolves. Per business rather than
+    # per country because the United States and Australia span several.
+    timezone: Mapped[str | None] = mapped_column(String(64))
 
     website: Mapped[str | None] = mapped_column(String(300))
     registration_no: Mapped[str | None] = mapped_column(String(80))
@@ -228,6 +233,18 @@ class BusinessProfile(TimestampMixin, Base):
     onboarding_completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="profile")
+    #: The markets beyond its own that this business sells into or buys
+    #: from. The home country is `country` and is not repeated here.
+    markets: Mapped[list["BusinessMarket"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
+
+    @property
+    def market_codes(self) -> tuple[str, ...]:
+        """Every market this business follows, its own first."""
+        own = (self.country or "").upper()
+        others = sorted({row.country.upper() for row in self.markets} - {own})
+        return (own, *others) if own else tuple(others)
 
     __table_args__ = tuple(
         CheckConstraint(f"{column} >= 0 AND {column} <= 100", name=f"{column}_is_a_percentage")
@@ -277,6 +294,30 @@ class BusinessProfile(TimestampMixin, Base):
                 )
             )
         )
+
+
+class BusinessMarket(Base):
+    """One more market a business operates in.
+
+    A Pakistani exporter selling into the UAE and the UK wants the news of
+    all three; its costs stay in rupees. Matching reads articles from every
+    market in the set (app/alerts/matching.py); nothing else changes.
+    """
+
+    __tablename__ = "business_markets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("business_profiles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: ISO 3166-1 alpha-2, a code `app/countries.py` knows.
+    country: Mapped[str] = mapped_column(String(2), nullable=False, index=True)
+
+    profile: Mapped[BusinessProfile] = relationship(back_populates="markets")
+
+    __table_args__ = (
+        UniqueConstraint("profile_id", "country", name="uq_business_markets_profile_country"),
+    )
 
 
 class UserTopic(Base):

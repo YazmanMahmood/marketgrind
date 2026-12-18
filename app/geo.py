@@ -39,7 +39,61 @@ CITIES: dict[str, tuple[str, ...]] = {
     "OM": ("Muscat", "Salalah", "Sohar", "Nizwa", "Sur", "Duqm"),
     "KW": ("Kuwait City", "Hawalli", "Farwaniya", "Ahmadi", "Jahra"),
     "BH": ("Manama", "Muharraq", "Riffa", "Sitra", "Hamad Town", "Isa Town"),
+    # Defined, not launched (app/countries.py). Offered only once their
+    # sources exist; listed now so onboarding has a city to default a
+    # timezone from on the day they are.
+    "GB": (
+        "London", "Manchester", "Birmingham", "Leeds", "Glasgow", "Edinburgh", "Bristol",
+        "Liverpool", "Sheffield", "Cardiff", "Belfast", "Newcastle",
+    ),
+    "IE": ("Dublin", "Cork", "Limerick", "Galway", "Waterford"),
+    "AU": (
+        "Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide", "Gold Coast", "Canberra",
+        "Newcastle", "Hobart", "Darwin",
+    ),
+    "US": (
+        "New York", "Los Angeles", "Chicago", "Houston", "Phoenix", "Philadelphia",
+        "San Antonio", "San Diego", "Dallas", "San Jose", "Austin", "Seattle", "Denver",
+        "Boston", "Atlanta", "Miami",
+    ),
+    "DE": ("Berlin", "Hamburg", "Munich", "Cologne", "Frankfurt", "Stuttgart", "Düsseldorf", "Leipzig"),
+    "FR": ("Paris", "Marseille", "Lyon", "Toulouse", "Nice", "Nantes", "Strasbourg", "Bordeaux", "Lille"),
+    "NL": ("Amsterdam", "Rotterdam", "The Hague", "Utrecht", "Eindhoven"),
 }
+
+#: The zone a city keeps, where the country has more than one. A city not
+#: listed takes its country's default; every other market has one zone.
+CITY_TIMEZONES: dict[str, str] = {
+    # Australia
+    "Sydney": "Australia/Sydney", "Canberra": "Australia/Sydney", "Newcastle": "Australia/Sydney",
+    "Melbourne": "Australia/Melbourne", "Brisbane": "Australia/Brisbane",
+    "Gold Coast": "Australia/Brisbane", "Perth": "Australia/Perth",
+    "Adelaide": "Australia/Adelaide", "Hobart": "Australia/Hobart", "Darwin": "Australia/Darwin",
+    # United States
+    "New York": "America/New_York", "Philadelphia": "America/New_York",
+    "Boston": "America/New_York", "Atlanta": "America/New_York", "Miami": "America/New_York",
+    "Chicago": "America/Chicago", "Houston": "America/Chicago", "San Antonio": "America/Chicago",
+    "Dallas": "America/Chicago", "Austin": "America/Chicago", "Denver": "America/Denver",
+    "Phoenix": "America/Phoenix", "Los Angeles": "America/Los_Angeles",
+    "San Diego": "America/Los_Angeles", "San Jose": "America/Los_Angeles",
+    "Seattle": "America/Los_Angeles",
+}
+
+
+def timezone_for(country_code: str | None, city: str | None) -> str:
+    """The zone a business in this city keeps, else its country's default.
+
+    Newcastle is in both Britain and Australia, which is why the country is
+    asked first: a city's zone is consulted only when it lies in a country
+    that has more than one.
+    """
+    country = countries.by_code(country_code)
+    if len(country.all_timezones) > 1 and city:
+        wanted = city.strip().lower()
+        for name, zone in CITY_TIMEZONES.items():
+            if name.lower() == wanted and zone in country.all_timezones:
+                return zone
+    return country.timezone
 
 #: The industrial estates, trade districts and commercial areas a business
 #: is likely to be in. Keyed by city; a city with no entry simply offers

@@ -100,22 +100,85 @@ def test_codes_are_matched_case_and_space_insensitively():
 def test_currency_maps_back_to_its_market():
     assert countries.country_for_currency("PKR").code == "PK"
     assert countries.country_for_currency("SAR").code == "SA"
-    assert countries.country_for_currency("EUR") is None
+    # The euro is shared; the first market defined for it is Ireland, so a
+    # row with a currency and no country is written in English conventions.
+    assert countries.country_for_currency("EUR").code == "IE"
+    assert countries.country_for_currency("XXX") is None
     assert countries.country_for_currency(None) is None
 
 
-def test_codes_and_currencies_are_unique_and_well_formed():
-    codes = [country.code for country in countries.COUNTRIES]
-    currencies = [country.currency for country in countries.COUNTRIES]
-    assert len(codes) == len(set(codes))
-    assert len(currencies) == len(set(currencies))
+def test_a_shared_currency_follows_the_business_country():
+    """A German and an Irish business write the same euro differently, and
+    a row that names both its currency and its country is written the
+    country's way. A country whose currency is not the one asked for
+    yields to the currency: a rupee estimate for a Dubai reader is still
+    in rupees."""
+    assert countries.market_for("EUR", "DE").code == "DE"
+    assert countries.market_for("EUR", "IE").code == "IE"
+    assert countries.market_for("EUR", None).code == "IE"
+    assert countries.market_for("PKR", "AE").code == "PK"
+    assert countries.market_for(None, "AE").code == "AE"
 
+
+def test_codes_are_unique_and_shared_currencies_agree():
+    """Codes are keys and must be unique. A currency may be shared -- the
+    euro is -- but every market sharing it must agree on its symbol and
+    its minor units, or the same amount would read two ways."""
+    codes = [country.code for country in countries.COUNTRIES]
+    assert len(codes) == len(set(codes))
+
+    by_currency: dict[str, set[tuple[str, int]]] = {}
     for country in countries.COUNTRIES:
         assert len(country.code) == 2 and country.code.isupper()
         assert len(country.currency) == 3 and country.currency.isupper()
         assert country.minor_units >= 0
         assert country.languages
         assert country.currency_symbol
+        assert country.date_order in {"dmy", "mdy"}
+        assert "-" in country.locale or country.locale == "en"
+        by_currency.setdefault(country.currency, set()).add(
+            (country.currency_symbol, country.minor_units)
+        )
+    disagreeing = {cur: forms for cur, forms in by_currency.items() if len(forms) > 1}
+    assert not disagreeing, disagreeing
+
+
+def test_the_defined_markets_wait_for_their_sources():
+    """Stage 1 defines the UK, Ireland, Australia, the US, Germany, France
+    and the Netherlands so the formatters and the schema can carry them.
+    None is launched until Stage 4 gives it sources."""
+    for code in ("GB", "IE", "AU", "US", "DE", "FR", "NL"):
+        assert countries.is_known(code)
+        assert not countries.is_launched(code), f"{code} launched without sources"
+
+
+def test_the_one_month_first_market_is_the_united_states():
+    assert countries.by_code("US").date_order == "mdy"
+    assert all(c.date_order == "dmy" for c in countries.COUNTRIES if c.code != "US")
+
+
+def test_markets_spanning_zones_list_every_zone_with_the_default_first():
+    from zoneinfo import ZoneInfo
+
+    for country in countries.COUNTRIES:
+        zones = country.all_timezones
+        assert zones[0] == country.timezone
+        for zone in zones:
+            assert ZoneInfo(zone) is not None
+    assert len(countries.by_code("US").all_timezones) > 1
+    assert len(countries.by_code("AU").all_timezones) > 1
+    assert countries.by_code("PK").all_timezones == ("Asia/Karachi",)
+
+
+def test_gemini_unpaid_tier_is_refused_for_the_eea_switzerland_and_the_uk():
+    """Google's terms (ai.google.dev/gemini-api/terms): the unpaid services
+    may not be used for an application in the EEA, Switzerland or the UK.
+    The router asks this; the set lists every EEA member, not only the
+    markets this product has defined."""
+    for code in ("GB", "IE", "DE", "FR", "NL", "CH", "NO", "IS", "PL", "ES"):
+        assert not countries.gemini_free_tier_allowed(code), code
+    for code in ("PK", "SA", "AE", "US", "AU", None, ""):
+        assert countries.gemini_free_tier_allowed(code), code
 
 
 def test_every_timezone_is_real():
@@ -140,10 +203,18 @@ def test_the_defaults_agree_with_each_other():
     [
         (6200, "PK", "Rs 6,200"),
         (6200.4, "PK", "Rs 6,200"),
-        (-3802, "PK", "Rs -3,802"),
+        # The sign leads the whole figure, symbol included, as ICU writes it.
+        (-3802, "PK", "-Rs 3,802"),
         (1000000, "SA", "SR 1,000,000"),
         (500, "ZZ", "Rs 500"),
         (None, "PK", ""),
+        # Symbols that are not letters take no space; the locale decides the
+        # side and the separators.
+        (6200, "GB", "£6,200"),
+        (6200, "US", "$6,200"),
+        (6200, "DE", "6.200 €"),
+        (6200, "FR", "6\u202f200 €"),
+        (6200, "NL", "€ 6.200"),
     ],
 )
 def test_money_is_written_the_way_its_market_writes_it(amount, code, expected):
@@ -168,8 +239,10 @@ def test_money_is_written_the_way_its_market_writes_it(amount, code, expected):
         (450, "QAR", "QR 450"),
         # A saving is a negative band, and the sign has to survive.
         (-3802, "PKR", "−Rs 3,800"),
+        # A currency with no country takes its first market's conventions.
+        (450, "EUR", "€450"),
         # Unknown and missing both degrade to the default rather than failing.
-        (450, "EUR", "Rs 450"),
+        (450, "XXX", "Rs 450"),
         (450, None, "Rs 450"),
         (None, "PKR", "—"),
     ],
@@ -208,11 +281,15 @@ def test_the_browser_writes_money_the_same_way_python_does():
     assert block, "could not find the MARKETS table in markets.ts"
 
     offered = re.findall(
-        r'\w+:\s*\{\s*currency:\s*"([^"]+)",\s*symbol:\s*"([^"]+)",\s*'
-        r'grouping:\s*"([^"]+)"\s*\}',
+        r'\w+:\s*\{\s*country:\s*"([^"]+)",\s*currency:\s*"([^"]+)",\s*symbol:\s*"([^"]+)",\s*'
+        r'minorUnits:\s*(\d+),\s*grouping:\s*"([^"]+)",\s*locale:\s*"([^"]+)",\s*'
+        r'dateOrder:\s*"([^"]+)"\s*\}',
         block.group(1),
     )
-    python = [(c.currency, c.currency_symbol, c.grouping) for c in countries.COUNTRIES]
+    python = [
+        (c.code, c.currency, c.currency_symbol, str(c.minor_units), c.grouping, c.locale, c.date_order)
+        for c in countries.COUNTRIES
+    ]
 
     assert offered == python, (
         "web/lib/markets.ts and app/countries.py disagree about how money is "
@@ -239,9 +316,29 @@ def test_the_symbol_helper_exists_so_a_sentence_need_not_inline_one() -> None:
     assert countries.symbol_for("PKR") == "Rs"
     assert countries.symbol_for("SAR") == "SR"
     assert countries.symbol_for("QAR") == "QR"
+    assert countries.symbol_for("EUR") == "€"
     # Same forgiving fallback as everything else on a render path.
-    assert countries.symbol_for("EUR") == "Rs"
+    assert countries.symbol_for("XXX") == "Rs"
     assert countries.symbol_for(None) == "Rs"
+
+
+def test_both_runtimes_write_money_from_the_same_fixture():
+    """tests/fixtures/money.json is the contract between Babel here and
+    `Intl.NumberFormat` in the browser (web/test/format.test.ts reads the
+    same file). The strings are written by hand, so neither side is the
+    other's oracle."""
+    import json
+    import pathlib
+
+    cases = json.loads(
+        pathlib.Path("tests/fixtures/money.json").read_text(encoding="utf-8")
+    )["cases"]
+    assert len(cases) >= 20
+    for case in cases:
+        if "estimate" in case:
+            assert countries.abbreviate_money(case["amount"], case["currency"], case["country"]) == case["estimate"], case
+        if "exact" in case:
+            assert countries.format_price(case["amount"], case["currency"], case["country"]) == case["exact"], case
 
 
 def test_no_live_string_in_the_application_hard_codes_a_currency_symbol() -> None:

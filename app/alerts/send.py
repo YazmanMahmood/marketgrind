@@ -143,25 +143,27 @@ def already_sent(db: Session, user_id: int, article_id: int) -> bool:
 
 
 def users_due_for_digest(db: Session, now: dt.datetime | None = None) -> list[User]:
-    """Users whose digest hour is the current hour, in Pakistan time.
+    """Users whose digest hour is the current hour, on their own clock.
 
-    The hour is compared in Asia/Karachi, not UTC. A user who asks for 8 am
-    means 8 am where they are, and getting that wrong by five hours is the
-    kind of bug nobody reports -- they just stop opening the email.
+    A user who asks for 8 am means 8 am where they are, and getting that
+    wrong by five hours is the kind of bug nobody reports -- they just stop
+    opening the email. The hour is compared in each business's own zone
+    (`app.timezones`), so a Lahore reader and a Dubai reader who both chose
+    8 are picked up on different passes of the hourly job. Filtered in
+    Python rather than SQL because the zone is a per-row conversion and the
+    candidate list is every enabled reader, which is small.
     """
-    settings = get_settings()
-    local = (now or dt.datetime.now(dt.UTC)).astimezone(settings.tz)
+    from app.timezones import now_for
 
-    return list(
-        db.scalars(
-            select(User).where(
-                User.is_active.is_(True),
-                User.digest_enabled.is_(True),
-                User.email_suppressed_at.is_(None),
-                User.digest_hour == local.hour,
-            )
+    moment = now or dt.datetime.now(dt.UTC)
+    candidates = db.scalars(
+        select(User).where(
+            User.is_active.is_(True),
+            User.digest_enabled.is_(True),
+            User.email_suppressed_at.is_(None),
         )
     )
+    return [user for user in candidates if now_for(user, moment).hour == user.digest_hour]
 
 
 # -- sending -----------------------------------------------------------------

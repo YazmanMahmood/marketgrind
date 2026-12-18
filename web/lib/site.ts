@@ -31,6 +31,22 @@ export const SITE_DESCRIPTION =
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contact@marketgrind.pk";
 
 /**
+ * Where this installation's servers and database are, as the privacy page
+ * states it ("Frankfurt, Germany"). Set per installation; the default says
+ * plainly that it has not been.
+ */
+export const HOST_REGION = process.env.NEXT_PUBLIC_HOST_REGION ?? "not yet stated by the operator";
+
+/**
+ * The email delivery provider this installation uses and where it
+ * processes mail, for the same list. The backend chooses between Resend
+ * (United States) and Brevo (European Union) by EMAIL_PROVIDER; this is
+ * the operator telling the page which.
+ */
+export const EMAIL_PROVIDER_REGION =
+  process.env.NEXT_PUBLIC_EMAIL_PROVIDER_REGION ?? "Resend (United States) or Brevo (European Union), whichever the operator configured";
+
+/**
  * The pages a stranger may read, and the only ones a crawler is invited to.
  *
  * Everything else is behind a sign-in and answers 401 to a crawler anyway,

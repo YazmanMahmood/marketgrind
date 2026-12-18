@@ -36,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import countries
+from app import countries, geo
 from app.api.v1 import schemas, serialise
 # Re-exported on purpose: every route below depends on these, and they
 # live in their own module so app/api/v1/settings.py can use them too.
@@ -399,9 +399,12 @@ def facts(
     """
     from app.users import facts as facts_module
 
+    from app.business.dependencies import markets_of
+
     window = facts_module.window_for(days)
     rows, total = facts_module.browse(
-        db, commodity=commodity or None, days=window, offset=offset, limit=limit
+        db, commodity=commodity or None, days=window, offset=offset, limit=limit,
+        markets=markets_of(user),
     )
     return schemas.FactsOut(
         items=[serialise.fact_row(fact, article) for fact, article in rows],
@@ -413,7 +416,7 @@ def facts(
         window_choices=list(facts_module.WINDOW_CHOICES),
         commodities=[
             serialise.fact_commodity(summary)
-            for summary in facts_module.summaries(db, days=window)
+            for summary in facts_module.summaries(db, days=window, markets=markets_of(user))
         ],
     )
 
@@ -932,7 +935,7 @@ def dependency_history(
     if row is None:
         raise HTTPException(status_code=404, detail="Not one of your dependencies.")
 
-    found = deps.history(db, slug, range_key, row.label, row.unit or "")
+    found = deps.history(db, slug, range_key, row.label, row.unit or "", deps.markets_of(user))
     return serialise.dependency_history(found, list(deps.RANGES))
 
 
@@ -985,7 +988,8 @@ def add_dependency(
         raise HTTPException(status_code=422, detail="Give it a name of two letters or more.")
 
     return serialise.dependency(row, deps.history(db, row.slug, deps.DEFAULT_RANGE,
-                                                  row.label, row.unit or ""))
+                                                  row.label, row.unit or "",
+                                                  deps.markets_of(user)))
 
 
 # -- competitors -------------------------------------------------------------
@@ -1266,7 +1270,9 @@ def check_latest_posts(
     from app.social.search import latest_posts
 
     company = _own_company(db, user, company_id)
-    report = latest_posts(user.id, company)
+    report = latest_posts(
+        user.id, company, country=user.profile.country if user.profile else None
+    )
     return schemas.LatestPostsOut(
         company_id=company.id,
         checked_at=report.checked_at,
@@ -1442,6 +1448,19 @@ def save_onboarding(
     profile.description = body.description or None
     profile.website = body.website or None
     profile.primary_city = body.primary_city or None
+    # The clock the business keeps: the one they chose, else their city's,
+    # else their country's. Set here so the first digest already goes at
+    # their hour rather than the server's.
+    from app.timezones import is_real
+
+    if body.timezone and is_real(body.timezone):
+        profile.timezone = body.timezone.strip()
+    elif not profile.timezone:
+        profile.timezone = geo.timezone_for(profile.country, profile.primary_city)
+    if body.markets:
+        from app.api.v1.settings import set_markets
+
+        set_markets(profile, body.markets)
     profile.main_products = body.products or None
     # Commodities and supply dependencies both describe *things* a business
     # buys or relies on, which is what matching reads, so they are merged.

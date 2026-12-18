@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 import { Shell } from "@/components/shell";
 import { ApiError, api, setCsrfToken } from "@/lib/api";
+import { setViewerCountry } from "@/lib/markets";
 
 /**
  * Everything behind a sign-in.
@@ -33,6 +34,10 @@ export function AppGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (data?.csrfToken) setCsrfToken(data.csrfToken);
   }, [data?.csrfToken]);
+
+  // Whose conventions money and dates are written in. Set before the first
+  // private page renders, so no figure is painted in the wrong separators.
+  setViewerCountry(data?.business?.country ?? null);
 
   useEffect(() => {
     if (error instanceof ApiError && error.isUnauthorised) {

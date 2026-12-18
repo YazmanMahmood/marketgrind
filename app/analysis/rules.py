@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+
+from app import countries
 from dataclasses import dataclass
 
 from sqlalchemy import exists, select
@@ -349,6 +351,7 @@ def apply(db: Session, article: Article, text: str) -> int:
             ExtractedFact.commodity.in_([fact.commodity for fact in found]),
         )
     )
+    source = getattr(article, "source", None)
     for fact in found:
         db.add(
             ExtractedFact(
@@ -361,6 +364,7 @@ def apply(db: Session, article: Article, text: str) -> int:
                 new_value=fact.new_value,
                 effective_date=when,
                 evidence=fact.evidence,
+                currency=countries.currency_for(source.country if source else None),
             )
         )
     return len(found)

@@ -371,28 +371,45 @@ def _rank(fact: ExtractedFact, repeats: dict[float, int]) -> tuple[int, int, int
     )
 
 
-def _series(db: Session, range_key: str) -> dict[str, list[Observation]]:
+def markets_of(user: User | None) -> tuple[str, ...] | None:
+    """The markets whose prices this reader should see, or None for all.
+
+    A Lahore reader's diesel chart must not carry a Riyadh figure: same
+    commodity key, different currency, different market. None means no
+    reader -- the admin ledger -- and no filter.
+    """
+    if user is None or user.profile is None:
+        return None
+    return user.profile.market_codes or None
+
+
+def _series(
+    db: Session, range_key: str, markets: tuple[str, ...] | None = None
+) -> dict[str, list[Observation]]:
     """Every dependency's price series over the window, in one query.
 
     Built for all slugs at once rather than per dependency, because the grid
     needs thirty-one of them and thirty-one round trips to draw one screen is
     how a page gets slow without anybody noticing. `history` takes its slug
-    out of the same result.
+    out of the same result. `markets` keeps the series to the reader's own
+    markets' sources; None is every market.
     """
+    from app.models.source import Source
+
     days = RANGES.get(range_key, RANGES[DEFAULT_RANGE])
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
 
-    rows = db.execute(
-        select(ExtractedFact, Article)
-        .join(Article, Article.id == ExtractedFact.article_id)
-        .where(
-            ExtractedFact.new_value.is_not(None),
-            ExtractedFact.commodity.is_not(None),
-            Article.published_at >= since,
-            Article.url.notlike(f"%{DEMO_MARKER}%"),
-        )
-        .order_by(Article.published_at)
-    ).all()
+    conditions = [
+        ExtractedFact.new_value.is_not(None),
+        ExtractedFact.commodity.is_not(None),
+        Article.published_at >= since,
+        Article.url.notlike(f"%{DEMO_MARKER}%"),
+    ]
+    query = select(ExtractedFact, Article).join(Article, Article.id == ExtractedFact.article_id)
+    if markets:
+        query = query.join(Source, Source.id == Article.source_id)
+        conditions.append(Source.country.in_(list(markets)))
+    rows = db.execute(query.where(*conditions).order_by(Article.published_at)).all()
 
     # slug -> day -> the readings offered for that day.
     candidates: dict[str, dict[dt.date, list[tuple[ExtractedFact, Article]]]] = {}
@@ -449,15 +466,20 @@ def _build(slug: str, points: list[Observation], range_key: str,
 
 
 def history(
-    db: Session, slug: str, range_key: str = DEFAULT_RANGE, label: str = "", unit: str = ""
+    db: Session,
+    slug: str,
+    range_key: str = DEFAULT_RANGE,
+    label: str = "",
+    unit: str = "",
+    markets: tuple[str, ...] | None = None,
 ) -> History:
     """Every price we hold for one dependency, oldest first.
 
     Matching is on the catalogue's aliases, because the model records what the
     article wrote. A builder opening "Steel and rebar" should see the figure
-    from a story that said "sariya".
+    from a story that said "sariya" -- and only from their own markets.
     """
-    series = _series(db, range_key)
+    series = _series(db, range_key, markets)
     return _build(slug, series.get(slug, []), range_key, label, unit)
 
 
@@ -470,7 +492,7 @@ def summarise(
     with no points -- a dependency we hold no price for is still a dependency,
     and the card says so rather than vanishing.
     """
-    series = _series(db, range_key)
+    series = _series(db, range_key, markets_of(user))
     return {
         row.slug: _build(row.slug, series.get(row.slug, []), range_key, row.label, row.unit or "")
         for row in ensure(db, user)

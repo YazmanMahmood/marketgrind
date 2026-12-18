@@ -1,0 +1,33 @@
+{
+  "_comment": "How money is written in each market. Read by tests/test_countries.py (Babel) and web/test/format.test.ts (Intl.NumberFormat): the two runtimes must produce these exact strings. 'estimate' is abbreviate_money / money(): whole units, three significant figures, lakh and crore for south-Asian grouping. 'exact' is format_price / exactMoney: a quoted price with the currency's minor units. Spaces inside French numbers are U+202F, as the locale writes them.",
+  "cases": [
+    {"amount": 6200, "currency": "PKR", "country": "PK", "estimate": "Rs 6,200", "exact": "Rs 6,200.00"},
+    {"amount": 6192.37, "currency": "PKR", "country": "PK", "estimate": "Rs 6,200"},
+    {"amount": 380000, "currency": "PKR", "country": "PK", "estimate": "Rs 3.8 lakh"},
+    {"amount": 12000000, "currency": "PKR", "country": "PK", "estimate": "Rs 1.2 crore"},
+    {"amount": 2400000000, "currency": "PKR", "country": "PK", "estimate": "Rs 240 crore"},
+    {"amount": -3802, "currency": "PKR", "country": "PK", "estimate": "−Rs 3,800"},
+    {"amount": 272.5, "currency": "PKR", "country": "PK", "exact": "Rs 272.50"},
+    {"amount": 6200, "currency": "SAR", "country": "SA", "estimate": "SR 6,200"},
+    {"amount": 380000, "currency": "SAR", "country": "SA", "estimate": "SR 380,000"},
+    {"amount": 12000000, "currency": "SAR", "country": "SA", "estimate": "SR 12m"},
+    {"amount": 2400000000, "currency": "SAR", "country": "SA", "estimate": "SR 2.4bn"},
+    {"amount": 450, "currency": "QAR", "country": "QA", "estimate": "QR 450"},
+    {"amount": 1234567.891, "currency": "KWD", "country": "KW", "exact": "KD 1,234,567.891"},
+    {"amount": 6200, "currency": "GBP", "country": "GB", "estimate": "£6,200", "exact": "£6,200.00"},
+    {"amount": 12000000, "currency": "GBP", "country": "GB", "estimate": "£12m"},
+    {"amount": -3802, "currency": "GBP", "country": "GB", "estimate": "−£3,800"},
+    {"amount": 6200, "currency": "EUR", "country": "IE", "estimate": "€6,200", "exact": "€6,200.00"},
+    {"amount": 6200, "currency": "AUD", "country": "AU", "estimate": "A$6,200", "exact": "A$6,200.00"},
+    {"amount": 6200, "currency": "USD", "country": "US", "estimate": "$6,200", "exact": "$6,200.00"},
+    {"amount": 2400000000, "currency": "USD", "country": "US", "estimate": "$2.4bn"},
+    {"amount": 6200, "currency": "EUR", "country": "DE", "estimate": "6.200 €", "exact": "6.200,00 €"},
+    {"amount": 1234567.891, "currency": "EUR", "country": "DE", "exact": "1.234.567,89 €"},
+    {"amount": 12000000, "currency": "EUR", "country": "DE", "estimate": "12m €"},
+    {"amount": 6200, "currency": "EUR", "country": "FR", "estimate": "6 200 €", "exact": "6 200,00 €"},
+    {"amount": 6200, "currency": "EUR", "country": "NL", "estimate": "€ 6.200", "exact": "€ 6.200,00"},
+    {"amount": 450, "currency": "EUR", "country": null, "estimate": "€450"},
+    {"amount": 450, "currency": "XXX", "country": null, "estimate": "Rs 450"},
+    {"amount": 450, "currency": null, "country": null, "estimate": "Rs 450"}
+  ]
+}

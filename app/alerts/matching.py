@@ -133,6 +133,9 @@ class UserInterests:
     #: Faisalabad mill's news, and a NEPRA tariff is not a Riyadh
     #: contractor's, however many topics they share.
     country: str = "PK"
+    #: Every market they follow: their own plus the ones they sell into or
+    #: buy from. An exporter to the UAE wants Emirati news too.
+    markets: frozenset[str] = frozenset({"PK"})
     topics: set[str] = field(default_factory=set)
     cities: set[str] = field(default_factory=set)
     #: normalised company name -> the name the user typed, which is what the
@@ -167,6 +170,9 @@ def load_interests(db: Session, user: User) -> UserInterests:
     interests.country = countries.by_code(
         user.profile.country if user.profile else None
     ).code
+    interests.markets = frozenset(
+        user.profile.market_codes if user.profile else (interests.country,)
+    ) or frozenset({interests.country})
 
     interests.topics = {
         row.topic.value
@@ -496,7 +502,7 @@ def run_matching(db: Session, limit: int = 500) -> MatchStats:
         market = market_of.get(article.source_id, "PK")
 
         for item in interests:
-            if item.country != market:
+            if market not in item.markets:
                 continue
             outcome = reason_for(
                 article, item, companies, cities, commodities, labels
@@ -601,7 +607,7 @@ def match_for_user(
                 Article.analysis_status == AnalysisStatus.DONE,
                 Article.fetched_at >= cutoff,
                 Source.slug != DEMO_SOURCE_SLUG,
-                Source.country == interests.country,
+                Source.country.in_(sorted(interests.markets)),
             )
             .order_by(Article.published_at.desc().nullslast())
             .limit(limit)

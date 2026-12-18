@@ -36,6 +36,7 @@ serve both.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 #: The country a business belongs to when nothing says otherwise, and the
@@ -76,11 +77,36 @@ class Country:
     #: Whether this market is served today. False means defined, not offered:
     #: no sources, so no feed. See the module docstring.
     launched: bool = False
+    #: The locale whose number conventions this market writes in, as a BCP 47
+    #: tag ("en-PK", "de-DE"). It decides the grouping and decimal separators
+    #: and which side of the figure the symbol goes: Germany and France write
+    #: "1.234,56 €", the Netherlands "€ 1.234,56". Babel reads it on the
+    #: server and `Intl.NumberFormat` in the browser, and a shared fixture
+    #: (tests/fixtures/money.json) holds the two to the same output. Content
+    #: stays in English everywhere; only the numbers follow the market.
+    locale: str = "en"
+    #: Day-first ("dmy") or month-first ("mdy"). The one market that writes
+    #: the month first is the United States. Lists always show the month by
+    #: name, so the order is a convention, never an ambiguity.
+    date_order: str = "dmy"
+    #: Every zone a business in this market may be in, the default first. One
+    #: for most markets; the United States and Australia span several, which
+    #: is why a business carries its own timezone rather than its country's.
+    timezones: tuple[str, ...] = ()
 
     @property
     def currency_label(self) -> str:
         """For a form that asks a business to confirm its currency."""
         return f"{self.currency} ({self.currency_symbol})"
+
+    @property
+    def babel_locale(self) -> str:
+        """The same tag the way Babel spells it: underscores, not hyphens."""
+        return self.locale.replace("-", "_")
+
+    @property
+    def all_timezones(self) -> tuple[str, ...]:
+        return self.timezones or (self.timezone,)
 
 
 COUNTRIES: tuple[Country, ...] = (
@@ -92,6 +118,7 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=2,
         grouping="south_asian",
         timezone="Asia/Karachi",
+        locale="en-PK",
         languages=("en", "ur"),
         launched=True,
     ),
@@ -103,6 +130,7 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=2,
         grouping="western",
         timezone="Asia/Riyadh",
+        locale="en-SA",
         languages=("ar", "en"),
         launched=True,
     ),
@@ -114,6 +142,7 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=2,
         grouping="western",
         timezone="Asia/Dubai",
+        locale="en-AE",
         languages=("ar", "en"),
         launched=True,
     ),
@@ -125,6 +154,7 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=2,
         grouping="western",
         timezone="Asia/Qatar",
+        locale="en-QA",
         languages=("ar", "en"),
         launched=True,
     ),
@@ -136,6 +166,7 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=3,
         grouping="western",
         timezone="Asia/Muscat",
+        locale="en-OM",
         languages=("ar", "en"),
         launched=True,
     ),
@@ -147,6 +178,7 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=3,
         grouping="western",
         timezone="Asia/Kuwait",
+        locale="en-KW",
         languages=("ar", "en"),
         launched=True,
     ),
@@ -158,13 +190,149 @@ COUNTRIES: tuple[Country, ...] = (
         minor_units=3,
         grouping="western",
         timezone="Asia/Bahrain",
+        locale="en-BH",
         languages=("ar", "en"),
         launched=True,
     ),
+    # -- defined for Stage 1 of the international work, launched by Stage 4 --
+    # Each of these can carry a business, format its money and set its
+    # clocks today. None is offered at registration until config/sources.yaml
+    # has verified sources for it; tests/test_countries.py refuses a launch
+    # without them. The euro is shared: `market_for` prefers the business's
+    # own country when its currency matches, so a German business sees
+    # "1.234,56 €" and an Irish one "€1,234.56" from the same currency code.
+    Country(
+        code="GB",
+        name="United Kingdom",
+        currency="GBP",
+        currency_symbol="£",
+        minor_units=2,
+        grouping="western",
+        timezone="Europe/London",
+        locale="en-GB",
+        languages=("en",),
+    ),
+    Country(
+        code="IE",
+        name="Ireland",
+        currency="EUR",
+        currency_symbol="€",
+        minor_units=2,
+        grouping="western",
+        timezone="Europe/Dublin",
+        locale="en-IE",
+        languages=("en",),
+    ),
+    Country(
+        code="AU",
+        name="Australia",
+        currency="AUD",
+        # "A$" rather than "$": an exporter watching two dollar markets must
+        # be able to tell them apart at a glance.
+        currency_symbol="A$",
+        minor_units=2,
+        grouping="western",
+        timezone="Australia/Sydney",
+        locale="en-AU",
+        languages=("en",),
+        timezones=(
+            "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane",
+            "Australia/Perth", "Australia/Adelaide", "Australia/Darwin", "Australia/Hobart",
+        ),
+    ),
+    Country(
+        code="US",
+        name="United States",
+        currency="USD",
+        currency_symbol="$",
+        minor_units=2,
+        grouping="western",
+        timezone="America/New_York",
+        locale="en-US",
+        languages=("en",),
+        date_order="mdy",
+        timezones=(
+            "America/New_York", "America/Chicago", "America/Denver", "America/Phoenix",
+            "America/Los_Angeles", "America/Anchorage", "Pacific/Honolulu",
+        ),
+    ),
+    Country(
+        code="DE",
+        name="Germany",
+        currency="EUR",
+        currency_symbol="€",
+        minor_units=2,
+        grouping="western",
+        timezone="Europe/Berlin",
+        locale="de-DE",
+        languages=("de", "en"),
+    ),
+    Country(
+        code="FR",
+        name="France",
+        currency="EUR",
+        currency_symbol="€",
+        minor_units=2,
+        grouping="western",
+        timezone="Europe/Paris",
+        locale="fr-FR",
+        languages=("fr", "en"),
+    ),
+    Country(
+        code="NL",
+        name="Netherlands",
+        currency="EUR",
+        currency_symbol="€",
+        minor_units=2,
+        grouping="western",
+        timezone="Europe/Amsterdam",
+        locale="nl-NL",
+        languages=("nl", "en"),
+    ),
+)
+
+#: Markets whose data-protection law treats a commenter's name or handle in
+#: a public post as personal data worth keeping out of a business tool's
+#: database: the EEA, Switzerland and the UK. Social collection stores no
+#: such thing for a business here (app/social/collect.py). The same
+#: geography as the Gemini rule below, listed once.
+STRICT_PERSONAL_DATA: frozenset[str] = frozenset(
+    {
+        "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
+        "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES",
+        "SE", "IS", "LI", "NO", "CH", "GB",
+    }
+)
+
+
+def strict_personal_data(code: str | None) -> bool:
+    """Whether a business in this market must not store other people's
+    handles or names read out of social posts."""
+    return (code or "").strip().upper() in STRICT_PERSONAL_DATA
+
+
+#: Markets where Google's Gemini API terms permit only the paid tier for an
+#: application used there: the European Economic Area, Switzerland and the
+#: United Kingdom (https://ai.google.dev/gemini-api/terms, "Use restrictions
+#: for the unpaid services"). The LLM router reads this. Listed by code,
+#: including EEA members this product has not defined, so a market defined
+#: later does not have to remember to add itself.
+PAID_GEMINI_ONLY: frozenset[str] = frozenset(
+    {
+        "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
+        "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES",
+        "SE",  # the EU
+        "IS", "LI", "NO",  # the rest of the EEA
+        "CH", "GB",
+    }
 )
 
 _BY_CODE = {country.code: country for country in COUNTRIES}
-_BY_CURRENCY = {country.currency: country for country in COUNTRIES}
+# First defined wins where a currency is shared: Ireland for the euro, so a
+# row with a currency and no country is written in English conventions.
+_BY_CURRENCY: dict[str, Country] = {}
+for _country in COUNTRIES:
+    _BY_CURRENCY.setdefault(_country.currency, _country)
 
 
 def by_code(code: str | None) -> Country:
@@ -204,8 +372,8 @@ def country_for_currency(currency: str | None) -> Country | None:
 def launched_countries() -> tuple[Country, ...]:
     """The markets a business can actually register in today.
 
-    What registration offers. Pakistan alone, until another market has
-    sources behind it.
+    What registration offers: those with sources behind them. The rest are
+    defined so the schema and the formatters can carry them, and wait.
     """
     return tuple(country for country in COUNTRIES if country.launched)
 
@@ -214,42 +382,122 @@ def is_launched(code: str | None) -> bool:
     return by_code(code).launched if is_known(code) else False
 
 
-def format_money(amount: float | None, country_code: str | None = None) -> str:
+def gemini_free_tier_allowed(code: str | None) -> bool:
+    """Whether an unpaid Gemini key may serve a business in this market.
+
+    False for the EEA, Switzerland and the UK, where Google's terms permit
+    only the paid tier. An unknown code is treated as allowed because the
+    product's default market is, and the router has a second gate on the
+    task anyway.
+    """
+    return (code or "").strip().upper() not in PAID_GEMINI_ONLY
+
+
+def _babel_locale(market: Country):
+    """Babel's locale for this market, or plain English when it lacks one.
+
+    Babel ships CLDR's main locales and not every regional variant; the Gulf
+    markets' English variants are among the missing. English conventions
+    are the right fallback there -- it is what their press writes in.
+    """
+    from babel import Locale, UnknownLocaleError
+
+    try:
+        return Locale.parse(market.babel_locale)
+    except (UnknownLocaleError, ValueError):
+        return Locale.parse("en")
+
+
+def _digits(value: float, market: Country, places: int) -> str:
+    """A number in this market's separators, with exactly `places` decimals."""
+    from babel.numbers import format_decimal
+
+    pattern = "#,##0" if places == 0 else "#,##0." + "0" * places
+    return format_decimal(value, format=pattern, locale=_babel_locale(market))
+
+
+#: A currency pattern that leads with the symbol, with or without a space.
+_SYMBOL_FIRST = re.compile(r"^-?\u00a4(\s?)")
+
+
+def _with_symbol(number: str, market: Country) -> str:
+    """Put the market's symbol where its locale puts it.
+
+    The locale's standard currency pattern says which side; the symbol is
+    the market's own (so Saudi riyals read "SR", not "SAR"). A letter symbol
+    before digits takes a space, as ICU's currency spacing rule gives: "Rs
+    6,200" and "SR 6,200" but "£6,200" and "$6,200". A symbol after the
+    number always takes one: "6.200 €".
+    """
+    pattern = _babel_locale(market).currency_formats["standard"].pattern.split(";")[0]
+    symbol = market.currency_symbol
+    lead = _SYMBOL_FIRST.match(pattern)
+    if lead:
+        space = " " if symbol[-1].isalpha() or lead.group(1) else ""
+        return f"{symbol}{space}{number}"
+    return f"{number} {symbol}"
+
+
+def format_money(
+    amount: float | None, country_code: str | None = None, currency: str | None = None
+) -> str:
     """One amount, written the way this market writes it.
 
     Whole units only. Every figure this product shows is an estimate with a
     range around it wider than a decimal place, and printing "Rs 6,200.00"
-    would claim a precision the arithmetic does not have.
+    would claim a precision the arithmetic does not have. A negative keeps
+    its sign in front of the whole thing, symbol included.
     """
     if amount is None:
         return ""
-    country = by_code(country_code)
-    return f"{country.currency_symbol} {amount:,.0f}"
+    market = market_for(currency, country_code) if currency else by_code(country_code)
+    sign = "-" if amount < 0 else ""
+    return sign + _with_symbol(_digits(abs(amount), market, 0), market)
+
+
+def format_price(amount: float | None, currency: str | None, country_code: str | None = None) -> str:
+    """An exact figure read out of an article, with its minor units.
+
+    "Rs 272.50 per litre" is a quoted price, not an estimate; rounding it
+    to the rupee would misquote the source. The decimals are the currency's
+    own, which is three for the Gulf dinars, and the separators are the
+    market's.
+    """
+    if amount is None:
+        return ""
+    market = market_for(currency, country_code)
+    sign = "-" if amount < 0 else ""
+    return sign + _with_symbol(_digits(abs(amount), market, market.minor_units), market)
 
 
 def market_for(currency: str | None, country_code: str | None = None) -> Country:
     """The market whose conventions an amount should be written in.
 
-    Currency first, country second. A business keeps its books in a currency,
-    and an estimate is stored with the currency it was computed in -- that is
-    the more specific fact. The country is the fallback for rows that predate
-    the currency column or carry something we do not recognise.
+    The business's own country when its currency is the one asked for --
+    which is how a German and an Irish business write the same euro
+    differently. Otherwise the currency's first market, since an estimate
+    is stored with the currency it was computed in and that is the more
+    specific fact; and the country alone for rows that predate the currency
+    column or carry something we do not recognise.
     """
-    return country_for_currency(currency) or by_code(country_code)
+    wanted = (currency or "").strip().upper()
+    if country_code and is_known(country_code):
+        own = by_code(country_code)
+        if not wanted or own.currency == wanted:
+            return own
+    return country_for_currency(wanted) or by_code(country_code)
 
 
-def _three_figures(value: float) -> str:
-    """Three significant figures, never more.
+def _three_figures(value: float, market: Country) -> str:
+    """Three significant figures, never more, in the market's separators.
 
     Every number this formats is an estimate carrying a band of thirty per
     cent or so around it. A fourth digit would be claiming a precision the
     arithmetic does not have, and a reader would be right to believe it.
     """
-    if value >= 100:
-        return f"{value:,.0f}"
     if value >= 10:
-        return f"{value:.0f}"
-    return f"{value:.1f}"
+        return _digits(round(value), market, 0)
+    return _digits(round(value, 1), market, 1)
 
 
 def symbol_for(currency: str | None = None, country_code: str | None = None) -> str:
@@ -295,24 +543,24 @@ def abbreviate_money(
         return "—"
 
     market = market_for(currency, country_code)
-    symbol = market.currency_symbol
     # A true minus, not a hyphen. These sit in large type beside a figure.
     sign = "−" if value < 0 else ""
     value = abs(value)
 
+    number: str | None = None
     if market.grouping == "south_asian":
         if value >= 10_000_000:
-            return f"{sign}{symbol} {_three_figures(value / 10_000_000)} crore"
-        if value >= 100_000:
-            return f"{sign}{symbol} {_three_figures(value / 100_000)} lakh"
+            number = f"{_three_figures(value / 10_000_000, market)} crore"
+        elif value >= 100_000:
+            number = f"{_three_figures(value / 100_000, market)} lakh"
     else:
         if value >= 1_000_000_000:
-            return f"{sign}{symbol} {_three_figures(value / 1_000_000_000)}bn"
-        if value >= 1_000_000:
-            return f"{sign}{symbol} {_three_figures(value / 1_000_000)}m"
+            number = f"{_three_figures(value / 1_000_000_000, market)}bn"
+        elif value >= 1_000_000:
+            number = f"{_three_figures(value / 1_000_000, market)}m"
 
-    if value >= 1000:
-        # To the nearest hundred: the hundreds digit of an estimate is
-        # already further than the arithmetic can honestly see.
-        return f"{sign}{symbol} {round(value, -2):,.0f}"
-    return f"{sign}{symbol} {value:,.0f}"
+    if number is None:
+        # To the nearest hundred above a thousand: the hundreds digit of an
+        # estimate is already further than the arithmetic can honestly see.
+        number = _digits(round(value, -2) if value >= 1000 else round(value), market, 0)
+    return sign + _with_symbol(number, market)

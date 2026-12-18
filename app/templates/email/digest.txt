@@ -77,4 +77,4 @@ Change what you get: {{ preferences }}
 Stop these emails:   {{ unsubscribe }}
 
 Headlines and links belong to their publishers. The summaries are ours.
-All times Pakistan Standard Time.
+All times {{ timezone_label }}.

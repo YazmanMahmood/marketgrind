@@ -951,8 +951,10 @@ ones worth knowing about:
   if `SECRET_KEY`, `GROQ_API_KEY` or `ADMIN_ALERT_EMAIL` is missing, or if the
   email provider is still `console`. That is deliberate: the dangerous failure
   is a live server that silently delivers nothing.
-- `TIMEZONE` — `Asia/Karachi`. All scheduling and all displayed times are
-  Pakistan time.
+- `TIMEZONE` — `Asia/Karachi`. The deployment's own clock: the admin portal
+  and anything rendered for nobody in particular. Each business keeps its
+  own timezone (set from its city at onboarding, changeable in settings),
+  and its digest and every time in its emails are on that clock.
 - `GEMINI_TIER` — `free` (the default) or `paid`. On Google's unpaid tier
   prompts and outputs may be used to improve its products and read by human
   reviewers, so while this says `free` every model task that carries a

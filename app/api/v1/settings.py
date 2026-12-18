@@ -103,12 +103,20 @@ def read_settings(
         for row in sessions.active_for(db, user.id)
     ]
 
+    from app.timezones import choices_for, label_for, zone_name_for
+
+    zone = zone_name_for(profile)
     return schemas.SettingsOut(
         email=schemas.EmailSettingsOut(
             digest_enabled=user.digest_enabled,
             immediate_alerts_enabled=user.immediate_alerts_enabled,
             digest_hour=user.digest_hour,
             suppressed_reason=user.email_suppressed_reason,
+            timezone=zone,
+            timezone_label=label_for(zone),
+            timezone_choices=sorted(
+                set(choices_for(profile.country if profile else None)) | {zone}
+            ),
         ),
         interests=schemas.InterestsOut(
             topics=[_choice(topic.value) for topic in FOLLOWABLE_TOPICS],
@@ -130,6 +138,13 @@ def read_settings(
             ),
             main_products=profile.main_products if profile else None,
             main_materials=profile.main_materials if profile else None,
+            country=profile.country if profile else countries.DEFAULT_COUNTRY,
+            markets=list(profile.market_codes[1:]) if profile else [],
+            market_choices=[
+                schemas.ChoiceOut(value=market.code, label=market.name)
+                for market in countries.launched_countries()
+                if not profile or market.code != profile.country
+            ],
         ),
         costs=_costs_out(profile),
         industries=[
@@ -147,16 +162,47 @@ def read_settings(
 # -- writing -----------------------------------------------------------------
 
 
+def set_markets(profile: BusinessProfile, codes: list[str]) -> None:
+    """Replace the business's other markets with these.
+
+    Only launched markets are kept, because an unlaunched one has no
+    sources and would promise news that cannot come; the home country is
+    never stored twice. Rows are matched by code so an unchanged market
+    keeps its row.
+    """
+    from app.models.user import BusinessMarket
+
+    wanted = {
+        code.strip().upper()
+        for code in codes
+        if code and countries.is_launched(code) and code.strip().upper() != (profile.country or "").upper()
+    }
+    have = {row.country: row for row in profile.markets}
+    for code, row in have.items():
+        if code not in wanted:
+            profile.markets.remove(row)
+    for code in sorted(wanted - set(have)):
+        profile.markets.append(BusinessMarket(country=code))
+
+
 @router.post("/email", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
 def save_email_preferences(
     body: schemas.EmailSettingsIn,
     user: User = Depends(require_api_user),
     db: Session = Depends(get_db),
 ):
-    """When, and whether, we write to them."""
+    """When, and whether, we write to them -- and on which clock."""
     user.digest_enabled = body.digest_enabled
     user.immediate_alerts_enabled = body.immediate_alerts_enabled
     user.digest_hour = body.digest_hour
+    if body.timezone is not None:
+        from app.timezones import is_real
+
+        if not is_real(body.timezone):
+            raise HTTPException(status_code=422, detail="That is not a timezone we know.")
+        profile = user.profile or BusinessProfile(user_id=user.id, industry="other")
+        profile.timezone = body.timezone.strip()
+        _attach(db, profile)
 
     # Turning email back on clears a suppression the user set themselves. It
     # must not clear one caused by a hard bounce: that address is broken, and
@@ -225,6 +271,8 @@ def save_business(
     )
     profile.main_products = (body.main_products or "").strip()[:2000] or None
     profile.main_materials = (body.main_materials or "").strip()[:2000] or None
+    if body.markets is not None:
+        set_markets(profile, body.markets)
 
     _attach(db, profile)
     db.commit()

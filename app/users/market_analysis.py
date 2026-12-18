@@ -278,7 +278,7 @@ def analyse(
     days = window_for(days)
     items = gather(db, user, days)
     out = Analysis(window_days=days, items=items)
-    out.model_available = llm.client_for(TASK).configured
+    out.model_available = llm.client_for(TASK, llm.country_of(user)).configured
     if not items:
         out.limitation = (
             "Nothing reached your business in this period, so there is nothing to write a brief from."
@@ -289,7 +289,7 @@ def analyse(
     payload = _stored(db, user, key)
     if payload is None and write:
         prompt = f"{_reader(user)}\n\n{INSTRUCTIONS}\n\nEVIDENCE\n{_evidence_block(items)}"
-        chosen = client or llm.client_for(TASK)
+        chosen = client or llm.client_for(TASK, llm.country_of(user))
         payload = llm.cached(
             db, user.id, TASK, key,
             lambda: chosen.complete(

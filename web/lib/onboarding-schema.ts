@@ -46,9 +46,10 @@ export const INDUSTRIES = [
  * fill, and the API rejects it with a 422 rather than storing it. A test
  * compares the two lists.
  *
- * Saudi Arabia, the UAE and Qatar are defined in the Python table and are
- * deliberately absent here: the schema can carry them, but there are no
- * sources behind them yet.
+ * The UK, Ireland, Australia, the US, Germany, France and the Netherlands
+ * are defined in the Python table and deliberately absent here: the schema
+ * and the formatters can carry them, but there are no sources behind them
+ * yet (Stage 4 of the international work).
  */
 /**
  * Must match `launched_countries()` in app/countries.py, code for code and
@@ -120,8 +121,18 @@ export const identitySchema = z.object({
   /** Areas inside the primary city, comma-separated, picked from a list. */
   areas: z.string().optional(),
   operatingRegions: z.string().optional(),
+  /** Other markets, as country names from COUNTRIES, comma-separated. Sent
+   *  to the API as codes by `marketCodes`. */
+  markets: z.string().optional(),
   size: unanswered(z.enum(["micro", "small", "medium", "large"])),
 });
+
+/** The names a reader picked, as the codes the API stores. */
+export function marketCodes(names: string | undefined | null): string[] {
+  if (!names) return [];
+  const wanted = new Set(names.split(",").map((n) => n.trim()).filter(Boolean));
+  return COUNTRIES.filter((c) => wanted.has(c.label)).map((c) => c.value);
+}
 
 /** Step 3 — how it makes money and what it depends on. */
 export const modelSchema = z.object({

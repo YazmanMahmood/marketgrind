@@ -41,6 +41,9 @@ dependencies = [
     # Guest reading of public Instagram profiles (app/social/instagram.py).
     # On by default as the interim for the Gemini search path; never logs in.
     "instaloader>=4.16,<5.0",
+    # Number and currency conventions per market (app/countries.py): which
+    # side the symbol goes, which separators. CLDR data, not a service.
+    "babel>=2.17,<3.0",
 ]
 
 [project.optional-dependencies]

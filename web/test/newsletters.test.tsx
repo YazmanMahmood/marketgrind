@@ -34,6 +34,8 @@ const BASE: Newsletters = {
     nextAt: "2026-12-10T08:00:00+05:00",
     suppressed: false,
     suppressedReason: null,
+    timezone: "Asia/Karachi",
+    timezoneLabel: "Asia/Karachi (PKT)",
   },
   next: null,
   issues: [],
@@ -54,11 +56,11 @@ afterEach(() => {
 });
 
 describe("the schedule", () => {
-  it("says when the next issue goes, in the product's time and not the browser's", async () => {
+  it("says when the next issue goes, on the reader's clock and not the browser's", async () => {
     mocks.newsletters.mockResolvedValue(BASE);
     mount();
     expect(
-      await screen.findByText("The next issue goes 10 Dec at 08:00, Pakistan time.")
+      await screen.findByText("The next issue goes 10 Dec at 08:00, Asia/Karachi (PKT).")
     ).toBeInTheDocument();
   });
 

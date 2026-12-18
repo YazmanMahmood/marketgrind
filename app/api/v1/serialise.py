@@ -57,6 +57,8 @@ def business(user: User) -> schemas.BusinessOut | None:
     # symbol without shipping the table to the browser. `by_code` falls back
     # to the default rather than raising: an unrecognised code should show
     # rupees, not break the page.
+    from app.timezones import zone_name_for
+
     country = by_code(profile.country)
     return schemas.BusinessOut(
         industry=profile.industry,
@@ -66,6 +68,10 @@ def business(user: User) -> schemas.BusinessOut | None:
         country_name=country.name,
         currency=profile.currency or country.currency,
         currency_symbol=country.currency_symbol,
+        locale=country.locale,
+        date_order=country.date_order,
+        timezone=zone_name_for(profile),
+        markets=list(profile.market_codes),
         primary_city=profile.primary_city,
         description=profile.description,
         commodities=sorted(dependencies.commodities)[:30],

@@ -35,7 +35,11 @@ why nothing in this guide opens a second hostname.
 
 3. **`NEXT_PUBLIC_CONTACT_EMAIL`** is an address somebody reads. The privacy
    policy and the terms name it as where a reader writes to have their data
-   changed or removed.
+   changed or removed. **`NEXT_PUBLIC_HOST_REGION`** and
+   **`NEXT_PUBLIC_EMAIL_PROVIDER_REGION`** are stated on the same page's list
+   of processors ("Frankfurt, Germany"; "Brevo (European Union)"); left
+   empty, the page says the operator has not stated them, which is honest
+   and not what a reader in the EU wants to see.
 
 4. **`USER_AGENT`** names a real contact address. Every site the collector
    reads sees it.

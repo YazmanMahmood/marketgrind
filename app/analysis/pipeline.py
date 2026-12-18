@@ -395,6 +395,10 @@ def _apply(
                 new_value=fact.new_value,
                 effective_date=fact.effective_date,
                 evidence=fact.evidence,
+                # The market the article reports on is the currency the
+                # price is in: a riyal figure from a Saudi source is not
+                # "Rs" because the reader is in Lahore.
+                currency=countries.currency_for(source.country if source else None),
             )
         )
         stats.facts_stored += 1

@@ -113,7 +113,9 @@ def overview(db: Session, user: User, days: int = DEFAULT_WINDOW) -> list[Market
             .order_by(Article.published_at.desc().nullslast())
         )
     )
-    summaries = facts_module.summaries(db, days=days)
+    from app.business.dependencies import markets_of
+
+    summaries = facts_module.summaries(db, days=days, markets=markets_of(user))
     mine = reader_industry(user)
 
     markets = [

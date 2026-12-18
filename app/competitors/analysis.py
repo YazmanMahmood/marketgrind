@@ -344,7 +344,7 @@ def analyse(
     days = window_for(days)
     rows, items = gather(db, user, days)
     out = Analysis(window_days=days, rows=rows, items=items)
-    out.model_available = llm.client_for(TASK).configured
+    out.model_available = llm.client_for(TASK, llm.country_of(user)).configured
 
     if not rows:
         out.limitation = "You are not watching any company yet. Confirm one on the competitors page."
@@ -360,7 +360,7 @@ def analyse(
     payload = _stored(db, user, key)
     if payload is None and write:
         prompt = f"{_reader(user)}\n\n{INSTRUCTIONS}\n\nEVIDENCE\n{_evidence_block(items)}"
-        chosen = client or llm.client_for(TASK)
+        chosen = client or llm.client_for(TASK, llm.country_of(user))
 
         def build():
             result = chosen.complete(

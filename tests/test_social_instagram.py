@@ -212,3 +212,36 @@ def test_the_reader_is_given_the_configured_page_size_and_timeout(switched_on, m
     read = _reader(_posts())
     instagram.collect("one", reader=read, sleeper=lambda s: None)
     assert read.calls == [("one", 7, 45.0)]
+
+
+# -- nothing about other people -----------------------------------------------
+
+
+def test_no_collector_carries_a_commenter_or_an_author() -> None:
+    """Stage 1, privacy by market: for a business in the EEA or the UK no
+    personal data from social posts is stored. The surest way is that no
+    post dataclass has a field for it, on any platform."""
+    import dataclasses
+
+    from app.social import browser
+
+    forbidden = {"author", "commenter", "commenters", "comments_text", "username", "owner", "handle"}
+    for post_type in (instagram.Post, browser.Post, youtube.Upload):
+        names = {field.name for field in dataclasses.fields(post_type)}
+        assert not (names & forbidden), (post_type.__name__, names & forbidden)
+
+
+def test_mentions_are_scrubbed_from_a_caption_for_a_strict_region() -> None:
+    from app import countries
+    from app.social import collect
+
+    assert countries.strict_personal_data("DE") and countries.strict_personal_data("GB")
+    assert not countries.strict_personal_data("PK") and not countries.strict_personal_data(None)
+
+    caption = "Thanks @imran.khan and @lahore_builders for the visit; email info@khaadi.com"
+    scrubbed = collect.scrub_personal(caption)
+    assert "@imran.khan" not in scrubbed and "@lahore_builders" not in scrubbed
+    assert "[account]" in scrubbed and "for the visit" in scrubbed
+    # An email address is not a mention; the text of the post is kept.
+    assert "info@khaadi.com" in scrubbed
+    assert collect.scrub_personal(None) is None and collect.scrub_personal("") == ""

@@ -398,16 +398,40 @@ def _model_gone(result_error: str | None) -> bool:
 _GONE = re.compile(r"no longer available|is not found|not supported for generateContent", re.I)
 
 
-def latest_posts(user_id: int, company: TrackedCompany, client=None, resolver=resolve) -> Report:
+REGION_MESSAGE = (
+    "Checking posts uses Google's Gemini, whose unpaid tier may not serve a "
+    "business in the EEA, Switzerland or the UK. It needs billing enabled on "
+    "the Gemini project (GEMINI_TIER=paid)."
+)
+
+
+def latest_posts(
+    user_id: int,
+    company: TrackedCompany,
+    client=None,
+    resolver=resolve,
+    country: str | None = None,
+) -> Report:
     """One grounded call, when a reader asks, and the answer handed straight
     back. Takes no session on purpose: there is nothing here to store.
 
-    The per-reader and global daily caps are checked first; when either is
-    reached the report says so and nothing is asked. A 429 from the
-    provider is reported the same way -- the quota is the quota, whichever
-    side counted it -- rather than as an error.
+    The region rule comes first: Google's terms allow only the paid tier for
+    a business in the EEA, Switzerland or the UK, and this call has no Groq
+    fallback, so for them on the free tier it says so and asks nothing. Then
+    the per-reader and global daily caps; when either is reached the report
+    says so and nothing is asked. A 429 from the provider is reported the
+    same way -- the quota is the quota, whichever side counted it -- rather
+    than as an error.
     """
+    from app import countries
     from app.analysis.gemini_client import GeminiClient
+
+    if (
+        country
+        and get_settings().gemini_tier != "paid"
+        and not countries.gemini_free_tier_allowed(country)
+    ):
+        return Report(limitation=REGION_MESSAGE, limited=True, checked_at=utc_now())
 
     if not CHECKS_FOR_EVERYONE.allow("everyone") or not CHECKS_BY_USER.allow(f"user:{user_id}"):
         return Report(limitation=LIMIT_MESSAGE, limited=True, checked_at=utc_now())

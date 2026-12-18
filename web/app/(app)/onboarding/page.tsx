@@ -25,8 +25,7 @@ import {
   identitySchema,
   modelSchema,
   prioritiesSchema,
-  type OnboardingValues,
-} from "@/lib/onboarding-schema";
+  type OnboardingValues, marketCodes } from "@/lib/onboarding-schema";
 
 /**
  * Progressive onboarding.
@@ -57,7 +56,11 @@ export default function OnboardingPage() {
   // job to know.
   const save = useMutation({
     mutationFn: (payload: Partial<OnboardingValues>) =>
-      api.saveOnboarding(payload as Record<string, unknown>),
+      api.saveOnboarding({
+        ...payload,
+        // Picked by name on the form, stored by code.
+        markets: marketCodes(payload.markets as string | undefined),
+      } as Record<string, unknown>),
     // The shell read `/me` before this page opened, and the overview may
     // have been visited on the way in. Both are cached for a minute and
     // neither refetches on focus, so without this the sidebar would go on
@@ -265,6 +268,18 @@ export default function OnboardingPage() {
                   value={(form.watch("operatingRegions") as string) ?? ""}
                   onChange={(next) => set("operatingRegions", next)}
                 />
+                {COUNTRIES.length > 1 && (
+                  <PickMany
+                    label="Other markets you sell into or buy from"
+                    hint="News from these markets reaches you too. Your costs stay in your own currency."
+                    placeholder="Add a market…"
+                    options={COUNTRIES.filter((item) => item.value !== country).map(
+                      (item) => item.label
+                    )}
+                    value={(form.watch("markets") as string) ?? ""}
+                    onChange={(next) => set("markets", next)}
+                  />
+                )}
                 {form.formState.errors.website && (
                   <p className="text-small text-negative-text">
                     {String(form.formState.errors.website.message)}

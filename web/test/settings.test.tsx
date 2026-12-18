@@ -28,6 +28,9 @@ const SETTINGS: Settings = {
     immediateAlertsEnabled: true,
     digestHour: 8,
     suppressedReason: null,
+    timezone: "Asia/Karachi",
+    timezoneLabel: "Asia/Karachi (PKT)",
+    timezoneChoices: ["Asia/Karachi"],
   },
   interests: {
     topics: [
@@ -47,6 +50,12 @@ const SETTINGS: Settings = {
     revenueRange: "undisclosed",
     mainProducts: "Yarn",
     mainMaterials: "Cotton",
+    country: "PK",
+    markets: ["AE"],
+    marketChoices: [
+      { value: "SA", label: "Saudi Arabia" },
+      { value: "AE", label: "United Arab Emirates" },
+    ],
   },
   costs: {
     pctRawMaterials: 40,
@@ -428,5 +437,32 @@ describe("deleting the account", () => {
       "That is not your password."
     );
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe("markets and the clock", () => {
+  it("shows which markets are followed and sends the change as codes", async () => {
+    const user = userEvent.setup();
+    const saved = backend();
+    renderPage();
+
+    const business = await card("Your business");
+    const uae = within(business).getByRole("button", { name: "United Arab Emirates" });
+    expect(uae).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(business).getByRole("button", { name: "Saudi Arabia" }));
+    await user.click(within(business).getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      const call = saved.find((c) => c.path === "/api/v1/settings/business");
+      expect(call?.body).toMatchObject({ markets: ["AE", "SA"] });
+    });
+  });
+
+  it("names the clock the digest hour is read on", async () => {
+    backend();
+    renderPage();
+    const email = await card("Email");
+    expect(within(email).getByText(/On your clock: Asia\/Karachi \(PKT\)/)).toBeInTheDocument();
+    expect(within(email).getByLabelText("Timezone")).toHaveValue("Asia/Karachi");
   });
 });

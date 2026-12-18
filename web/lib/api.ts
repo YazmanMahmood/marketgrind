@@ -373,6 +373,7 @@ export const api = {
     digestEnabled: boolean;
     immediateAlertsEnabled: boolean;
     digestHour: number;
+    timezone?: string;
   }) => post<Ok>("/api/v1/settings/email", payload),
 
   /** Replace, rather than merge. Unticking a box has to mean something. */

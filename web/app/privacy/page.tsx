@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Prose, PublicShell, Section } from "@/components/public-shell";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { CONTACT_EMAIL, EMAIL_PROVIDER_REGION, HOST_REGION, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy",
@@ -22,7 +22,11 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <PublicShell>
-      <Prose title="Privacy" updated="2026-12-17">
+      <Prose title="Privacy" updated="2026-12-18">
+        <p className="rounded-control border border-attention/25 bg-attention-soft px-3 py-2 text-small text-attention-text">
+          Drafted from what the code does, for legal review. It is not legal advice, and the
+          region sections below are a statement of intent until a lawyer has checked them.
+        </p>
         <p>
           {SITE_NAME} is a tool for finding out what moved in your market and what it may cost
           your business. To do that it has to know some things about you and your business. This
@@ -78,7 +82,11 @@ export default function PrivacyPage() {
           </p>
           <p>
             Your browser&apos;s local storage remembers two conveniences — whether you prefer light
-            or dark mode, and whether you collapsed the sidebar. Neither is sent to us.
+            or dark mode, and whether you collapsed the sidebar — and its session storage
+            remembers, until the tab closes, that you dismissed the reminder to complete your
+            profile. None of the three is sent to us, and none is a cookie. There is no cookie
+            banner because there is nothing optional to consent to; one will appear the day a
+            non-essential cookie is added, and not before.
           </p>
         </Section>
 
@@ -90,24 +98,27 @@ export default function PrivacyPage() {
           </p>
           <ul className="list-disc space-y-1 ps-5">
             <li>
-              <strong>Language-model providers</strong> (Groq and Google&apos;s Gemini). To read
-              an article, judge whether a company is your competitor, write a brief or estimate an
-              impact, the application sends them the published text in question together with the
-              relevant parts of your business profile — your industry, what you buy, the names of
-              companies you watch and, for cost estimates, your cost split. Your email address,
-              password and session are never sent to a model.
+              <strong>Groq</strong> (United States). Reads articles, judges whether a company is
+              your competitor and writes briefs. It receives the published text in question
+              together with the relevant parts of your business profile — your industry, what you
+              buy, the names of companies you watch and, for cost estimates, your cost split. Your
+              email address, password and session are never sent to a model.
             </li>
             <li>
-              <strong>Google&apos;s YouTube Data API</strong>, used to read the public uploads of
-              companies you watch. It receives nothing about you.
+              <strong>Google</strong> (United States; Gemini API). Reads what companies you watch
+              have published and, when you press the button, searches for their latest public
+              posts. On its unpaid tier it receives nothing from your profile, and it is not used
+              at all for a business in the European Economic Area, Switzerland or the United
+              Kingdom unless the operator has moved to the paid tier, as Google&apos;s terms
+              require. Google&apos;s YouTube Data API reads the public uploads of companies you
+              watch and receives nothing about you.
             </li>
             <li>
-              <strong>An email delivery provider</strong>, which receives your email address and
-              the content of each message sent to you.
+              <strong>Email delivery</strong>: {EMAIL_PROVIDER_REGION}. It receives your email
+              address and the content of each message sent to you.
             </li>
             <li>
-              <strong>The hosting provider</strong> on whose servers the application and its
-              database run.
+              <strong>Hosting</strong>: the application and its database run in {HOST_REGION}.
             </li>
           </ul>
           <p>
@@ -165,11 +176,51 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        <Section title="Where you are">
+          <p>
+            {SITE_NAME} is operated from Pakistan. It is offered in Pakistan and the Gulf
+            states today, and is being prepared for the United Kingdom, Ireland, Australia, the
+            United States and the European Union. Wherever you are, the principles on this page
+            apply; where you are also decides which law does.
+          </p>
+          <ul className="list-disc space-y-1 ps-5">
+            <li>
+              <strong>European Economic Area and United Kingdom</strong> (GDPR and UK GDPR). The
+              operator is the controller of the account data described above. The legal basis for
+              handling it is the contract you enter by creating an account, and for the public
+              news and company data the product reads, its legitimate interest in running the
+              service. You have the rights of access, rectification, erasure, restriction,
+              portability and objection, each exercisable from the settings page or by email,
+              and the right to complain to your supervisory authority. Data leaves the EEA and
+              UK when it goes to the processors listed above; the operator relies on their
+              standard contractual clauses for those transfers. No personal data from other
+              people&apos;s social posts — commenters&apos; names or handles — is stored for a
+              business in these regions.
+            </li>
+            <li>
+              <strong>Australia</strong> (Privacy Act 1988, Australian Privacy Principles). The
+              information above is what is collected and why; you may access and correct it from
+              the settings page or by email, and complain to the operator first and to the OAIC
+              if unresolved. Disclosures overseas are to the processors listed above.
+            </li>
+            <li>
+              <strong>United States</strong>. {SITE_NAME} does not sell or share personal
+              information for advertising, and uses no tracking. Where a state law (California,
+              Virginia, Colorado and others) gives you rights to know, delete or correct, the
+              settings page and the contact address are how to exercise them, and no request is
+              met with different treatment.
+            </li>
+            <li>
+              <strong>Pakistan and the Gulf states</strong>. Data is handled under the law that
+              applies in Pakistan, where the operator is, and in line with every principle on
+              this page.
+            </li>
+          </ul>
+        </Section>
+
         <Section title="Who this is for">
           <p>
-            {SITE_NAME} is a business tool and is not directed at anyone under eighteen. It is
-            operated from Pakistan and handles data under the law that applies there, and in line
-            with the principles on this page everywhere.
+            {SITE_NAME} is a business tool and is not directed at anyone under eighteen.
           </p>
         </Section>
 

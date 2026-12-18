@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <PublicShell>
-      <Prose title="Terms of service" updated="2026-12-17">
+      <Prose title="Terms of service" updated="2026-12-18">
         <p>
           These are the terms on which {SITE_NAME} is offered. By creating an account you accept
           them. They are short because the product is simple; where they are silent, the{" "}
@@ -112,8 +112,12 @@ export default function TermsPage() {
 
         <Section title="Law and contact">
           <p>
-            These terms are governed by the law of Pakistan. Questions, complaints and requests go
-            to{" "}
+            These terms are governed by the law of Pakistan, where {SITE_NAME} is operated. If you
+            use the service from the United Kingdom, the European Union, Australia or the United
+            States, nothing here takes away a protection that the law of your country gives you
+            and does not let you give up, and any such law applies to you alongside these terms.
+            This paragraph was drafted from the product, not by a lawyer, and is awaiting legal
+            review. Questions, complaints and requests go to{" "}
             <a href={`mailto:${CONTACT_EMAIL}`} className="underline underline-offset-2">
               {CONTACT_EMAIL}
             </a>
