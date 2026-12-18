@@ -146,9 +146,9 @@ def test_a_members_digest_reads_the_owners_matches_not_the_owners_sent_flags(mon
     from app.alerts import send
 
     member = SimpleNamespace(id=2, business_owner_id=1)
-    monkeypatch.setattr(send, "member_matches", lambda db, owner_id: [("m", SimpleNamespace(id=9))])
+    monkeypatch.setattr(send, "member_matches", lambda db, owner_id, **_: [("m", SimpleNamespace(id=9))])
     monkeypatch.setattr(send, "unsent_matches", lambda *a, **k: pytest.fail("used the owner's notified flags"))
     monkeypatch.setattr(send, "already_sent", lambda db, user_id, article_id: False)
-    monkeypatch.setattr(send, "recent_findings", lambda db, user_id: [])
+    monkeypatch.setattr(send, "recent_findings", lambda db, user_id, **_: [])
     pairs, _ = send.compose_digest(None, member)
     assert len(pairs) == 1

@@ -38,6 +38,9 @@ def zone_for(user) -> ZoneInfo:
     zone stands in, which is what every message was written on before.
     """
     profile = getattr(user, "profile", None)
+    if profile is None and getattr(user, "business_owner", None) is not None:
+        # A team member keeps the hours of the business they read.
+        profile = getattr(user.business_owner, "profile", None)
     if profile is None:
         return get_settings().tz
     return ZoneInfo(zone_name_for(profile))

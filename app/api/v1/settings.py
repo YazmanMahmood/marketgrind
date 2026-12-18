@@ -27,6 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import countries, geo
+from app.alerts.schedule import SECTIONS as DIGEST_SECTIONS
 from app.api.v1 import schemas
 from app.api.v1.deps import person_of, require_api_user, require_csrf, require_llm_budget, require_person
 from app.business import profiler
@@ -113,6 +114,12 @@ def read_settings(
             digest_enabled=person.digest_enabled,
             immediate_alerts_enabled=person.immediate_alerts_enabled,
             digest_hour=person.digest_hour,
+            digest_frequency=getattr(person, "digest_frequency", None) or "daily",
+            digest_weekday=getattr(person, "digest_weekday", None) or 0,
+            digest_sections=getattr(person, "digest_sections", None),
+            section_choices=[{"key": key, "label": label} for key, (label, _r) in DIGEST_SECTIONS.items()],
+            quiet_start=getattr(person, "quiet_start", None),
+            quiet_end=getattr(person, "quiet_end", None),
             suppressed_reason=person.email_suppressed_reason,
             timezone=zone,
             timezone_label=label_for(zone),
@@ -194,9 +201,27 @@ def save_email_preferences(
     db: Session = Depends(get_db),
 ):
     """When, and whether, we write to them -- and on which clock."""
+    from app.alerts import schedule
+
     user.digest_enabled = body.digest_enabled
     user.immediate_alerts_enabled = body.immediate_alerts_enabled
     user.digest_hour = body.digest_hour
+    if body.digest_frequency is not None:
+        if body.digest_frequency not in schedule.FREQUENCIES:
+            raise HTTPException(status_code=422, detail="Daily or weekly.")
+        user.digest_frequency = body.digest_frequency
+    if body.digest_weekday is not None:
+        user.digest_weekday = body.digest_weekday
+    if body.digest_sections is not None:
+        chosen = [key for key in schedule.SECTIONS if key in set(body.digest_sections)]
+        if not chosen:
+            raise HTTPException(status_code=422, detail="Keep at least one section.")
+        # Every section ticked is stored as "all", so a section added later is included.
+        user.digest_sections = None if len(chosen) == len(schedule.SECTIONS) else chosen
+    if body.set_quiet:
+        if (body.quiet_start is None) != (body.quiet_end is None):
+            raise HTTPException(status_code=422, detail="Quiet hours need a start and an end.")
+        user.quiet_start, user.quiet_end = body.quiet_start, body.quiet_end
     if body.timezone is not None:
         from app.timezones import is_real
 

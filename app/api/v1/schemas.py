@@ -1719,6 +1719,13 @@ class EmailSettingsOut(Camel):
     digest_enabled: bool = True
     immediate_alerts_enabled: bool = True
     digest_hour: int = 8
+    digest_frequency: str = "daily"
+    digest_weekday: int = 0
+    #: Null: every section.
+    digest_sections: list[str] | None = None
+    section_choices: list[dict] = Field(default_factory=list)
+    quiet_start: int | None = None
+    quiet_end: int | None = None
     #: The zone the hour is read in, and the zones this business may pick
     #: from (its country's; one for most markets, several for the United
     #: States and Australia).
@@ -1803,6 +1810,14 @@ class EmailSettingsIn(Camel):
     digest_enabled: bool = True
     immediate_alerts_enabled: bool = True
     digest_hour: int = Field(default=8, ge=0, le=23)
+    digest_frequency: str | None = Field(default=None, max_length=10)
+    digest_weekday: int | None = Field(default=None, ge=0, le=6)
+    digest_sections: list[str] | None = None
+    quiet_start: int | None = Field(default=None, ge=0, le=23)
+    quiet_end: int | None = Field(default=None, ge=0, le=23)
+    #: Whether quiet_start/quiet_end were sent; both null with this true
+    #: turns quiet hours off.
+    set_quiet: bool = False
     #: An IANA zone name. Omitted keeps what is set; a name the system does
     #: not know is refused rather than stored.
     timezone: str | None = Field(default=None, max_length=64)

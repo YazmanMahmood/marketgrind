@@ -449,6 +449,12 @@ export const api = {
     immediateAlertsEnabled: boolean;
     digestHour: number;
     timezone?: string;
+    digestFrequency?: "daily" | "weekly";
+    digestWeekday?: number;
+    digestSections?: string[];
+    setQuiet?: boolean;
+    quietStart?: number | null;
+    quietEnd?: number | null;
   }) => post<Ok>("/api/v1/settings/email", payload),
 
   /** Replace, rather than merge. Unticking a box has to mean something. */

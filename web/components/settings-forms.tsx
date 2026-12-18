@@ -373,8 +373,8 @@ function EmailCard({ settings }: { settings: Settings }) {
       <CardBody>
         <div className="space-y-3">
           <Toggle
-            label="Daily digest"
-            hint="One message a morning with what moved."
+            label="Digest"
+            hint="One message with what moved, daily or weekly."
             checked={draft.digestEnabled}
             onChange={(digestEnabled) => setDraft({ ...draft, digestEnabled })}
           />
@@ -415,6 +415,8 @@ function EmailCard({ settings }: { settings: Settings }) {
             </Field>
           </div>
 
+          <DigestSchedule draft={draft} setDraft={setDraft} />
+
           {/* A bounce is the address being broken, not a preference. Turning
               email back on does not clear it, so the page says so rather than
               letting somebody tick a box that will not take effect. */}
@@ -436,11 +438,130 @@ function EmailCard({ settings }: { settings: Settings }) {
               digestEnabled: draft.digestEnabled,
               immediateAlertsEnabled: draft.immediateAlertsEnabled,
               digestHour: draft.digestHour,
+              timezone: draft.timezone !== settings.email.timezone ? draft.timezone : undefined,
+              digestFrequency: draft.digestFrequency ?? "daily",
+              digestWeekday: draft.digestWeekday ?? 0,
+              ...(draft.digestSections ? { digestSections: draft.digestSections } : {}),
+              setQuiet: true,
+              quietStart: draft.quietStart ?? null,
+              quietEnd: draft.quietEnd ?? null,
             })
           }
         />
       </CardBody>
     </Card>
+  );
+}
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const HOURS = Array.from({ length: 24 }, (_, hour) => ({
+  value: String(hour),
+  label: `${String(hour).padStart(2, "0")}:00`,
+}));
+
+type EmailDraft = Settings["email"];
+
+/**
+ * Daily or weekly, which sections, and quiet hours: all on the business's
+ * clock. Urgent items are always in the digest whatever is unticked, and
+ * quiet hours hold urgent alerts rather than drop them.
+ */
+export function DigestSchedule({
+  draft,
+  setDraft,
+}: {
+  draft: EmailDraft;
+  setDraft: (next: EmailDraft) => void;
+}) {
+  const choices = draft.sectionChoices ?? [];
+  const chosen = draft.digestSections ?? choices.map((row) => row.key);
+  const quiet = draft.quietStart != null && draft.quietEnd != null;
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="How often">
+          {(control) => (
+            <Select
+              {...control}
+              value={draft.digestFrequency ?? "daily"}
+              onChange={(value) => setDraft({ ...draft, digestFrequency: value as "daily" | "weekly" })}
+              options={[
+                { value: "daily", label: "Every day" },
+                { value: "weekly", label: "Once a week" },
+              ]}
+            />
+          )}
+        </Field>
+        {(draft.digestFrequency ?? "daily") === "weekly" && (
+          <Field label="On">
+            {(control) => (
+              <Select
+                {...control}
+                value={String(draft.digestWeekday ?? 0)}
+                onChange={(value) => setDraft({ ...draft, digestWeekday: Number(value) })}
+                options={WEEKDAYS.map((day, index) => ({ value: String(index), label: day }))}
+              />
+            )}
+          </Field>
+        )}
+      </div>
+      {choices.length > 0 && (
+        <fieldset className="space-y-1.5">
+          <legend className="text-small font-medium text-text">In the digest</legend>
+          {choices.map((row) => (
+            <label key={row.key} className="flex items-center gap-2 text-small text-text">
+              <input
+                type="checkbox"
+                checked={chosen.includes(row.key)}
+                disabled={chosen.length === 1 && chosen.includes(row.key)}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    digestSections: event.target.checked
+                      ? [...chosen, row.key]
+                      : chosen.filter((key) => key !== row.key),
+                  })
+                }
+              />
+              {row.label}
+            </label>
+          ))}
+          <p className="text-min text-text-subtle">Urgent items are always included.</p>
+        </fieldset>
+      )}
+      <div className="space-y-2">
+        <Toggle
+          label="Quiet hours"
+          hint="No urgent alerts, Telegram messages or browser notifications in these hours. Held alerts go when they end."
+          checked={quiet}
+          onChange={(on) => setDraft({ ...draft, quietStart: on ? 22 : null, quietEnd: on ? 7 : null })}
+        />
+        {quiet && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="From">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={String(draft.quietStart)}
+                  onChange={(value) => setDraft({ ...draft, quietStart: Number(value) })}
+                  options={HOURS}
+                />
+              )}
+            </Field>
+            <Field label="Until" hint={`On your clock: ${draft.timezoneLabel}.`}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={String(draft.quietEnd)}
+                  onChange={(value) => setDraft({ ...draft, quietEnd: Number(value) })}
+                  options={HOURS}
+                />
+              )}
+            </Field>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

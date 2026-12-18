@@ -187,6 +187,11 @@ describe("saving one form", () => {
       digestEnabled: true,
       immediateAlertsEnabled: true,
       digestHour: 8,
+      digestFrequency: "daily",
+      digestWeekday: 0,
+      setQuiet: true,
+      quietStart: null,
+      quietEnd: null,
     });
   });
 

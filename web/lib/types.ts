@@ -163,6 +163,13 @@ export interface EmailSettings {
   digestEnabled: boolean;
   immediateAlertsEnabled: boolean;
   digestHour: number;
+  digestFrequency?: "daily" | "weekly";
+  digestWeekday?: number;
+  /** Null: every section. */
+  digestSections?: string[] | null;
+  sectionChoices?: Array<{ key: string; label: string }>;
+  quietStart?: number | null;
+  quietEnd?: number | null;
   /** The IANA zone the hour is read in, how to name it, and the zones this
    *  business may choose from (its country's; several for the US and
    *  Australia). */

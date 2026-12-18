@@ -107,6 +107,11 @@ def send_alert(
     db.commit()
 
     sent = bool(result.ok)
+    from app.alerts.schedule import in_quiet_hours
+
+    if in_quiet_hours(user):
+        # Email waits in the inbox; a phone that buzzes at 2 am does not.
+        return sent
     try:
         from app.alerts import telegram
     except ImportError:

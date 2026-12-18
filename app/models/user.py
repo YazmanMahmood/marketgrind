@@ -90,6 +90,14 @@ class User(TimestampMixin, Base):
     # -- delivery preferences ----------------------------------------------
     # Hour of the day, Pakistan time, when the digest is sent.
     digest_hour: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=8)
+    #: "daily" or "weekly", the weekday a weekly digest goes (0 is Monday),
+    #: the sections it carries (null: all), and quiet hours for urgent
+    #: alerts. All on the business's clock (app/alerts/schedule.py).
+    digest_frequency: Mapped[str] = mapped_column(String(10), nullable=False, default="daily", server_default="daily")
+    digest_weekday: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
+    digest_sections: Mapped[list | None] = mapped_column(JSONB)
+    quiet_start: Mapped[int | None] = mapped_column(SmallInteger)
+    quiet_end: Mapped[int | None] = mapped_column(SmallInteger)
     digest_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # High-urgency items are emailed the moment they are analysed. A user who
     # finds that too noisy can turn it off without losing the digest.

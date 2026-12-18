@@ -155,6 +155,8 @@ def users_due_for_digest(db: Session, now: dt.datetime | None = None) -> list[Us
     """
     from app.timezones import now_for
 
+    from app.alerts.schedule import digest_due
+
     moment = now or dt.datetime.now(dt.UTC)
     candidates = db.scalars(
         select(User).where(
@@ -163,7 +165,8 @@ def users_due_for_digest(db: Session, now: dt.datetime | None = None) -> list[Us
             User.email_suppressed_at.is_(None),
         )
     )
-    return [user for user in candidates if now_for(user, moment).hour == user.digest_hour]
+    # Daily or weekly, at the hour chosen, on the business's clock.
+    return [user for user in candidates if digest_due(user, moment)]
 
 
 # -- sending -----------------------------------------------------------------
@@ -347,25 +350,31 @@ def compose_digest(
     preview cannot promise an article the send then drops, or the other way
     round. Nothing here claims an article; that happens at send time.
     """
+    from app.alerts import schedule
+
     business_id = getattr(user, "business_owner_id", None) or user.id
+    since = dt.datetime.now(dt.UTC) - schedule.window(user)
     if business_id == user.id:
-        pairs = unsent_matches(db, user.id)
+        pairs = unsent_matches(db, user.id, since=since)
     else:
         # A team member reads the owner's matches. Whether the owner has
         # been emailed about one is not this person's business, so the
         # owner's `notified_at` is ignored and only this person's own sent
         # items are excluded.
-        pairs = member_matches(db, business_id)
+        pairs = member_matches(db, business_id, since=since)
     pairs = [(m, a) for m, a in pairs if not already_sent(db, user.id, a.id)]
-    findings = recent_findings(db, business_id)
+    # The sections the reader chose; urgent items always stay.
+    pairs = [(m, a) for m, a in pairs if schedule.keep(user, m, a)]
+    hours = int(schedule.window(user).total_seconds() // 3600) if schedule.window(user) > schedule.DAILY_WINDOW else 24
+    findings = recent_findings(db, business_id, hours=hours) if schedule.wants_findings(user) else []
     return pairs, findings
 
 
 def member_matches(
-    db: Session, owner_id: int, limit: int = MAX_DIGEST_ITEMS
+    db: Session, owner_id: int, limit: int = MAX_DIGEST_ITEMS, since: dt.datetime | None = None
 ) -> list[tuple[Match, Article]]:
     """The owner's recent matches, for a team member's digest."""
-    cutoff = dt.datetime.now(dt.UTC) - DIGEST_WINDOW
+    cutoff = since or (dt.datetime.now(dt.UTC) - DIGEST_WINDOW)
     rows = db.execute(
         select(Match, Article)
         .join(Article, Match.article_id == Article.id)
@@ -563,10 +572,15 @@ def run_immediate_alerts(db: Session, provider: EmailProvider | None = None) -> 
     # The urgency test is in Python rather than SQL because an admin's
     # correction overrides the model's judgement, and `effective_urgency` is
     # a property rather than a column.
+    # Quiet hours hold an urgent alert rather than drop it: it stays
+    # unsent, so it goes when they end (while still under IMMEDIATE_MAX_AGE)
+    # or in the next digest (app/alerts/schedule.py).
+    from app.alerts.schedule import in_quiet_hours
+
     urgent = [
         (match, article, user)
         for match, article, user in rows
-        if worth_an_immediate(article)
+        if worth_an_immediate(article) and not in_quiet_hours(user)
     ]
 
     stats.considered = len(urgent)
