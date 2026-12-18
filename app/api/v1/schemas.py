@@ -613,6 +613,22 @@ class ShareOut(Camel):
     read: bool = False
 
 
+class CompanyFromUrlIn(Camel):
+    url: str = Field(min_length=3, max_length=500)
+    relationship: str = "competitor"
+
+
+class CompanyImportIn(Camel):
+    #: The CSV file's text, read in the browser. At most 200 rows are used.
+    csv: str = Field(max_length=200_000)
+
+
+class CompanyImportOut(Camel):
+    added: list[str] = Field(default_factory=list)
+    updated: list[str] = Field(default_factory=list)
+    skipped: list[dict] = Field(default_factory=list)
+
+
 class FreshnessOut(Camel):
     """When each kind of data last changed, so a page can say "Updated 2 hours ago"."""
 

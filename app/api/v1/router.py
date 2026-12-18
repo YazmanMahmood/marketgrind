@@ -1474,6 +1474,53 @@ def companies(
     )
 
 
+@router.post("/companies/from-url", response_model=schemas.CompetitorOut, dependencies=[Depends(require_csrf)])
+def watch_from_url(
+    body: schemas.CompanyFromUrlIn,
+    request: Request,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Watch the company a website belongs to, named as the site names itself."""
+    from app.api.v1.deps import person_of
+    from app.competitors import quick_add
+    from app.models.enums import CompanyRelationship
+    from app.users.teams import record as _audit
+
+    try:
+        relationship = CompanyRelationship(body.relationship)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Unknown relationship.") from None
+    try:
+        company = quick_add.from_url(db, user, body.url, relationship)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _audit(db, user, person_of(request, user), "watched a company", {"company": company.name})
+    return serialise.competitor(company)
+
+
+@router.post("/companies/import", response_model=schemas.CompanyImportOut, dependencies=[Depends(require_csrf)])
+def import_companies(
+    body: schemas.CompanyImportIn,
+    request: Request,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Watch every company in a CSV: name, and optionally website and relationship."""
+    from app.api.v1.deps import person_of
+    from app.competitors import quick_add
+    from app.users.teams import record as _audit
+
+    result = quick_add.import_csv(db, user, body.csv)
+    if result.added or result.updated:
+        _audit(db, user, person_of(request, user), "imported companies",
+               {"company": f"{len(result.added)} added, {len(result.updated)} updated"})
+    return schemas.CompanyImportOut(
+        added=result.added, updated=result.updated,
+        skipped=[{"line": line, "reason": reason} for line, reason in result.skipped],
+    )
+
+
 @router.post(
     "/companies/watch",
     response_model=schemas.CompetitorOut,

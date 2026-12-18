@@ -382,6 +382,13 @@ export const api = {
 
   watchCompany: (name: string, relationship: string) =>
     post<Competitor>("/api/v1/companies/watch", { name, relationship }),
+  watchFromUrl: (url: string, relationship: string) =>
+    post<Competitor>("/api/v1/companies/from-url", { url, relationship }),
+  importCompanies: (csv: string) =>
+    post<{ added: string[]; updated: string[]; skipped: Array<{ line: number; reason: string }> }>(
+      "/api/v1/companies/import",
+      { csv }
+    ),
 
   event: (id: number) => request<MarketEvent>(`/api/v1/events/${id}`),
 

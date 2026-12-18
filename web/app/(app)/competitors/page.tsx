@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ActivityStripChart } from "@/components/charts";
+import { QuickAdd } from "@/components/quick-add";
 import { SocialPanel } from "@/components/social-panel";
 import {
   Badge,
@@ -181,6 +182,8 @@ export default function CompetitorsPage() {
           )
         }
       />
+
+      <QuickAdd />
 
       {/* ------------------------------------------------------ suggestions */}
       {data.suggested.length > 0 && (
