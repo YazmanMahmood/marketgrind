@@ -11,6 +11,8 @@ export interface ToastInput {
   title: string;
   description?: string;
   tone?: ToastTone;
+  /** One button in the toast, for "Undo". Pressing it also closes the toast. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastItem extends ToastInput {
@@ -91,6 +93,18 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) 
         <p className="text-body font-medium text-text">{item.title}</p>
         {item.description && <p className="mt-0.5 text-small text-text-muted">{item.description}</p>}
       </div>
+      {item.action && (
+        <button
+          type="button"
+          onClick={() => {
+            item.action?.onClick();
+            onDismiss();
+          }}
+          className="-my-1 min-h-8 shrink-0 rounded-control px-2 text-small font-semibold text-text underline underline-offset-2 hover:bg-sunken"
+        >
+          {item.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={onDismiss}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -19,6 +19,7 @@ import {
   useToast,
 } from "@/components/ui/primitives";
 import { api, type FeedFilters } from "@/lib/api";
+import type { Feed } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { label } from "@/lib/format";
 import { useShortcuts } from "@/lib/shortcuts";
@@ -123,11 +124,36 @@ function Feed() {
     const id = Number(focused?.dataset.rowId);
     if (!id) return;
     const wasSaved = items.find((item) => item.id === id)?.saved ?? false;
+    // Optimistic: the row shows its new state before the server answers,
+    // and goes back if the server refuses.
+    const flip = (saved: boolean) =>
+      queryClient.setQueriesData<InfiniteData<Feed>>({ queryKey: ["feed", filters] }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((page) => ({
+                ...page,
+                items: page.items.map((item) => (item.id === id ? { ...item, saved } : item)),
+              })),
+            }
+          : data
+      );
+    flip(!wasSaved);
     try {
       await api.toggleSave(id);
-      toast({ title: wasSaved ? "Removed from saved." : "Saved.", tone: "positive" });
-      await queryClient.invalidateQueries({ queryKey: ["feed"] });
+      toast({
+        title: wasSaved ? "Removed from saved." : "Saved.",
+        tone: "positive",
+        action: {
+          label: "Undo",
+          onClick: () => {
+            flip(wasSaved);
+            void api.toggleSave(id).finally(() => queryClient.invalidateQueries({ queryKey: ["feed"] }));
+          },
+        },
+      });
     } catch {
+      flip(wasSaved);
       toast({ title: "That did not save. Try again.", tone: "negative" });
     }
   }

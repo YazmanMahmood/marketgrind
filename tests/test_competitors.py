@@ -1101,3 +1101,19 @@ def test_a_failed_or_empty_reply_leaves_the_typed_names_alone() -> None:
 
 def test_nothing_to_classify_asks_nothing() -> None:
     assert discovery.classify_named(_NamedDb([]), _reader(), client=_NamedClient(forbid=True)) == 0
+
+
+def test_only_a_dismissal_can_be_undone() -> None:
+    """Undo puts "Not a competitor" back as a suggestion. A confirmation is
+    not undoable from here: it has already re-matched the reader's feed."""
+    from app.competitors import discovery
+    from app.models.enums import WatchStatus
+
+    company = _given_by_hand()
+    company.status = WatchStatus.REJECTED
+    assert discovery.undo_dismissal(_Db(), company) is True
+    assert company.status is WatchStatus.SUGGESTED and company.decided_at is None
+
+    confirmed = _given_by_hand()
+    assert discovery.undo_dismissal(_Db(), confirmed) is False
+    assert confirmed.status is WatchStatus.CONFIRMED

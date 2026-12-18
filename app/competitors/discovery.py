@@ -767,6 +767,20 @@ def decide(db: Session, company: TrackedCompany, confirmed: bool) -> None:
     db.commit()
 
 
+def undo_dismissal(db: Session, company: TrackedCompany) -> bool:
+    """Put a dismissed suggestion back as a suggestion, for the Undo button.
+
+    Only a dismissal: undoing a confirmation would leave behind the matches
+    it already made, so that is not offered. Returns whether anything changed.
+    """
+    if company.status is not WatchStatus.REJECTED:
+        return False
+    company.status = WatchStatus.SUGGESTED
+    company.decided_at = None
+    db.commit()
+    return True
+
+
 def set_website(db: Session, company: TrackedCompany, value: str | None) -> str | None:
     """Record the website a person gave for a company they watch.
 

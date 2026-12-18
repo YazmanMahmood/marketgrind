@@ -34,7 +34,7 @@ import {
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { fullDate, label } from "@/lib/format";
-import type { Competitor } from "@/lib/types";
+import type { Competitor, Competitors } from "@/lib/types";
 
 /**
  * Competitors.
@@ -86,11 +86,42 @@ export default function CompetitorsPage() {
       )
     );
 
+  // Optimistic: the suggestion leaves the list the moment it is answered,
+  // and comes back if the server refuses. A dismissal can be undone from
+  // its toast; a confirmation cannot, because it has already re-matched the
+  // reader's feed against the company.
   const decide = useMutation({
     mutationFn: ({ id, confirm }: { id: number; confirm: boolean }) =>
       api.decideCompetitor(id, confirm),
-    onSuccess: (_result, { confirm }) => {
-      toast({ title: confirm ? "Now watching" : "Not a competitor", tone: "positive" });
+    onMutate: async ({ id }) => {
+      await queryClient.cancelQueries({ queryKey: ["competitors"] });
+      const before = queryClient.getQueriesData<Competitors>({ queryKey: ["competitors"] });
+      queryClient.setQueriesData<Competitors>({ queryKey: ["competitors"] }, (data) =>
+        data ? { ...data, suggested: data.suggested.filter((row) => row.id !== id) } : data
+      );
+      return { before };
+    },
+    onError: (_error, _vars, context) => {
+      for (const [key, data] of context?.before ?? []) queryClient.setQueryData(key, data);
+      toast({ title: "That did not save. Try again.", tone: "negative" });
+    },
+    onSuccess: (_result, { id, confirm }) => {
+      toast(
+        confirm
+          ? { title: "Now watching", tone: "positive" }
+          : {
+              title: "Not a competitor",
+              tone: "positive",
+              action: {
+                label: "Undo",
+                onClick: () => {
+                  void api.undoDismissCompetitor(id).then(invalidate, () =>
+                    toast({ title: "That could not be undone.", tone: "negative" })
+                  );
+                },
+              },
+            }
+      );
       return invalidate();
     },
   });

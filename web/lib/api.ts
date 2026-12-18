@@ -350,6 +350,9 @@ export const api = {
   decideCompetitor: (id: number, confirm: boolean) =>
     post<Ok>(`/api/v1/competitors/${id}/decide?confirm=${confirm}`),
 
+  /** Take back a dismissal from its Undo toast. */
+  undoDismissCompetitor: (id: number) => post<Ok>(`/api/v1/competitors/${id}/undo-dismiss`),
+
   suggestCompetitors: () => post<Ok>("/api/v1/competitors/suggest"),
 
   /** The website for a watched company, given by hand. Empty clears it;

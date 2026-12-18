@@ -1256,6 +1256,25 @@ def competitor_social(
 
 
 @router.post(
+    "/competitors/{company_id}/undo-dismiss",
+    response_model=schemas.OkOut,
+    dependencies=[Depends(require_csrf)],
+)
+def undo_dismiss_competitor(
+    company_id: int,
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """Take back "Not a competitor": the name is a suggestion again."""
+    from app.competitors import discovery
+
+    company = _own_company(db, user, company_id)
+    if not discovery.undo_dismissal(db, company):
+        raise HTTPException(status_code=409, detail="Only a dismissal can be undone.")
+    return schemas.OkOut(ok=True, message=f"{company.name} is a suggestion again.")
+
+
+@router.post(
     "/competitors/{company_id}/decide",
     response_model=schemas.OkOut,
     dependencies=[Depends(require_csrf)],

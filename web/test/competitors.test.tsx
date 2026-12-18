@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   setCompetitorWebsite: vi.fn(),
   competitors: vi.fn(),
   decideCompetitor: vi.fn(),
+  undoDismissCompetitor: vi.fn(),
   suggestCompetitors: vi.fn(),
   competitorSocial: vi.fn(),
 }));
@@ -194,5 +195,36 @@ describe("a company we cannot read yet", () => {
     await user.click(screen.getByRole("button", { name: "Add website" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("That does not look like a website address.");
+  });
+});
+
+describe("dismissing a suggestion", () => {
+  it("takes it off the list at once and offers to undo", async () => {
+    const { ToastProvider } = await import("@/components/ui/toast");
+    const user = userEvent.setup();
+    mocks.competitors.mockResolvedValue(DATA);
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.decideCompetitor.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    mocks.undoDismissCompetitor.mockResolvedValue({ ok: true, message: "" });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <CompetitorsPage />
+        </ToastProvider>
+      </QueryClientProvider>
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Not a competitor" }));
+    // Gone before the server has answered.
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Not a competitor" })).not.toBeInTheDocument()
+    );
+    finish({ ok: true, message: "" });
+
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(mocks.undoDismissCompetitor).toHaveBeenCalledWith(3));
   });
 });
