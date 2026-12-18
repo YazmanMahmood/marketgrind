@@ -128,7 +128,16 @@ function Feed() {
       toast({ title: "That did not save. Try again.", tone: "negative" });
     }
   }
-  useShortcuts({ j: () => step(1), k: () => step(-1), s: () => void toggleFocused() });
+  function expandFocused() {
+    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-feed-item]");
+    focused?.querySelector<HTMLButtonElement>("[data-expand-toggle]")?.click();
+  }
+  useShortcuts({
+    j: () => step(1),
+    k: () => step(-1),
+    o: expandFocused,
+    s: () => void toggleFocused(),
+  });
 
   return (
     <div className="space-y-5">
@@ -226,7 +235,7 @@ function Feed() {
           <Card>
             <CardBody className="py-1">
               {items.map((marketEvent) => (
-                <EventCard key={marketEvent.id} event={marketEvent} />
+                <EventCard key={marketEvent.id} event={marketEvent} expandable />
               ))}
             </CardBody>
           </Card>

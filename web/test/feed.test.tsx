@@ -18,13 +18,14 @@ import FeedPage from "@/app/(app)/feed/page";
 
 const mocks = vi.hoisted(() => ({
   feed: vi.fn(),
+  event: vi.fn(),
   replace: vi.fn(),
   searchParams: new URLSearchParams(),
 }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/api")>();
-  return { ...original, api: { feed: mocks.feed } };
+  return { ...original, api: { feed: mocks.feed, event: mocks.event } };
 });
 vi.mock("next/navigation", () => ({
   usePathname: () => "/feed",
@@ -64,5 +65,55 @@ describe("clearing the filters from the empty state", () => {
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/feed"));
     expect(box).toHaveValue("");
+  });
+});
+
+const EVENT = {
+  id: 7,
+  title: "Diesel up Rs5 a litre",
+  summary: null,
+  url: "https://example.com/a",
+  publishedAt: "2026-12-17T09:00:00Z",
+  topic: "fuel",
+  category: null,
+  urgency: "high",
+  source: null,
+  why: "you buy diesel",
+  matchReason: "commodity",
+  matchedValue: "diesel",
+  read: false,
+  saved: false,
+  facts: [],
+  impact: null,
+  implication: null,
+};
+
+describe("opening an item in place", () => {
+  it("shows the summary and why it matters without leaving the list, and fetches the item", async () => {
+    const user = userEvent.setup();
+    mocks.feed.mockResolvedValue({ items: [EVENT], total: 1, offset: 0, limit: 25 });
+    mocks.event.mockResolvedValue({
+      ...EVENT,
+      summary: "OGRA raised diesel by Rs5 from 16 December.",
+      implication: {
+        whyItMatters: "Delivery costs rise with every litre.",
+        whatToWatch: "The next review on 31 December.",
+        suggestedActions: [],
+        basis: [],
+        confidence: "medium",
+        label: "A reading for businesses like yours.",
+      },
+    });
+    mount();
+
+    const toggle = await screen.findByRole("button", { name: "Open Diesel up Rs5 a litre here" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+
+    expect(await screen.findByText("OGRA raised diesel by Rs5 from 16 December.")).toBeInTheDocument();
+    expect(screen.getByText("Delivery costs rise with every litre.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the full page" })).toHaveAttribute("href", "/feed/7");
+    expect(mocks.event).toHaveBeenCalledWith(7);
+    expect(screen.getByRole("button", { name: "Close Diesel up Rs5 a litre" })).toHaveAttribute("aria-expanded", "true");
   });
 });
