@@ -965,7 +965,7 @@ def search(
 
 @router.get("/facts", response_model=schemas.FactsOut)
 def facts(
-    _user: User = Depends(require_api_user),
+    user: User = Depends(require_api_user),
     db: Session = Depends(get_db),
     commodity: str | None = Query(default=None, max_length=80),
     days: int = Query(default=None, description="How far back to read."),

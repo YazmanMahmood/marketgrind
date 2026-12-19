@@ -305,6 +305,10 @@ def _apply(
     is meant to supersede what the previous attempt thought, and merging would
     leave the leftovers of an analysis we have decided to discard.
     """
+    from app import countries
+
+    # The market the source reports on sets the currency of its figures.
+    source = article.source
     article.relevant = bool(analysis.relevant)
     article.pakistan_relevant = bool(analysis.pakistan_relevant)
     article.topic = analysis.topic

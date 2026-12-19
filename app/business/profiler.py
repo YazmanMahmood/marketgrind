@@ -345,10 +345,10 @@ def refresh(db: Session, user: User) -> BusinessBrief | None:
     except GroqNotConfigured:
         log.info("business brief skipped: no API key")
         return None
-    return store(db, user, brief, model=_answering_model())
+    return store(db, user, brief, model=_answering_model(user))
 
 
-def _answering_model() -> str:
+def _answering_model(user) -> str:
     """Which model the brief task is routed to right now.
 
     Read back from the router rather than from a client this function built,
