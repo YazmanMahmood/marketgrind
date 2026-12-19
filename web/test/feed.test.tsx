@@ -47,6 +47,14 @@ afterEach(() => {
   mocks.searchParams = new URLSearchParams();
 });
 
+
+/** An element's text without hidden descriptions (the glossary's). */
+function visibleText(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll("[hidden]").forEach((node) => node.remove());
+  return copy.textContent ?? "";
+}
+
 describe("clearing the filters from the empty state", () => {
   it("empties the search box as well as the URL", async () => {
     const user = userEvent.setup();
@@ -110,7 +118,11 @@ describe("opening an item in place", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
 
-    expect(await screen.findByText("OGRA raised diesel by Rs5 from 16 December.")).toBeInTheDocument();
+    // The summary is one paragraph; "OGRA" in it carries the glossary's explanation.
+    expect(
+      await screen.findByText((_, element) => element?.tagName === "P" && visibleText(element) === "OGRA raised diesel by Rs5 from 16 December.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "OGRA" })).toBeInTheDocument();
     expect(screen.getByText("Delivery costs rise with every litre.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the full page" })).toHaveAttribute("href", "/feed/7");
     expect(mocks.event).toHaveBeenCalledWith(7);

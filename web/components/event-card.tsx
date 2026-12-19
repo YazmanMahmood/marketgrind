@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { WhyThisSource } from "@/components/freshness";
+import { GlossaryText } from "@/components/glossary-text";
 import { NotesShare } from "@/components/notes-share";
 import { RelevanceControls } from "@/components/relevance-controls";
 import { ListRow, MoneyRange, type RowTone } from "@/components/ui/primitives";
@@ -40,10 +41,13 @@ export function EventCard({
   // printing it beside the headline says "this costs you" in the colour of
   // a cost, and then says zero. Nothing is clearer.
   const priced = Boolean(
-    impact?.estimated && impact.amountLow !== null && (impact.amountHigh ?? 0) !== 0
+    impact?.estimated &&
+    impact.amountLow !== null &&
+    (impact.amountHigh ?? 0) !== 0,
   );
   const saving = priced && isSaving(impact!.amountLow, impact!.amountHigh);
-  const tone: RowTone = event.urgency === "high" ? "urgent" : saving ? "favourable" : "normal";
+  const tone: RowTone =
+    event.urgency === "high" ? "urgent" : saving ? "favourable" : "normal";
 
   const why = event.implication
     ? event.implication.whyItMatters.split(/(?<=[.!?])\s/)[0]
@@ -77,7 +81,9 @@ export function EventCard({
               currency={impact!.currency}
               tone={saving ? "positive" : "negative"}
             />
-            <span className="block text-min font-normal text-text-subtle">a month</span>
+            <span className="block text-min font-normal text-text-subtle">
+              a month
+            </span>
           </span>
         ) : undefined
       }
@@ -94,7 +100,13 @@ export function EventCard({
  * what marks it read on the server, exactly as opening its page does; the
  * full page stays for the evidence and the sources.
  */
-function Expandable({ event, row }: { event: MarketEvent; row: React.ReactNode }) {
+function Expandable({
+  event,
+  row,
+}: {
+  event: MarketEvent;
+  row: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const queryClient = useQueryClient();
@@ -103,7 +115,9 @@ function Expandable({ event, row }: { event: MarketEvent; row: React.ReactNode }
     queryFn: async () => {
       const found = await api.event(event.id);
       // Read now; the badge and the unread filter should know.
-      void queryClient.invalidateQueries({ queryKey: ["feed", "unread-count"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["feed", "unread-count"],
+      });
       return found;
     },
     enabled: open,
@@ -120,41 +134,66 @@ function Expandable({ event, row }: { event: MarketEvent; row: React.ReactNode }
           data-expand-toggle
           aria-expanded={open}
           aria-controls={panelId}
-          aria-label={open ? `Close ${event.title}` : `Open ${event.title} here`}
+          aria-label={
+            open ? `Close ${event.title}` : `Open ${event.title} here`
+          }
           onClick={() => setOpen(!open)}
           className="mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-control text-text-subtle transition-colors duration-150 hover:bg-sunken hover:text-text"
         >
           <ChevronDown
-            className={cn("h-4 w-4 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-180")}
+            className={cn(
+              "h-4 w-4 transition-transform duration-150 motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
             strokeWidth={1.75}
             aria-hidden="true"
           />
         </button>
       </div>
       {open && (
-        <div id={panelId} className="mb-3 ms-[1.125rem] me-10 space-y-2 border-s-2 border-border ps-3 text-body">
+        <div
+          id={panelId}
+          className="mb-3 ms-[1.125rem] me-10 space-y-2 border-s-2 border-border ps-3 text-body"
+        >
           {shown.summary ? (
-            <p className="text-text">{shown.summary}</p>
+            <p className="text-text">
+              <GlossaryText text={shown.summary} />
+            </p>
           ) : (
-            <p className="text-text-subtle">No summary was written for this item.</p>
+            <p className="text-text-subtle">
+              No summary was written for this item.
+            </p>
           )}
           {shown.implication && (
             <div>
-              <p className="text-overline uppercase text-text-subtle">Why it matters</p>
-              <p className="text-text-muted">{shown.implication.whyItMatters}</p>
+              <p className="text-overline uppercase text-text-subtle">
+                Why it matters
+              </p>
+              <p className="text-text-muted">
+                <GlossaryText text={shown.implication.whyItMatters} />
+              </p>
               {shown.implication.whatToWatch && (
                 <p className="mt-1 text-small text-text-muted">
                   <span className="font-medium text-text">What to watch: </span>
                   {shown.implication.whatToWatch}
                 </p>
               )}
-              <p className="mt-1 text-min text-text-subtle">{shown.implication.label}</p>
+              <p className="mt-1 text-min text-text-subtle">
+                {shown.implication.label}
+              </p>
             </div>
           )}
           <WhyThisSource source={shown.source} />
           <RelevanceControls event={shown} />
-          <NotesShare target={{ kind: "item", id: event.id }} note={shown.note} tags={shown.tags} />
-          <Link href={`/feed/${event.id}`} className="inline-block text-small font-medium underline underline-offset-2">
+          <NotesShare
+            target={{ kind: "item", id: event.id }}
+            note={shown.note}
+            tags={shown.tags}
+          />
+          <Link
+            href={`/feed/${event.id}`}
+            className="inline-block text-small font-medium underline underline-offset-2"
+          >
             Open the full page
           </Link>
         </div>

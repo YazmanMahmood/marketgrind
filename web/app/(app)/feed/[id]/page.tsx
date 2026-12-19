@@ -19,6 +19,7 @@ import {
   Tooltip,
   useToast,
 } from "@/components/ui/primitives";
+import { GlossaryText } from "@/components/glossary-text";
 import { api } from "@/lib/api";
 import { ago, figure, fullDate, isSaving, label, percent, range, safeHttpUrl } from "@/lib/format";
 import { usePageTitle } from "@/lib/page-title";
@@ -118,7 +119,7 @@ export default function EventPage() {
         <h1 className="mt-2 font-serif text-h1 font-semibold tracking-tight">{data.title}</h1>
 
         {data.summary && (
-          <p className="mt-3 text-body leading-relaxed text-text-muted">{data.summary}</p>
+          <p className="mt-3 text-body leading-relaxed text-text-muted"><GlossaryText text={data.summary} /></p>
         )}
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -291,7 +292,7 @@ export default function EventPage() {
             help="Written for businesses of your industry, type and country, from the figures above. No figure here is the model's own; money figures, where there are any, come only from the estimate above."
           />
           <CardBody className="space-y-3">
-            <p className="text-body leading-relaxed">{data.implication.whyItMatters}</p>
+            <p className="text-body leading-relaxed"><GlossaryText text={data.implication.whyItMatters} /></p>
             {data.implication.whatToWatch && (
               <p className="text-body text-text-muted">
                 <span className="font-medium text-text">What to watch: </span>

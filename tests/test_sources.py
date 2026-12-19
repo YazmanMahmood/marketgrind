@@ -284,8 +284,11 @@ def test_two_clients_share_one_throttle(clean_http) -> None:
     a = _stubbed(FakeHttp(), per_domain_delay=0.15, respect_robots=False)
     b = _stubbed(FakeHttp(), per_domain_delay=0.15, respect_robots=False)
 
-    a.get("https://www.brecorder.com/feed", check_robots=False)
+    # Timed from the first request's start, which is what the throttle
+    # counts from: timing from its end made the test fail whenever the
+    # first request itself was slow on a loaded machine.
     started = time.monotonic()
+    a.get("https://www.brecorder.com/feed", check_robots=False)
     b.get("https://www.brecorder.com/feed", check_robots=False)
     waited = time.monotonic() - started
     assert waited >= 0.14, f"the second client went straight through after {waited:.3f}s"

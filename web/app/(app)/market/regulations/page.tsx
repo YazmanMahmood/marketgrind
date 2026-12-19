@@ -3,7 +3,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Card, CardBody, EmptyState, PageHeader, Segmented, SkeletonRows } from "@/components/ui/primitives";
+import {
+  Card,
+  CardBody,
+  EmptyState,
+  PageHeader,
+  Segmented,
+  SkeletonRows,
+} from "@/components/ui/primitives";
+import { GlossaryText } from "@/components/glossary-text";
 import { api } from "@/lib/api";
 import { fullDate } from "@/lib/format";
 import { daysUntil } from "@/lib/regulations";
@@ -40,14 +48,24 @@ function when(row: Regulation): string | null {
  */
 export default function RegulationsPage() {
   const [view, setView] = useState("upcoming");
-  const data = useQuery({ queryKey: ["regulations", view], queryFn: () => api.regulations(view === "upcoming") });
+  const data = useQuery({
+    queryKey: ["regulations", view],
+    queryFn: () => api.regulations(view === "upcoming"),
+  });
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Regulations"
         lede="New rules from official registers, with the date each was made and the date it takes effect, as the publisher states them."
-        action={<Segmented label="Show" options={VIEWS} value={view} onChange={setView} />}
+        action={
+          <Segmented
+            label="Show"
+            options={VIEWS}
+            value={view}
+            onChange={setView}
+          />
+        }
       />
       {data.data?.coverage.some((row) => row.note) && (
         <ul className="space-y-1 text-small text-text-muted">
@@ -55,7 +73,10 @@ export default function RegulationsPage() {
             .filter((row) => row.note)
             .map((row) => (
               <li key={row.country}>
-                <span className="font-medium text-text">{countryName(row.country)}:</span> {row.note}
+                <span className="font-medium text-text">
+                  {countryName(row.country)}:
+                </span>{" "}
+                {row.note}
               </li>
             ))}
         </ul>
@@ -66,7 +87,11 @@ export default function RegulationsPage() {
             <SkeletonRows rows={6} />
           ) : data.data.items.length === 0 ? (
             <EmptyState
-              title={view === "upcoming" ? "Nothing taking effect in your markets." : "No regulations held for your markets yet."}
+              title={
+                view === "upcoming"
+                  ? "Nothing taking effect in your markets."
+                  : "No regulations held for your markets yet."
+              }
               description="Regulations appear here once they are read from an official register for a market you follow."
             />
           ) : (
@@ -76,18 +101,36 @@ export default function RegulationsPage() {
                   <p className="text-min uppercase tracking-wide text-text-subtle">
                     {row.number} · {countryName(row.country)}
                   </p>
-                  <a href={row.url} target="_blank" rel="noopener noreferrer" className="block font-medium text-text hover:underline">
+                  <a
+                    href={row.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block font-medium text-text hover:underline"
+                  >
                     {row.title}
                   </a>
-                  {row.summary && <p className="text-small text-text-muted">{row.summary}</p>}
+                  {row.summary && (
+                    <p className="text-small text-text-muted">
+                      <GlossaryText text={row.summary} />
+                    </p>
+                  )}
                   <p className="text-small text-text">
                     {when(row) ?? "No date of effect stated"}
-                    {row.issuedOn && <span className="text-text-subtle"> · made {fullDate(row.issuedOn)}</span>}
+                    {row.issuedOn && (
+                      <span className="text-text-subtle">
+                        {" "}
+                        · made {fullDate(row.issuedOn)}
+                      </span>
+                    )}
                   </p>
                   {row.sectors.length > 0 && (
-                    <p className="text-min text-text-subtle">Sectors: {row.sectors.join(", ")}</p>
+                    <p className="text-min text-text-subtle">
+                      Sectors: {row.sectors.join(", ")}
+                    </p>
                   )}
-                  <p className="text-min text-text-subtle">Source: {row.source}</p>
+                  <p className="text-min text-text-subtle">
+                    Source: {row.source}
+                  </p>
                 </li>
               ))}
             </ol>
