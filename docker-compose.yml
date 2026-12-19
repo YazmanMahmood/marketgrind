@@ -98,6 +98,9 @@ services:
         # Baked into the bundle at build time; see web/Dockerfile.
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
         NEXT_PUBLIC_CONTACT_EMAIL: ${NEXT_PUBLIC_CONTACT_EMAIL:-contact@marketgrind.pk}
+        # Named on the privacy page; empty means the page says so plainly.
+        NEXT_PUBLIC_HOST_REGION: ${NEXT_PUBLIC_HOST_REGION:-}
+        NEXT_PUBLIC_EMAIL_PROVIDER_REGION: ${NEXT_PUBLIC_EMAIL_PROVIDER_REGION:-}
     environment:
       # Where the /api rewrite goes: the app service, by name, on the
       # compose network. Never a public address.

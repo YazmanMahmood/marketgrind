@@ -35,7 +35,7 @@ export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contact@m
  * states it ("Frankfurt, Germany"). Set per installation; the default says
  * plainly that it has not been.
  */
-export const HOST_REGION = process.env.NEXT_PUBLIC_HOST_REGION ?? "not yet stated by the operator";
+export const HOST_REGION = process.env.NEXT_PUBLIC_HOST_REGION || "not yet stated by the operator";
 
 /**
  * The email delivery provider this installation uses and where it
@@ -44,7 +44,7 @@ export const HOST_REGION = process.env.NEXT_PUBLIC_HOST_REGION ?? "not yet state
  * the operator telling the page which.
  */
 export const EMAIL_PROVIDER_REGION =
-  process.env.NEXT_PUBLIC_EMAIL_PROVIDER_REGION ?? "Resend (United States) or Brevo (European Union), whichever the operator configured";
+  process.env.NEXT_PUBLIC_EMAIL_PROVIDER_REGION || "Resend (United States) or Brevo (European Union), whichever the operator configured";
 
 /**
  * The pages a stranger may read, and the only ones a crawler is invited to.

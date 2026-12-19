@@ -75,6 +75,8 @@ Phase 3 and Phase 6 need them.
 
 ## Running it
 
+For a production deploy, follow [docs/DEPLOY.md](docs/DEPLOY.md); the commands below are for development.
+
 ```bash
 docker compose up --build                            # start everything
 docker compose run --rm app alembic upgrade head     # create the tables

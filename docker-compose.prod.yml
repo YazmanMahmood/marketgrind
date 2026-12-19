@@ -1,0 +1,16 @@
+# Production override. Use it with the base file for every command:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml <command>
+#
+# The base file mounts ./app into the app and worker containers and runs
+# uvicorn with --reload, so a `git pull` on the host would put new code live
+# at once, before its migration has run. Here the containers run the code
+# baked into their image, so pulling changes nothing until `up -d` recreates
+# them. See docs/DEPLOY.md.
+
+services:
+  app:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes: !reset []
+  worker:
+    volumes: !reset []
