@@ -94,7 +94,7 @@ def ensure(db: Session, user: User) -> list[BusinessDependency]:
     rows: list[BusinessDependency] = []
     seen: set[str] = set()
 
-    for item in catalogue.for_industry(industry):
+    for item in catalogue.for_industry(industry, profile.country if profile else None):
         if item.slug in seen:
             continue
         seen.add(item.slug)
@@ -165,7 +165,7 @@ def sync_profile(db: Session, user: User) -> int:
         return 0
 
     added = 0
-    for item in catalogue.for_industry(profile.industry):
+    for item in catalogue.for_industry(profile.industry, profile.country):
         if item.slug in existing:
             continue
         row = BusinessDependency(

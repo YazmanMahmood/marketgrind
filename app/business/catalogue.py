@@ -443,8 +443,92 @@ BY_INDUSTRY: dict[str, tuple[Dependency, ...]] = {
 }
 
 
-def for_industry(slug: str | None) -> list[Dependency]:
-    """The default dependency list for an industry, materials first.
+#: How each market writes the things in this catalogue, where it differs
+#: from Pakistan: the measure a price is quoted in, and the names its own
+#: reporting uses. Defaults like the rest of the catalogue, not findings,
+#: and no figures. `None` drops an entry for that market (an American
+#: business has no "US dollar" exchange-rate cost).
+MARKET_TERMS: dict[str, dict[str, dict | None]] = {
+    "GB": {
+        "diesel": {"aliases": ("derv", "road diesel", "red diesel", "gas oil")},
+        "petrol": {"aliases": ("unleaded",)},
+        "electricity": {"unit": "per kWh", "aliases": ("energy price cap", "energy bills")},
+        "labour": {"unit": "per hour", "aliases": ("national living wage", "national minimum wage")},
+        "policy_rate": {"aliases": ("bank rate",)},
+        "taxes": {"aliases": ("vat", "fuel duty", "import duty", "business rates")},
+    },
+    "IE": {
+        "diesel": {"aliases": ("green diesel", "marked gas oil")},
+        "petrol": {"aliases": ("unleaded",)},
+        "electricity": {"unit": "per kWh"},
+        "labour": {"unit": "per hour", "aliases": ("national minimum wage",)},
+        "policy_rate": {"aliases": ("ecb rate", "deposit facility rate")},
+        "taxes": {"aliases": ("vat", "excise", "carbon tax")},
+    },
+    "AU": {
+        "petrol": {"aliases": ("unleaded", "ulp", "e10")},
+        "electricity": {"unit": "per kWh", "aliases": ("default market offer",)},
+        "labour": {"unit": "per hour", "aliases": ("award wage", "national minimum wage")},
+        "policy_rate": {"aliases": ("cash rate",)},
+        "taxes": {"aliases": ("gst", "fuel excise")},
+    },
+    "US": {
+        "diesel": {"unit": "per gallon"},
+        "petrol": {"label": "Gasoline", "unit": "per gallon", "aliases": ("gasoline", "gas prices", "unleaded")},
+        "electricity": {"unit": "per kWh"},
+        "labour": {"unit": "per hour", "aliases": ("minimum wage",)},
+        "policy_rate": {"aliases": ("federal funds rate", "fed funds rate")},
+        "taxes": {"aliases": ("tariff", "tariffs", "sales tax", "excise")},
+        "usd_pkr": None,
+    },
+    "BD": {
+        "petrol": {"aliases": ("octane",)},
+        "policy_rate": {"aliases": ("repo rate",)},
+        "taxes": {"aliases": ("vat", "supplementary duty", "customs duty")},
+    },
+    "KE": {
+        "petrol": {"aliases": ("super petrol",)},
+        "electricity": {"unit": "per kWh"},
+        "policy_rate": {"aliases": ("central bank rate",)},
+        "taxes": {"aliases": ("vat", "excise duty")},
+    },
+}
+
+#: Names that are Pakistani usage and mean something else elsewhere: "FED"
+#: is Pakistan's federal excise duty and America's central bank; KIBOR and
+#: regulatory duty exist only in Pakistan.
+PAKISTAN_ONLY_ALIASES = frozenset({"fed", "kibor", "regulatory duty", "sariya", "ravi sand", "chenab sand"})
+
+
+def localise(item: Dependency, country: str | None) -> Dependency | None:
+    """One entry as a business in `country` would write it. None drops it."""
+    from dataclasses import replace
+
+    from app import countries
+
+    code = (country or "PK").strip().upper()
+    if code == "PK":
+        return item
+    terms = MARKET_TERMS.get(code, {})
+    if item.slug in terms and terms[item.slug] is None:
+        return None
+    override = terms.get(item.slug) or {}
+    currency = countries.by_code(code).currency
+    unit = item.unit
+    if "unit" in override:
+        unit = f"{currency} {override['unit']}"
+    elif unit.startswith("PKR"):
+        unit = currency + unit[3:]
+    aliases = tuple(alias for alias in item.aliases if alias not in PAKISTAN_ONLY_ALIASES)
+    if item.slug == "usd_pkr":
+        aliases = tuple(alias.replace("pkr", currency.lower()) for alias in aliases)
+    aliases = tuple(dict.fromkeys((*aliases, *override.get("aliases", ()))))
+    return replace(item, label=override.get("label", item.label), unit=unit, aliases=aliases)
+
+
+def for_industry(slug: str | None, country: str | None = None) -> list[Dependency]:
+    """The default dependency list for an industry, materials first, as a
+    business in `country` writes it (Pakistan when not given).
 
     Universal costs are appended rather than interleaved: a reader scanning
     for what they *buy* should not have to step over electricity to find
@@ -456,7 +540,8 @@ def for_industry(slug: str | None) -> list[Dependency]:
 
     materials = [item for item in specific if item.category == MATERIAL]
     operational = [item for item in specific if item.category == OPERATIONAL]
-    return [*materials, *operational, *universal]
+    listed = [localise(item, country) for item in (*materials, *operational, *universal)]
+    return [item for item in listed if item is not None]
 
 
 #: Every dependency in the catalogue, by slug. Several industries share an

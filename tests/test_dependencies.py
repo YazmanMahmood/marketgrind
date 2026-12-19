@@ -370,3 +370,22 @@ def test_one_query_serves_the_whole_grid() -> None:
     series = _series(db, "30d")
     assert len(db.statements) == 1, f"{len(db.statements)} queries for one grid"
     assert set(series) >= {"cement", "diesel", "petrol"}
+
+
+def test_each_market_gets_its_own_currency_in_the_units() -> None:
+    """A Saudi or British business must not be shown rupee units."""
+    for code, currency in (("SA", "SAR"), ("GB", "GBP"), ("KE", "KES"), ("BD", "BDT")):
+        units = [item.unit for item in catalogue.for_industry("logistics", code)]
+        assert not any("PKR" in unit for unit in units), code
+        assert any(unit.startswith(currency) for unit in units), code
+    assert catalogue.for_industry("logistics", "PK") == catalogue.for_industry("logistics")
+
+
+def test_market_measures_and_names_follow_the_market() -> None:
+    us = {item.slug: item for item in catalogue.for_industry("logistics", "US")}
+    assert us["petrol"].label == "Gasoline" and us["petrol"].unit == "USD per gallon"
+    assert "usd_pkr" not in us, "an American business has no dollar exchange-rate cost"
+    assert "fed" not in us["taxes"].aliases, "FED is Pakistan's excise duty, not the US central bank"
+    uk = {item.slug: item for item in catalogue.for_industry("logistics", "GB")}
+    assert uk["electricity"].unit == "GBP per kWh" and "bank rate" in uk["policy_rate"].aliases
+    assert "kibor" not in uk["policy_rate"].aliases

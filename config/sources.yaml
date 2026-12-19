@@ -1140,3 +1140,190 @@ sources:
   max_retries: 2
   polite_delay_seconds: 2
   notes: 'UK government register of higher-value contract notices. Read by app/tenders.py from its OCDS API, not by the article collector, so it stays switched off here. Each release package states the Open Government Licence v3. Verified 2026-12-19: open tenders with closing dates.'
+- slug: gov-uk-hm-treasury
+  name: HM Treasury
+  domain: gov.uk
+  tier: '1'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-treasury
+  page_url: null
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'GOV.UK news Atom for HM Treasury. Open Government Licence v3. Verified 2026-12-19: 20 items, newest 18 Dec. Off until this market launches; switching on starts paid analysis calls.'
+- slug: gov-uk-hmrc
+  name: HM Revenue and Customs
+  domain: gov.uk
+  tier: '1'
+  category: tax
+  language: en
+  method: rss
+  feed_url: https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-revenue-customs
+  page_url: null
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'GOV.UK news Atom for HMRC. Open Government Licence v3. Verified 2026-12-19: 20 items, newest 16 Dec. Off until this market launches; switching on starts paid analysis calls.'
+- slug: gov-uk-desnz
+  name: Department for Energy Security and Net Zero
+  domain: gov.uk
+  tier: '1'
+  category: energy
+  language: en
+  method: rss
+  feed_url: https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=department-for-energy-security-and-net-zero
+  page_url: null
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'GOV.UK news Atom for DESNZ (energy prices, fuel). Open Government Licence v3. Verified 2026-12-19: 20 items, newest 18 Dec. Off until this market launches; switching on starts paid analysis calls.'
+- slug: gov-uk-dbt
+  name: Department for Business and Trade
+  domain: gov.uk
+  tier: '1'
+  category: trade
+  language: en
+  method: rss
+  feed_url: https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=department-for-business-and-trade
+  page_url: null
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 360
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'GOV.UK news Atom for DBT (tariffs, trade). Open Government Licence v3. Verified 2026-12-19: 20 items, newest 2 Nov, so read less often. Off until this market launches; switching on starts paid analysis calls.'
+- slug: ons-release-calendar
+  name: Office for National Statistics
+  domain: ons.gov.uk
+  tier: '1'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.ons.gov.uk/releasecalendar?rss
+  page_url: null
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'ONS release calendar RSS. Open Government Licence v3. Verified 2026-12-19: 10 items, newest 18 Dec. Off until this market launches; switching on starts paid analysis calls.'
+- slug: bankofengland-news
+  name: Bank of England
+  domain: bankofengland.co.uk
+  tier: '1'
+  category: banking
+  language: en
+  method: rss
+  feed_url: https://www.bankofengland.co.uk/rss/news
+  page_url: null
+  enabled: false
+  country: GB
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'Bank of England news RSS. Terms (bankofengland.co.uk/legal): headline, link and our own summary only; anything more needs their permission. Verified 2026-12-19: 50 items, newest 17 Dec. Off until this market launches; switching on starts paid analysis calls.'
+- slug: abs-media-releases
+  name: Australian Bureau of Statistics
+  domain: abs.gov.au
+  tier: '1'
+  category: economy
+  language: en
+  method: html
+  feed_url: null
+  page_url: https://www.abs.gov.au/media-centre/media-releases
+  enabled: false
+  country: AU
+  credibility: 100
+  fetch_interval_minutes: 240
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 5
+  notes: 'No feed (abs.gov.au/rss.xml is 404); the media release listing is read instead. CC BY 4.0. Verified 2026-12-19: 37 links on the listing. Off until this market launches; switching on starts paid analysis calls.'
+- slug: cso-press-releases
+  name: Central Statistics Office
+  domain: cso.ie
+  tier: '1'
+  category: economy
+  language: en
+  method: html
+  feed_url: null
+  page_url: https://www.cso.ie/en/csolatestnews/pressreleases/
+  enabled: false
+  country: IE
+  credibility: 100
+  fetch_interval_minutes: 240
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 5
+  notes: 'CSO refuses its RSS to a named client (403); the press release listing is read instead. CC BY 4.0. Verified 2026-12-19: listing reachable. Off until this market launches; switching on starts paid analysis calls.'
+- slug: federalreserve-press
+  name: Federal Reserve Board
+  domain: federalreserve.gov
+  tier: '1'
+  category: banking
+  language: en
+  method: rss
+  feed_url: https://www.federalreserve.gov/feeds/press_all.xml
+  page_url: null
+  enabled: false
+  country: US
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'All Federal Reserve press releases. Public domain; cite the Board. Verified 2026-12-19: 20 items. Off until this market launches; switching on starts paid analysis calls.'
+- slug: bls-latest
+  name: Bureau of Labor Statistics
+  domain: bls.gov
+  tier: '1'
+  category: economy
+  language: en
+  method: rss
+  feed_url: https://www.bls.gov/feed/bls_latest.rss
+  page_url: null
+  enabled: false
+  country: US
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'BLS latest releases (CPI, jobs, PPI). Public domain; cite BLS. Verified 2026-12-19: newest 18 Dec. Off until this market launches; switching on starts paid analysis calls.'
+- slug: eia-today-in-energy
+  name: U.S. Energy Information Administration
+  domain: eia.gov
+  tier: '1'
+  category: energy
+  language: en
+  method: rss
+  feed_url: https://www.eia.gov/rss/todayinenergy.xml
+  page_url: null
+  enabled: false
+  country: US
+  credibility: 100
+  fetch_interval_minutes: 120
+  timeout_seconds: 30
+  max_retries: 2
+  polite_delay_seconds: 3
+  notes: 'EIA Today in Energy (fuel, power, gas). Public domain. Verified 2026-12-19: 20 items, newest 17 Dec. Off until this market launches; switching on starts paid analysis calls.'

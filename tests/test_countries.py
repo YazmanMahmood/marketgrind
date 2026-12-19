@@ -147,7 +147,7 @@ def test_the_defined_markets_wait_for_their_sources():
     """Stage 1 defines the UK, Ireland, Australia, the US, Germany, France
     and the Netherlands so the formatters and the schema can carry them.
     None is launched until Stage 4 gives it sources."""
-    for code in ("GB", "IE", "AU", "US", "DE", "FR", "NL"):
+    for code in ("GB", "IE", "AU", "US", "DE", "FR", "NL", "BD", "KE"):
         assert countries.is_known(code)
         assert not countries.is_launched(code), f"{code} launched without sources"
 

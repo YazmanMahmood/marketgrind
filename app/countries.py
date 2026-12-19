@@ -289,6 +289,30 @@ COUNTRIES: tuple[Country, ...] = (
         locale="nl-NL",
         languages=("nl", "en"),
     ),
+    # -- defined for Stage 4; no verified source yet, so not launched ---------
+    Country(
+        code="BD",
+        name="Bangladesh",
+        currency="BDT",
+        # "Tk" is what Bangladeshi business reporting writes.
+        currency_symbol="Tk",
+        minor_units=2,
+        grouping="south_asian",
+        timezone="Asia/Dhaka",
+        locale="en-BD",
+        languages=("bn", "en"),
+    ),
+    Country(
+        code="KE",
+        name="Kenya",
+        currency="KES",
+        currency_symbol="KSh",
+        minor_units=2,
+        grouping="western",
+        timezone="Africa/Nairobi",
+        locale="en-KE",
+        languages=("en", "sw"),
+    ),
 )
 
 #: Markets whose data-protection law treats a commenter's name or handle in

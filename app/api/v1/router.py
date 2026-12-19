@@ -1870,7 +1870,7 @@ def dependencies_list(
             slug=item.slug, label=item.label, category=item.category,
             unit=item.unit or None, source="industry", enabled=False,
         )
-        for item in catalogue.for_industry(industry)
+        for item in catalogue.for_industry(industry, profile.country if profile else None)
         if item.slug not in held
     ]
 

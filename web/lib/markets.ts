@@ -51,6 +51,8 @@ export const MARKETS: Record<string, Market> = {
   DE: { country: "DE", currency: "EUR", symbol: "€", minorUnits: 2, grouping: "western", locale: "de-DE", dateOrder: "dmy" },
   FR: { country: "FR", currency: "EUR", symbol: "€", minorUnits: 2, grouping: "western", locale: "fr-FR", dateOrder: "dmy" },
   NL: { country: "NL", currency: "EUR", symbol: "€", minorUnits: 2, grouping: "western", locale: "nl-NL", dateOrder: "dmy" },
+  BD: { country: "BD", currency: "BDT", symbol: "Tk", minorUnits: 2, grouping: "south_asian", locale: "en-BD", dateOrder: "dmy" },
+  KE: { country: "KE", currency: "KES", symbol: "KSh", minorUnits: 2, grouping: "western", locale: "en-KE", dateOrder: "dmy" },
 };
 
 export const DEFAULT_COUNTRY = "PK";

@@ -59,6 +59,30 @@ events:
   - {country: AU, kind: inflation, title: "Consumer Price Index, Australia: March 2027", date: 2027-04-28, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
   - {country: AU, kind: inflation, title: "Consumer Price Index, Australia: April 2027", date: 2027-05-26, source_name: Australian Bureau of Statistics, source_url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia", verified_on: 2026-12-18, note: "11:30am Canberra time."}
 
+  # United States (defined, not launched). FOMC: the decision is announced on
+  # the second day of each two-day meeting; the Fed says each date is tentative
+  # until confirmed nearer the time.
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-01-27, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-03-17, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19, note: "With the Summary of Economic Projections."}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-04-28, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-06-09, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19, note: "With the Summary of Economic Projections."}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-07-28, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-09-15, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19, note: "With the Summary of Economic Projections."}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-10-27, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19}
+  - {country: US, kind: central_bank, title: Federal Open Market Committee decision, date: 2027-11-17, source_name: Federal Reserve Board, source_url: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", verified_on: 2026-12-19, note: "With the Summary of Economic Projections."}
+  - {country: US, kind: inflation, title: "Consumer Price Index: December 2026", date: 2027-01-13, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: January 2027", date: 2027-02-11, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: February 2027", date: 2027-03-10, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: March 2027", date: 2027-04-13, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: April 2027", date: 2027-05-12, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: May 2027", date: 2027-06-10, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: June 2027", date: 2027-07-14, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: July 2027", date: 2027-08-11, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: August 2027", date: 2027-09-14, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: September 2027", date: 2027-10-14, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: October 2027", date: 2027-11-10, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+  - {country: US, kind: inflation, title: "Consumer Price Index: November 2027", date: 2027-12-10, source_name: Bureau of Labor Statistics, source_url: "https://www.bls.gov/schedule/news_release/cpi.htm", verified_on: 2026-12-19}
+
 recurring:
   - country: PK
     kind: tax
