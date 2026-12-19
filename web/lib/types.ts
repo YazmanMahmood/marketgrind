@@ -285,6 +285,21 @@ export interface Impact {
   formulaVersion: string | null;
 }
 
+/** One item across cities (`/api/v1/city-prices`). */
+export interface CityPrices {
+  collectedOn: string | null;
+  items: string[];
+  item: string | null;
+  unit: string | null;
+  currency: string;
+  rows: Array<{ city: string; low: number; average: number; high: number }>;
+  yourCity: string | null;
+  sourceName: string;
+  releaseUrl: string | null;
+  fileUrl: string | null;
+  note: string | null;
+}
+
 /** When the reader's data last changed (`/api/v1/freshness`). */
 export interface Freshness {
   sourcesCheckedAt: string | null;

@@ -1601,6 +1601,39 @@ def toggle_save(
     return schemas.OkOut(ok=True, message="Saved." if saved else "Removed from saved.")
 
 
+@router.get("/city-prices", response_model=schemas.CityPricesOut)
+def city_prices(
+    item: str | None = Query(None, max_length=200),
+    user: User = Depends(require_api_user),
+    db: Session = Depends(get_db),
+):
+    """One item's price across cities, as PBS published it, cheapest first."""
+    from app import city_prices as module
+
+    markets = set(user.profile.market_codes if user.profile else (countries.DEFAULT_COUNTRY,))
+    if "PK" not in markets:
+        return schemas.CityPricesOut(
+            source_name=module.SOURCE_NAME,
+            note="City-by-city prices come from Pakistan's statistics bureau; no source of this kind is verified for your markets yet.",
+        )
+    when, names = module.items(db)
+    if when is None:
+        return schemas.CityPricesOut(source_name=module.SOURCE_NAME)
+    chosen = item if item in names else ("Wheat Flour Bag" if "Wheat Flour Bag" in names else names[0])
+    rows = module.compare(db, chosen)
+    city = (user.profile.primary_city or "").strip() if user.profile else ""
+    yours = next((row.city for row in rows if row.city.lower() == city.lower()), None)
+    return schemas.CityPricesOut(
+        collected_on=when, items=names, item=chosen, unit=rows[0].unit if rows else None,
+        rows=[
+            schemas.CityPriceOut(city=row.city, low=float(row.low), average=float(row.average), high=float(row.high))
+            for row in rows
+        ],
+        your_city=yours, source_name=module.SOURCE_NAME,
+        release_url=rows[0].release_url if rows else None, file_url=rows[0].file_url if rows else None,
+    )
+
+
 @router.get("/freshness", response_model=schemas.FreshnessOut)
 def freshness(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
     """When the reader's data last changed. Three small max() queries."""

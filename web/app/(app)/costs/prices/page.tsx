@@ -1,5 +1,6 @@
 "use client";
 
+import { CityPricesCard } from "@/components/city-prices";
 import { ExportLink } from "@/components/export-link";
 import { Freshness } from "@/components/freshness";
 import { useQuery } from "@tanstack/react-query";
@@ -117,6 +118,8 @@ function FactsPage() {
           </div>
         }
       />
+
+      <CityPricesCard />
 
       {data.commodities.length === 0 && data.items.length === 0 ? (
         <EmptyState

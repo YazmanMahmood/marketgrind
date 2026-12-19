@@ -629,6 +629,31 @@ class CompanyImportOut(Camel):
     skipped: list[dict] = Field(default_factory=list)
 
 
+class CityPriceOut(Camel):
+    city: str
+    low: float
+    average: float
+    high: float
+
+
+class CityPricesOut(Camel):
+    """One item across cities on PBS's newest collection day."""
+
+    collected_on: dt.date | None = None
+    items: list[str] = Field(default_factory=list)
+    item: str | None = None
+    unit: str | None = None
+    currency: str = "PKR"
+    rows: list[CityPriceOut] = Field(default_factory=list)
+    #: The reader's own city when PBS reports it, to highlight.
+    your_city: str | None = None
+    source_name: str
+    release_url: str | None = None
+    file_url: str | None = None
+    #: Set when the reader's markets have no source of this kind.
+    note: str | None = None
+
+
 class FreshnessOut(Camel):
     """When each kind of data last changed, so a page can say "Updated 2 hours ago"."""
 

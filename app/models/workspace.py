@@ -188,3 +188,25 @@ class Share(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
     read_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
+
+class CityPrice(Base):
+    """One item's price in one city on one collection day, exactly as the
+    Pakistan Bureau of Statistics published it (app/city_prices.py)."""
+
+    __tablename__ = "city_prices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    collected_on: Mapped[dt.date] = mapped_column(Date, nullable=False, index=True)
+    item: Mapped[str] = mapped_column(String(200), nullable=False)
+    unit: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    city: Mapped[str] = mapped_column(String(80), nullable=False)
+    low: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    average: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    high: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
+    #: The release page and the spreadsheet the figures were read from.
+    release_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+
+    __table_args__ = (UniqueConstraint("collected_on", "item", "city", name="uq_city_price"),)
+

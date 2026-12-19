@@ -380,6 +380,13 @@ def price_watches() -> None:
     _job("price_watches", lambda db: len(check_all(db)))
 
 
+def city_price_tables() -> None:
+    """The newest SPI release's city-by-city prices, once per release."""
+    from app.city_prices import collect
+
+    _job("city_prices", collect)
+
+
 def tender_register() -> None:
     """New open tenders from official registers."""
     from app.tenders import collect
@@ -607,6 +614,16 @@ def build_scheduler() -> BlockingScheduler:
         coalesce=True,
         max_instances=1,
         next_run_time=dt.datetime.now(settings.tz) + dt.timedelta(minutes=9),
+    )
+    scheduler.add_job(
+        city_price_tables,
+        trigger="cron",
+        hour="9,21",
+        minute=15,
+        id="city_prices",
+        name="Read city prices from the newest SPI release",
+        coalesce=True,
+        max_instances=1,
     )
     scheduler.add_job(
         tender_register,
