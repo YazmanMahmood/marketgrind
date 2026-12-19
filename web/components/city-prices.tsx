@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Card, CardBody, CardHeader } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { fullDate, moneyIn } from "@/lib/format";
+import { exactMoney, fullDate } from "@/lib/format";
 
 /**
  * One essential item's price across cities, exactly as the statistics
@@ -30,7 +30,8 @@ export function CityPricesCard() {
     );
   }
   if (prices.rows.length === 0) return null;
-  const format = moneyIn(prices.currency);
+  // Exact, as published: an estimate rounds, a published price must not.
+  const format = (value: number) => exactMoney(value, prices.currency, "PK");
   const top = Math.max(...prices.rows.map((row) => row.high));
 
   return (
@@ -41,12 +42,12 @@ export function CityPricesCard() {
       />
       <CardBody className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <label className="text-small text-text-muted">
+          <label className="block w-full min-w-0 text-small text-text-muted sm:w-80">
             Item
             <select
               value={prices.item ?? ""}
               onChange={(event) => setItem(event.target.value)}
-              className="mt-1 block max-w-full rounded-control border border-border-control bg-surface px-2.5 py-1.5 text-small text-text"
+              className="mt-1 block w-full min-w-0 rounded-control border border-border-control bg-surface px-2.5 py-1.5 text-small text-text"
             >
               {prices.items.map((name) => (
                 <option key={name} value={name}>
@@ -63,23 +64,29 @@ export function CityPricesCard() {
           {prices.rows.map((row) => {
             const mine = row.city === prices.yourCity;
             return (
-              <li key={row.city} className="grid grid-cols-[7rem_1fr_auto] items-center gap-3 text-small">
-                <span className={cn("truncate", mine ? "font-semibold text-text" : "text-text-muted")}>
-                  {row.city}
-                  {mine && <span className="sr-only"> (your city)</span>}
-                </span>
-                <span className="relative h-2 rounded-full bg-sunken" aria-hidden="true">
-                  <span
-                    className={cn("absolute inset-y-0 start-0 rounded-full", mine ? "bg-primary" : "bg-text-subtle")}
-                    style={{ width: `${(row.average / top) * 100}%` }}
-                  />
-                </span>
-                <span className="tabular text-end text-text">
-                  {format(row.average)}
-                  <span className="block text-min text-text-subtle">
-                    {format(row.low)} to {format(row.high)}
+              <li key={row.city} className="text-small">
+                {/* Phone: city and average on one line, the bar and range under them.
+                    Wider: one row of city, bar, and figures. */}
+                <div className="grid grid-cols-[1fr_auto] gap-x-3 sm:grid-cols-[7rem_1fr_auto] sm:items-center">
+                  <span className={cn("truncate", mine ? "font-semibold text-text" : "text-text-muted")}>
+                    {row.city}
+                    {mine && <span className="sr-only"> (your city)</span>}
                   </span>
-                </span>
+                  <span className="col-span-2 row-start-2 mt-1 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:mt-0">
+                    <span className="relative block h-2 rounded-full bg-sunken" aria-hidden="true">
+                      <span
+                        className={cn("absolute inset-y-0 start-0 rounded-full", mine ? "bg-primary" : "bg-text-subtle")}
+                        style={{ width: `${(row.average / top) * 100}%` }}
+                      />
+                    </span>
+                  </span>
+                  <span className="tabular text-end text-text sm:col-start-3 sm:row-start-1">
+                    {format(row.average)}
+                    <span className="block text-min text-text-subtle">
+                      {format(row.low)} to {format(row.high)}
+                    </span>
+                  </span>
+                </div>
               </li>
             );
           })}

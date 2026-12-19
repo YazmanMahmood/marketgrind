@@ -45,6 +45,8 @@ describe("city prices", () => {
     expect(cities[1]).toMatch(/^Islamabad/);
     expect(screen.getByRole("link", { name: "spreadsheet" })).toHaveAttribute("href", "https://www.pbs.gov.pk/annex.xlsx");
     expect(screen.getByText(/Per 20 kg/)).toBeInTheDocument();
+    // Published prices are shown exactly, never rounded like an estimate.
+    expect(screen.getByText(/2,550\.00 to .*3,533\.00/)).toBeInTheDocument();
   });
 
   it("says why when the reader's markets have no such source", async () => {
