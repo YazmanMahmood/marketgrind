@@ -745,6 +745,77 @@ def cmd_requeue_refused(args: argparse.Namespace) -> int:
     return 0
 
 
+#: When the Stage 1 commit (981ca0f) was made: 2026-12-18 21:55:32 +05:00.
+#: No deploy of it can be earlier, so it is the safe default for --since.
+STAGE1_COMMITTED_AT = "2026-12-18T16:55:32+00:00"
+
+
+def requeue_failed_query(since):
+    """Articles whose analysis failed at or after `since`: marked FAILED, or
+    still PENDING after at least one failed attempt. `updated_at` moves on
+    every attempt, so it dates the failure."""
+    from sqlalchemy import or_, select
+
+    from app.models.content import Article
+    from app.models.enums import AnalysisStatus
+
+    return (
+        select(Article)
+        .where(
+            Article.updated_at >= since,
+            or_(
+                Article.analysis_status == AnalysisStatus.FAILED,
+                (Article.analysis_status == AnalysisStatus.PENDING) & (Article.analysis_attempts > 0),
+            ),
+        )
+        .order_by(Article.id)
+    )
+
+
+def cmd_requeue_failed_since(args: argparse.Namespace) -> int:
+    """Re-queue articles whose analysis failed since a deploy.
+
+    The Stage 1 commit (981ca0f) shipped an undefined name in the pipeline's
+    fact step, so every analysed article carrying a price figure raised,
+    counted a failed attempt, and after three was marked FAILED for good.
+    This makes every article that failed at or after --since pending again
+    at zero attempts. An article that failed for another reason in the same
+    window is re-queued too; it will simply be tried again.
+
+    --dry-run prints the count and the first few, and changes nothing.
+    """
+    import datetime as dt
+
+    from app.db import session_scope
+    from app.models.enums import AnalysisStatus
+
+    try:
+        since = dt.datetime.fromisoformat(args.since)
+    except ValueError:
+        print(f"--since must be an ISO date and time, got {args.since!r}")
+        return 2
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=dt.UTC)
+
+    with session_scope() as db:
+        rows = db.scalars(requeue_failed_query(since)).all()
+        failed = sum(1 for row in rows if row.analysis_status == AnalysisStatus.FAILED)
+        print(f"{len(rows)} article(s) failed analysis since {since.isoformat()}: "
+              f"{failed} marked failed, {len(rows) - failed} pending after a failed attempt.")
+        for article in rows[:20]:
+            print(f"  {article.id:>6}  {article.analysis_attempts} attempt(s)  {(article.title or '')[:70]}")
+        if len(rows) > 20:
+            print(f"  ... and {len(rows) - 20} more")
+        if args.dry_run:
+            print("Dry run: nothing changed.")
+            return 0
+        for article in rows:
+            article.analysis_status = AnalysisStatus.PENDING
+            article.analysis_attempts = 0
+        print(f"Re-queued {len(rows)} article(s) at zero attempts for the next analysis pass.")
+    return 0
+
+
 def cmd_prune_matches(args: argparse.Namespace) -> int:
     """Remove matches a corrected rule would no longer make.
 
@@ -1403,6 +1474,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     requeue.add_argument("--apply", action="store_true", help="actually re-queue them")
     requeue.set_defaults(func=cmd_requeue_refused)
+
+    requeue_since = sub.add_parser(
+        "requeue-failed-since",
+        help="make articles whose analysis failed since a deploy pending again at zero attempts",
+    )
+    requeue_since.add_argument(
+        "--since", default=STAGE1_COMMITTED_AT,
+        help="ISO date and time of the deploy (default: when commit 981ca0f was made)",
+    )
+    requeue_since.add_argument("--dry-run", action="store_true", help="print the count and change nothing")
+    requeue_since.set_defaults(func=cmd_requeue_failed_since)
 
     send = sub.add_parser("send", help="send alert emails")
     send.add_argument(
