@@ -60,6 +60,20 @@ def make_token(user_id: int, purpose: str, now: dt.datetime | None = None) -> st
     return f"{body}.{tag}"
 
 
+def read_unverified_payload(token: str | None) -> dict | None:
+    """The token's claims without checking the signature. Only for choosing
+    what to verify against; nothing in it is trusted until `read_token` has
+    accepted the same token."""
+    if not token or "." not in token:
+        return None
+    body = token.rpartition(".")[0]
+    try:
+        data = json.loads(_unb64(body))
+    except Exception:  # noqa: BLE001 -- rubbish in, None out
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def read_token(
     token: str | None,
     purpose: str,

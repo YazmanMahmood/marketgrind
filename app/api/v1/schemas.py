@@ -1116,6 +1116,9 @@ class WeeklyBriefOut(Camel):
     upcoming: list[CalendarEventOut] = Field(default_factory=list)
     #: Set only on a shared copy: when its link stops working.
     shared_until: dt.datetime | None = None
+    #: Set only on the owner's copy: when the newest share link expires,
+    #: while one may still be live, so the page can offer to stop sharing.
+    link_live_until: dt.datetime | None = None
 
 
 class ShareLinkOut(Camel):

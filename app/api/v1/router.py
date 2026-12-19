@@ -501,11 +501,13 @@ def weekly_brief(user: User = Depends(require_api_user), db: Session = Depends(g
     the same arithmetic Today and the calendar already show."""
     from app.users import weekly_brief as brief_module
 
-    return _brief_out(brief_module.build(db, user))
+    out = _brief_out(brief_module.build(db, user))
+    out.link_live_until = brief_module.shared_until(user)
+    return out
 
 
 @router.post("/brief/weekly/share", response_model=schemas.ShareLinkOut, dependencies=[Depends(require_csrf)])
-def share_weekly_brief(user: User = Depends(require_api_user)):
+def share_weekly_brief(user: User = Depends(require_api_user), db: Session = Depends(get_db)):
     """A link to this brief that anyone can open for seven days. It shows the
     brief as it stands when opened, and stops working on its own."""
     import datetime as dt
@@ -513,6 +515,7 @@ def share_weekly_brief(user: User = Depends(require_api_user)):
     from app.users import weekly_brief as brief_module
 
     token = brief_module.share_token(user)
+    db.commit()
     return schemas.ShareLinkOut(
         path=f"/brief/{token}",
         expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(seconds=brief_module.SHARE_MAX_AGE_SECONDS),
@@ -525,11 +528,25 @@ def shared_weekly_brief(token: str, db: Session = Depends(get_db)):
     it was never valid -- the same answer for both, as for every signed link."""
     from app.users import weekly_brief as brief_module
 
-    user_id = brief_module.shared_user_id(token)
-    user = db.get(User, user_id) if user_id else None
-    if user is None or not user.is_active:
-        raise HTTPException(status_code=410, detail="This link has expired.")
+    user = brief_module.shared_user(db, token)
+    if user is None:
+        raise HTTPException(status_code=410, detail="This link has expired or was withdrawn.")
     return _brief_out(brief_module.build(db, user))
+
+
+@router.post("/brief/weekly/share/stop", response_model=schemas.OkOut, dependencies=[Depends(require_csrf)])
+def stop_sharing_weekly_brief(
+    request: Request, user: User = Depends(require_api_user), db: Session = Depends(get_db)
+):
+    """Withdraw every link to this business's brief at once."""
+    from app.api.v1.deps import person_of
+    from app.users import weekly_brief as brief_module
+    from app.users.teams import record as _audit
+
+    brief_module.stop_sharing(user)
+    _audit(db, user, person_of(request, user), "stopped sharing the weekly brief", commit=False)
+    db.commit()
+    return schemas.OkOut(message="Every link to this brief has stopped working.")
 
 
 # -- telegram ------------------------------------------------------------------

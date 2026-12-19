@@ -121,12 +121,46 @@ def lines(brief: Brief) -> list[str]:
     return out
 
 
-def share_token(user: User) -> str:
-    return make_token(user.id, PURPOSE_SHARE)
+def _purpose(version: int) -> str:
+    # The version is part of what is signed, so a link made under an older
+    # version fails verification exactly like a forged one.
+    return f"{PURPOSE_SHARE}:v{int(version or 0)}"
 
 
-def shared_user_id(token: str) -> int | None:
-    return read_token(token, PURPOSE_SHARE, max_age=SHARE_MAX_AGE_SECONDS)
+def share_token(user: User, now: dt.datetime | None = None) -> str:
+    """A seven-day link to this business's brief, under its current share version."""
+    user.brief_shared_at = now or dt.datetime.now(dt.UTC)
+    return make_token(user.id, _purpose(user.brief_share_version), now=now)
+
+
+def stop_sharing(user: User) -> None:
+    """Withdraw every share link made so far. New links can still be made."""
+    user.brief_share_version = int(user.brief_share_version or 0) + 1
+    user.brief_shared_at = None
+
+
+def shared_until(user: User, now: dt.datetime | None = None) -> dt.datetime | None:
+    """When the newest live link expires, or None when none can be live."""
+    if user.brief_shared_at is None:
+        return None
+    until = user.brief_shared_at + dt.timedelta(seconds=SHARE_MAX_AGE_SECONDS)
+    return until if until > (now or dt.datetime.now(dt.UTC)) else None
+
+
+def shared_user(db: Session, token: str, now: dt.datetime | None = None) -> User | None:
+    """The business a link belongs to, if the link is still good: signed,
+    under seven days old, and made under the business's current version."""
+    from app.alerts.tokens import read_unverified_payload
+
+    payload = read_unverified_payload(token) or {}
+    claimed = str(payload.get("p", ""))
+    if not claimed.startswith(f"{PURPOSE_SHARE}:v"):
+        return None
+    user_id = read_token(token, claimed, max_age=SHARE_MAX_AGE_SECONDS, now=now)
+    user = db.get(User, user_id) if user_id else None
+    if user is None or not user.is_active or claimed != _purpose(user.brief_share_version):
+        return None
+    return user
 
 
 def due(db: Session, now: dt.datetime | None = None) -> list[User]:

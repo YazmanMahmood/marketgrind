@@ -330,6 +330,7 @@ export const api = {
   leaveTeam: () => post<Ok>("/api/v1/team/leave"),
   weeklyBrief: () => request<WeeklyBrief>("/api/v1/brief/weekly"),
   shareWeeklyBrief: () => post<{ path: string; expiresAt: string }>("/api/v1/brief/weekly/share"),
+  stopSharingWeeklyBrief: () => post<Ok>("/api/v1/brief/weekly/share/stop"),
   sharedBrief: (token: string) => request<WeeklyBrief>(`/api/v1/brief/shared/${encodeURIComponent(token)}`),
   priceWatches: () => request<PriceWatch[]>("/api/v1/price-watches"),
   addPriceWatch: (payload: { commodity: string; direction: "above" | "below"; threshold: number; unit?: string | null }) =>

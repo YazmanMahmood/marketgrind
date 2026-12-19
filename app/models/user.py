@@ -93,6 +93,12 @@ class User(TimestampMixin, Base):
     #: "daily" or "weekly", the weekday a weekly digest goes (0 is Monday),
     #: the sections it carries (null: all), and quiet hours for urgent
     #: alerts. All on the business's clock (app/alerts/schedule.py).
+    #: Weekly-brief share links carry this number in their signed purpose;
+    #: "Stop sharing" raises it, so every link issued before stops working
+    #: (app/users/weekly_brief.py). `brief_shared_at` is when the newest link
+    #: was made, so the page knows one may still be live.
+    brief_share_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    brief_shared_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     digest_frequency: Mapped[str] = mapped_column(String(10), nullable=False, default="daily", server_default="daily")
     digest_weekday: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
     digest_sections: Mapped[list | None] = mapped_column(JSONB)

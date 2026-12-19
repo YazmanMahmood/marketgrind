@@ -433,6 +433,8 @@ export interface WeeklyBrief {
   urgentCount: number;
   upcoming: CalendarEvent[];
   sharedUntil: string | null;
+  /** The owner's copy only: when the newest share link expires, while one may be live. */
+  linkLiveUntil?: string | null;
 }
 
 /** A hypothetical priced by the same formula as a real estimate. */
