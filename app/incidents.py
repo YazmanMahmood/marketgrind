@@ -311,17 +311,23 @@ def run(db: Session, now: dt.datetime | None = None, provider=None) -> Report:
 
 
 _health_lock = threading.Lock()
-_health_last_run = 0.0
+#: When the detectors last ran from /health, on the monotonic clock; None
+#: until the first run. It was 0.0, and time.monotonic() counts from an
+#: arbitrary point (on Windows, roughly since boot), so on a machine or
+#: container up for under five minutes the first calls were skipped.
+_health_last_run: float | None = None
 
 
 def run_from_health_check() -> None:
     """The detectors from the web process, at most once in five minutes,
-    never raising: /health must answer whatever happens here."""
+    never raising: /health must answer whatever happens here. The first
+    call after a start always runs."""
     global _health_last_run
     with _health_lock:
-        if time.monotonic() - _health_last_run < HEALTH_CHECK_EVERY_SECONDS:
+        now = time.monotonic()
+        if _health_last_run is not None and now - _health_last_run < HEALTH_CHECK_EVERY_SECONDS:
             return
-        _health_last_run = time.monotonic()
+        _health_last_run = now
     try:
         from app.db import session_scope
 

@@ -225,8 +225,18 @@ def test_the_health_check_runs_the_detectors_at_most_once_in_five_minutes(monkey
     import app.db as app_db
 
     monkeypatch.setattr(app_db, "session_scope", lambda: _Scope())
-    monkeypatch.setattr(incidents, "_health_last_run", 0.0)
+    monkeypatch.setattr(incidents, "_health_last_run", None)
+    # A controlled clock, so the test does not depend on how long this
+    # machine has been up: 12 seconds after boot is when the old 0.0 start
+    # skipped the first five minutes of checks.
+    clock = {"now": 12.0}
+    monkeypatch.setattr(incidents.time, "monotonic", lambda: clock["now"])
 
     incidents.run_from_health_check()
+    assert calls == ["db"], "the first call after a start always runs"
+    clock["now"] += 60
     incidents.run_from_health_check()
-    assert calls == ["db"], "the second call inside the window did nothing"
+    assert calls == ["db"], "a second call inside the window does nothing"
+    clock["now"] += incidents.HEALTH_CHECK_EVERY_SECONDS
+    incidents.run_from_health_check()
+    assert calls == ["db", "db"], "once the window has passed it runs again"
